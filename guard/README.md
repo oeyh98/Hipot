@@ -112,7 +112,8 @@ cd "/path/to/project" && claude --plugin-dir "$GUARD_HOME/guard"
 | `$guard:review demo document` | `/guard:review demo document` | 고객사 분리와 정상 조회는 통과한다. 계정 회수 후 세션 차단과 분석 이벤트의 이메일 필드는 수정이 필요하다. |
 | `$guard:review demo purposes` | `/guard:review demo purposes` | [필드 사용 목적과 승인 근거](#필드-사용-목적과-승인-근거)에서 승인 번호 누락, 목적 불일치와 불필요한 필드 허용을 구분한다. |
 | `$guard:review demo exposure` | `/guard:review demo exposure` | [개인정보 노출 후 복구](#개인정보-노출-후-복구)에서 과거 영향 대상 집계와 수정본에 남은 필드를 확인한다. |
-| `$guard:review demo 결과 저장해줘` | `/guard:review demo 결과 저장해줘` | 같은 예시의 HTML과 JSON 원장을 새 폴더에 저장한다. |
+| `$guard:review demo 결과 저장해줘` | `/guard:review demo 결과 저장해줘` | 같은 예시의 CSV, HTML, JSON 원장을 새 폴더에 저장한다. |
+| `$guard:review 결과를 CSV로 저장해줘` | `/guard:review 결과를 CSV로 저장해줘` | 제출한 자료를 검토하고 [CSV와 원본 보고서](#저장과-검증)를 함께 저장한다. |
 | `$guard:review` | `/guard:review` | 현재 작업 폴더의 `security-reports/`에서 실제로 제출된 결과만 요약한다. |
 
 **Python만으로도 실행할 수 있다.** 이 파일이 있는 `guard/` 폴더에서 아래 명령을 사용한다. HTML은 브라우저에서 열고 각 항목의 ‘근거’를 펼쳐 원본 번호를 확인한다. 기존 파일을 덮어쓰지 않는다.
@@ -354,7 +355,7 @@ python3 -I -B "$GUARD/scripts/scan.py" --parallel
 
 ## 솔빛 탐지 품질 평가
 
-**같은 배포본에서 키 노출과 초대 생성 위반이 함께 보고되고 일부 시험이 빠져 있다면 Guard가 어디까지 알아낼까?** Codex에서는 `$guard:review benchmark`, Claude Code에서는 `/guard:review benchmark`를 실행한다. 터미널에서는 이 폴더에서 아래 명령을 쓴다. 저장을 요청한 경우에만 새 `benchmark-…/` 폴더에 `benchmark.json`과 `benchmark.html`을 만든다.
+**같은 배포본에서 키 노출과 초대 생성 위반이 함께 보고되고 일부 시험이 빠져 있다면 Guard가 어디까지 알아낼까?** Codex에서는 `$guard:review benchmark`, Claude Code에서는 `/guard:review benchmark`를 실행한다. 터미널에서는 이 폴더에서 아래 명령을 쓴다. 저장을 요청한 경우에만 새 `benchmark-…/` 폴더에 `benchmark.csv`, `benchmark.json`, `benchmark.html`을 만든다. CSV에서 기본·추가·대조 사례와 이전 평가 대비 판정 변화를 필터링할 수 있다.
 
 ```sh
 python3 -I -B scripts/review.py --benchmark
@@ -400,7 +401,7 @@ python3 -I -B scripts/review.py --benchmark --benchmark-baseline "/path/to/bench
 
 ## Guard 자체 평가
 
-`$guard:review evaluate` 또는 `/guard:review evaluate`를 실행한다. **결과 저장해줘**를 덧붙이면 새 `evaluation-…/` 폴더에 `evaluation.html`과 `evaluation.json`을 만든다. HTML에서 영역을 펼치면 가상 위반 조건, 기대 판정과 실제 판정을 볼 수 있다. 불일치한 영역은 처음부터 펼쳐진다.
+`$guard:review evaluate` 또는 `/guard:review evaluate`를 실행한다. **결과 저장해줘**를 덧붙이면 새 `evaluation-…/` 폴더에 `evaluation.csv`, `evaluation.html`, `evaluation.json`을 만든다. CSV에는 사례별 기대와 실제 판정이 한 행씩 들어간다. HTML에서 영역을 펼치면 가상 위반 조건, 기대 판정과 실제 판정을 볼 수 있다. 불일치한 영역은 처음부터 펼쳐진다.
 
 아래 명령은 이 폴더에서 실행한다. 저장하지 않으면 콘솔에 요약과 불일치한 항목만 표시한다.
 
@@ -1270,7 +1271,7 @@ python3 -I -B /path/to/guard/scripts/import_gitleaks.py \
 | 1번의 초과 권한 | 관리자 웹에서 공개 목록을 읽는 작업만 승인했는데 쓰기 권한도 있다. 두 앱에 공통으로 키 검토가 필요하다. 실제로 목록이 변경됐는지는 미확인이다. | 키 관리자가 미승인 쓰기 권한을 제거하고 갱신된 설정을 대조한다. |
 | 서버 전용 키 2번 | 관리자 웹의 과거 빌드 41에서 공개된 기록이 있다. 이번에는 저장소 이력에서만 확인했다. | 사고 담당자가 조치 17번의 이전 키 폐기 결과와 증빙을 확인한다. 교체 기록만으로 종결하지 않는다. |
 
-Python만으로 같은 예시를 실행하고 HTML과 JSON을 저장할 수 있다. `guard/` 폴더에서 실행한다.
+Python만으로 같은 예시를 실행하고 CSV, HTML, JSON을 저장할 수 있다. `guard/` 폴더에서 실행한다.
 
 ```sh
 python3 -I -B scripts/review.py --demo-impact --save-to "$HOME/guard/reports"
@@ -1466,7 +1467,18 @@ CLI에서는 `guard/` 폴더에서 아래 가상 입력으로 확인할 수 있�
 
 기본 실행은 원본의 제목·식별자·설명·코드를 콘솔에 표시하지 않는다. Codex와 Claude Code에는 분류와 번호가 포함된 요약이 전달된다. 모델에 요약도 보내지 않으려면 Python CLI만 사용한다.
 
-`review`에서 저장을 요청하면 실행별 하위 폴더에 `ledger.json`과 `report.html`을 만든다. Guard의 Codex 저장 위치는 `${CODEX_HOME:-$HOME/.codex}/guard/reports`이며 쓰기 권한이 필요할 수 있다. Claude Code에서는 [플러그인 데이터 폴더](https://code.claude.com/docs/en/skills)를 사용한다. CLI의 `--save-to`는 절대 경로를 받는다.
+`review`에서 저장을 요청하면 실행별 하위 폴더에 `report.csv`, `report.html`, `ledger.json`을 만든다. Guard의 Codex 저장 위치는 `${CODEX_HOME:-$HOME/.codex}/guard/reports`이며 쓰기 권한이 필요할 수 있다. Claude Code에서는 [플러그인 데이터 폴더](https://code.claude.com/docs/en/skills)를 사용한다. CLI의 `--save-to`는 절대 경로를 받는다.
+
+**CSV로 확인하기** · `구분` 열에서 `지적`을 선택하면 중복을 합친 지적마다 위험도, 근거와 다음 조치를 볼 수 있다. `키 판정`, `키 영향`, `키 조치`로 노출 위치·권한·담당자별 할 일을, `검사 영역`으로 앱별 점검 범위를, `변경`으로 이전 검사와 달라진 점을 확인한다. 제출한 자료에 따라 행이 달라진다. 비어 있는 칸은 통과나 0건을 의미하지 않는다.
+
+CSV는 한글을 위해 UTF-8 BOM으로 저장한다. 수식으로 해석될 수 있는 텍스트 앞에는 작은따옴표를 붙인다. 일반 지적의 원문 제목·식별자·증빙 문자열이나 키 원문을 담지 않는다. 자세한 내용은 HTML을 열고, 다음 비교에는 13판 JSON 원장을 사용한다.
+
+터미널에서는 `--csv`로 CSV만 만들 수 있다. `--html`, `--csv`, `--save-to` 중 하나를 선택한다. 새 파일명을 사용해야 하며 기존 파일을 덮어쓰지 않는다. `guard/`에서 가상 자료로 확인하는 예시다.
+
+```sh
+python3 -I -B scripts/review.py --demo --csv report.csv
+python3 -I -B scripts/review.py --demo --save-to "$PWD/outputs"
+```
 
 원장 형식은 13판이다. `history`에 비교 대상과 마지막 판정 `items`, 이번 변경 건수 `counts`, 이전 원장 연결 여부 `compared`를 기록한다. 프로젝트를 하나로 정할 수 없으면 `history`는 `null`이다. `account_gate`에 CI 종료 코드와 통과·조치·미확인·제외 대상 수를 담는다. 기본 실행에서는 `null`이다. JUnit 입력은 계정 기록의 `format`과 계정별 `junit`에 표시한다. `keys.scans`에는 Gitleaks 보고서 연결 결과를 기록한다. 여러 앱의 통합 검토는 `apps`에, 단일 앱은 다음 항목에 기록한다. `project`에 12개 영역의 범위와 제출 현황을 담는다. `accounts`에 계정별 가입·로그인과 조회, `documents`에 견적서 조회와 전달 필드, `sharing`에 입력·공유·연동, `operations`에 PDF 운영 점검, 경보 자료가 있을 때만 `alerts`에 모의 경보 전달, `ai`에 AI의 문서 열람과 외부 발송 검토 결과를 기록한다. 회수 자료가 있으면 `revocation.records`에 항목별 `areas`와 회수 대상·확인·잔존·미확인 건수 `grant_counts`를 기록한다. 대조할 수 없으면 건수는 `null`이다. 다중 기기 자료가 있으면 `sessions.records`에 네 항목의 `areas`와 회수 직후(`cutoff`)·재로그인 후(`recheck`)의 `session_counts`를 기록한다. 각 단계의 `devices`는 기기별 집계다. 관리자 인증 자료가 있으면 `admin.records`에 설정(`settings`)·정상 로그인(`normal`)·조건별 차단(`enforcement`)의 `areas`와 차단이 확인된 조건 이름 `blocked`를 기록한다. 이번 판정에는 `admin.evidence`로 선택한 행과 `conflicts`를 함께 확인한다. 내보내기 자료가 있으면 `exports.records`의 `areas`와 `notes`에 역할별 설정(`export_settings`), 정상 내보내기(`export_normal`), 거부 대상 차단(`export_denial`) 판정과 근거를 남긴다. 이번 판정에는 `exports.evidence`와 `conflicts`를 함께 본다. `scope`는 웹 파일 검사 범위, `keys`는 키별 판단, `followup`은 배포 후 대조와 사고 기록, `issues`는 기존 지적, `recommendation`은 첫 화면의 권고다.
 

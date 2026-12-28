@@ -31,6 +31,12 @@ SCENARIOS = {
 }
 TRUTH = {"normal": "정상", "violation": "위반", "unknown": "근거 부족"}
 LABEL = {**TRUTH, "error": "검사 오류", "unconfirmed": "판정 보류"}
+CHANGE_LABELS = {"regressed": "새 불일치", "fixed": "해소", "changed": "오판 유형 변경"}
+GROUP_LABELS = {
+    "missed": "위반 누락",
+    "unsupported": "근거 없는 피해 확정",
+    "issues": "세부 근거 불일치",
+}
 RATES = {
     "detection": "탐지율",
     "false_positive": "오탐률",
@@ -418,25 +424,105 @@ def comparison_lines(data):
     )
     if data["legacy"]:
         yield "이전 평가에 입력 식별값이 없어 기본 사례 번호와 정답만 대조했습니다. 단일 변경 시험은 비교에서 제외했습니다."
-    labels = {"regressed": "새 불일치", "fixed": "해소", "changed": "오판 유형 변경"}
     for row in data["changes"]:
         title = "빌드" if row["kind"] == "build" else "단일 변경 사례"
         yield (
-            f"{labels[row['event']]} · {title} {row['case']} · {row['number']}번 · "
+            f"{CHANGE_LABELS[row['event']]} · {title} {row['case']} · {row['number']}번 · "
             f"기대 {TRUTH[row['expected']]} · {LABEL[row['before']]} → {LABEL[row['after']]}"
         )
-    groups = {
-        "missed": "위반 누락",
-        "unsupported": "근거 없는 피해 확정",
-        "issues": "세부 근거 불일치",
-    }
+    for build, detail in comparison_details(data):
+        yield f"복합 사례 · 빌드 {build} · {detail}"
+
+
+def comparison_details(data):
     for build in data["detail_unavailable"]:
-        yield f"복합 사례 · 빌드 {build} · 실행 오류 또는 이전 항목 식별 불가로 비교 보류"
+        yield build, "실행 오류 또는 이전 항목 식별 불가로 비교 보류"
     for item in data["details"]:
-        yield (
-            f"복합 사례 · 빌드 {item['build']} · {groups[item['group']]} · "
-            f"추가 {item['added']}건 · 사라짐 {item['removed']}건"
+        group = GROUP_LABELS[item["group"]]
+        yield item["build"], f"{group} · 추가 {item['added']}건 · 사라짐 {item['removed']}건"
+
+
+def csv_rows(result):
+    """Separate case verdicts from composite findings, which have their own counts."""
+    yield (
+        "Guard 버전",
+        "평가 버전",
+        "가상 사례 구분",
+        "빌드 또는 사례 번호",
+        "변경 영역 번호",
+        "영역 번호",
+        "영역",
+        "점검 조건",
+        "기대 판정",
+        "실제 판정",
+        "일치 여부",
+        "이전 Guard 버전",
+        "이전 판정",
+        "비교 결과",
+        "복합 판정 상세",
+    )
+    version = result["guard_version"], result["suite_version"]
+    comparison = result.get("comparison", {})
+    previous = comparison.get("previous_version", "")
+    changes = {
+        (row["kind"], row["case"], row["number"]): row for row in comparison.get("changes", [])
+    }
+    areas = {area["number"]: area for area in result["areas"]}
+
+    def verdict(row):
+        number = row["number"]
+        focus = row.get("focus", "")
+        if focus:
+            kind, case = "variation", row["case"]
+            group = "추가" if number == focus else "대조"
+        else:
+            kind, case, group = "build", row["build"], "기본"
+        matched = row["actual"] == row["expected"]
+        before = event = ""
+        if comparison.get("legacy") and focus:
+            event = "비교 제외"
+        elif comparison:
+            change = changes.get((kind, case, number))
+            if change:
+                before, event = LABEL[change["before"]], CHANGE_LABELS[change["event"]]
+            else:
+                before = LABEL[row["actual"]]
+                event = "계속 일치" if matched else "같은 불일치"
+            if comparison["legacy"]:
+                event += " (기본 사례 번호와 정답만 대조)"
+        return (
+            *version,
+            group,
+            case,
+            focus,
+            number,
+            areas[number]["name"],
+            areas[number]["scenario"],
+            TRUTH[row["expected"]],
+            LABEL[row["actual"]],
+            "일치" if matched else "불일치",
+            previous,
+            before,
+            event,
+            "",
         )
+
+    for area in areas.values():
+        for row in area["cases"]:
+            yield verdict(row)
+    for row in result.get("variations", {}).get("cases", []):
+        yield verdict(row)
+
+    # Composite checks apply to a build, not one area's expected verdict.
+    no_area = ("",) * 5
+    for item in result["combinations"]:
+        for key, label in GROUP_LABELS.items():
+            for detail in item[key]:
+                head = (*version, "복합", item["build"], *no_area)
+                yield (*head, label, "", previous, "", "", detail)
+    if comparison:
+        for build, detail in comparison_details(comparison):
+            yield (*version, "복합 비교", build, *no_area, "", "", previous, "", detail, "")
 
 
 def summary(result):

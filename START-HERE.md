@@ -88,6 +88,8 @@ python3 -I -B "$GUARD_HOME/guard/scripts/scan.py" --metadata-only --list-roots
 
 **일반 `review`의 종료 코드 0은 검토 처리가 끝났다는 뜻이다.** 배포 차단이나 보류 사유가 있어도 0일 수 있다. 첫 줄의 판정과 남은 항목을 읽는다.
 
+**보고서 저장** · `security-reports/`에 자료가 있다면 Codex에서 `$guard:review 결과를 CSV로 저장해줘`, Claude Code에서 `/guard:review 결과를 CSV로 저장해줘`를 요청한다. 새 폴더에 `report.csv`, `report.html`, `ledger.json`이 함께 생긴다. CSV에서 `구분`을 `지적`이나 `키 조치`로 필터링해 본다. 자료가 없으면 1절의 예시 명령 끝에 `--csv demo.csv`를 붙여 [CSV만 저장](guard/README.md#저장과-검증)할 수 있다.
+
 **계정 CI**를 실행할 때는 Codex에서 `$guard:review ci accounts`, Claude Code에서 `/guard:review ci accounts`, 터미널에서 `review.py --ci-accounts`를 사용한다. [계정 CI 종료 코드](guard/README.md#ci에서-종료-코드-사용하기)는 0이 계정 기준 충족, 1이 조치 필요, 2가 입력·저장 오류, 3이 확인 필요다. 웹 키 검사에 `배포 보류` 또는 `배포 차단`이 표시되면 그 사유를 따로 확인한다. 예를 들어 브라우저 기록 7/7을 제출했더라도 변경 검토가 0/5라면 프론트 소스, 공용 모듈, 빌드 설정, 공개 환경변수, 저장소 이력의 확인 기록이 필요하다.
 
 **공개용 키에 ‘설정 권한은 승인 범위 내’가 표시되면** 소유자가 제출한 설정이 승인 목록을 벗어나지 않았다는 뜻이다. 실제 API 요청 성공 여부, 악용 여부와 배포 판단은 각각 별도 근거가 필요하다.

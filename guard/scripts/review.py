@@ -22,6 +22,7 @@ from guard_admin import result_rows as admin_rows  # noqa: E402
 from guard_alerts import drill_rows  # noqa: E402
 from guard_apps import AppsReview, STATES, WEB, assess_apps, review_features  # noqa: E402
 from guard_ci import AccountGate, account_gate  # noqa: E402
+import guard_csv  # noqa: E402
 from guard_documents import DocumentReview  # noqa: E402
 from guard_downloads import result_rows as download_rows  # noqa: E402
 from guard_suspension import result_rows as suspension_rows  # noqa: E402
@@ -290,7 +291,7 @@ class Review:
             title += " · 확인 필요"
         return title, self.project.overview(), lines, note
 
-    def release_summary(self):
+    def feature_reports(self):
         features = [
             section
             for section in (
@@ -311,6 +312,13 @@ class Review:
             if section
         ]
         features.sort(key=lambda section: list(OUTCOMES).index(section.status))
+        return features
+
+    def show_scope(self):
+        return bool(self.followup or not (self.project or self.feature_reports()))
+
+    def release_summary(self):
+        features = self.feature_reports()
         feature_lines = [line for section in features for line in section.summary()]
         if self.project and not self.followup and not features:
             return [], "기능 목록을 기준으로 검사할 영역을 정했습니다. 검사 결과는 아직 없습니다."
@@ -846,7 +854,9 @@ def html_report(report, lines, demo):
 
 
 def save_file(path, content):
-    with open(path, "x", encoding="utf-8", opener=lambda p, f: os.open(p, f, 0o600)) as stream:
+    with open(
+        path, "x", encoding="utf-8", newline="", opener=lambda p, f: os.open(p, f, 0o600)
+    ) as stream:
         stream.write(content)
 
 
@@ -883,33 +893,15 @@ def ledger_data(report, demo, now):
         "demo": demo,
         "revision": None if report.redacted else report.revision,
         "redacted": report.redacted,
-        "scope": None
-        if any(
-            (
-                report.documents,
-                report.accounts,
-                report.sharing,
-                report.operations,
-                report.ai,
-                report.alerts,
-                report.revocation,
-                report.sessions,
-                report.admin,
-                report.exports,
-                report.volume,
-                report.downloads,
-                report.suspension,
-                report.project,
-            )
-        )
-        and not report.followup
-        else {
+        "scope": {
             **asdict(report.scope),
             "checked": report.scope.checked,
             "total": len(report.scope.targets) or None,
             "summary": report.scope.summary(recommend=report.keys is None),
             "note": WEB_NOTE if report.keys else SCOPE_NOTE,
-        },
+        }
+        if report.show_scope()
+        else None,
         "keys": asdict(report.keys) if report.keys else None,
         "followup": asdict(report.followup) if report.followup else None,
         "documents": asdict(report.documents) if report.documents else None,
@@ -934,13 +926,25 @@ def ledger_data(report, demo, now):
     }
 
 
-def archive(folder, report, demo, document):
-    now = datetime.now(timezone.utc)
-    run = output_folder(folder, "review", now)
-    ledger = ledger_data(report, demo, now)
-    save_file(run / "ledger.json", json.dumps(ledger, indent=2, ensure_ascii=False) + "\n")
-    save_file(run / "report.html", document)
-    print(f"저장 폴더 — {run.name} (ledger.json, report.html)")
+def save_outputs(args, name, data, html, rows):
+    """Render only requested formats, before creating the output directory."""
+    if args.save_to:
+        now = datetime.now(timezone.utc)
+        base = "report" if name == "review" else name
+        record = "ledger" if name == "review" else name
+        files = {
+            f"{record}.json": json.dumps(data(now), indent=2, ensure_ascii=False) + "\n",
+            f"{base}.html": html(),
+            f"{base}.csv": guard_csv.render(rows()),
+        }
+        run = output_folder(args.save_to, name, now)
+        for filename, content in files.items():
+            save_file(run / filename, content)
+        print(f"저장 폴더 — {run.name} ({', '.join(files)})")
+    elif args.html:
+        save_file(args.html, html())
+    elif args.csv:
+        save_file(args.csv, guard_csv.render(rows()))
 
 
 def evaluation_trial(directory, previous):
@@ -954,28 +958,28 @@ def evaluation_trial(directory, previous):
     lines = summary(report.issues, report.sources, report.rejected)
     with redirect_stdout(StringIO()) as out:
         console(report, lines, True)
-    surfaces = (out.getvalue(), json.dumps(record), html_report(report, lines, True))
+    surfaces = (
+        out.getvalue(),
+        json.dumps(record),
+        html_report(report, lines, True),
+        guard_csv.render(guard_csv.review_rows(report, True, lines, LEVELS, VERDICTS)),
+    )
     return record, any(MARKER in text for text in surfaces)
 
 
 def evaluate_plugin(args):
-    from guard_evaluation import evaluate, render, summary_lines
+    from guard_evaluation import csv_rows, evaluate, render, summary_lines
 
     result = evaluate(evaluation_trial)
-    if args.save_to:
-        folder = output_folder(args.save_to, "evaluation", datetime.now(timezone.utc))
-        save_file(folder / "evaluation.json", json.dumps(result, indent=2, ensure_ascii=False) + "\n")
-        save_file(folder / "evaluation.html", render(result))
-        print(f"저장 폴더 — {folder.name} (evaluation.json, evaluation.html)")
-    elif args.html:
-        require(args.html.suffix.lower() == ".html", "출력 경로는 .html로 끝나야 합니다.")
-        save_file(args.html, render(result))
+    save_outputs(
+        args, "evaluation", lambda _: result, lambda: render(result), lambda: csv_rows(result)
+    )
     print(*summary_lines(result), sep="\n")
     return 0 if result["matched"] == result["total"] else 1
 
 
 def benchmark_plugin(args):
-    from guard_benchmark import benchmark, console as print_benchmark, render
+    from guard_benchmark import benchmark, console as print_benchmark, csv_rows, render
 
     def run(directory):
         data = ledger_data(review(directory), True, datetime.now(timezone.utc))
@@ -986,14 +990,9 @@ def benchmark_plugin(args):
         from guard_benchmark_compare import compare_file
 
         result["comparison"] = compare_file(result, args.benchmark_baseline)
-    if args.save_to:
-        folder = output_folder(args.save_to, "benchmark", datetime.now(timezone.utc))
-        save_file(folder / "benchmark.json", json.dumps(result, indent=2, ensure_ascii=False) + "\n")
-        save_file(folder / "benchmark.html", render(result))
-        print(f"저장 폴더 — {folder.name} (benchmark.json, benchmark.html)")
-    elif args.html:
-        require(args.html.suffix.lower() == ".html", "출력 경로는 .html로 끝나야 합니다.")
-        save_file(args.html, render(result))
+    save_outputs(
+        args, "benchmark", lambda _: result, lambda: render(result), lambda: csv_rows(result)
+    )
     print_benchmark(result)
     return 0 if result["passed"] else 1
 
@@ -1002,7 +1001,9 @@ def main():
     parser = argparse.ArgumentParser(
         description="여러 앱의 검사 범위와 조치 순서를 비교하고 가입·로그인, 견적서 조회·공유·운영, AI 요약·발송, 외부 연동, 웹 키와 사고 조치 증빙을 검토합니다."
     )
-    parser.add_argument("directory", nargs="?", type=Path, help="보고서 폴더 (기본 security-reports)")
+    parser.add_argument(
+        "directory", nargs="?", type=Path, help="보고서 폴더 (기본 security-reports)"
+    )
     parser.add_argument(
         "--previous",
         type=Path,
@@ -1050,9 +1051,15 @@ def main():
         "history": "세 차례 검사 결과의 신규 발견·해결·재발 비교",
     }.items():
         flag = f"--demo-{name}" if name else "--demo"
-        demos.add_argument(flag, dest="example", action="store_const", const=name, help=f"{label} 예시")
-    parser.add_argument("--lab", action="store_true", help="가상 가입·로그인과 고객사별 자료 분리 실습")
-    parser.add_argument("--ci-accounts", action="store_true", help="계정 회귀 검사 전용 종료 코드 사용")
+        demos.add_argument(
+            flag, dest="example", action="store_const", const=name, help=f"{label} 예시"
+        )
+    parser.add_argument(
+        "--lab", action="store_true", help="가상 가입·로그인과 고객사별 자료 분리 실습"
+    )
+    parser.add_argument(
+        "--ci-accounts", action="store_true", help="계정 회귀 검사 전용 종료 코드 사용"
+    )
     parser.add_argument(
         "--junit-stdin",
         action="store_true",
@@ -1060,7 +1067,8 @@ def main():
     )
     output = parser.add_mutually_exclusive_group()
     output.add_argument("--html", type=Path, help="새 HTML 파일로 저장")
-    output.add_argument("--save-to", type=Path, help="지정 폴더에 이번 검토의 JSON 원장과 HTML 저장")
+    output.add_argument("--csv", type=Path, help="새 CSV 파일로 저장")
+    output.add_argument("--save-to", type=Path, help="지정 폴더에 이번 검토의 JSON, HTML, CSV 저장")
     args = parser.parse_args()
     if args.benchmark_baseline is not None and not args.benchmark:
         parser.error("--benchmark-baseline은 --benchmark와 함께 사용하세요.")
@@ -1078,7 +1086,7 @@ def main():
             "CI 판정에는 실제 제출한 계정 검사 결과가 필요합니다. 예시나 실습과 섞을 수 없습니다."
         )
     if args.lab:
-        if args.directory or demo or args.html or args.save_to:
+        if args.directory or demo or args.html or args.csv or args.save_to:
             parser.error("가상 실습은 단독으로 실행하세요.")
         lab()
         account_lab()
@@ -1090,6 +1098,10 @@ def main():
         folder = {"apps": "multi", "gitleaks": "scanner"}.get(args.example, args.example)
         directory = ROOT / "examples" / folder
     try:
+        if args.html:
+            require(args.html.suffix.lower() == ".html", "출력 경로는 .html로 끝나야 합니다.")
+        if args.csv:
+            require(args.csv.suffix.lower() == ".csv", "출력 경로는 .csv로 끝나야 합니다.")
         if args.benchmark:
             return benchmark_plugin(args)
         if args.evaluate:
@@ -1118,17 +1130,20 @@ def main():
         if report.keys and (report.gate or baseline):
             report.coverage_notes = tuple(coverage_lines(report.scope, report.keys, baseline))
         lines = summary(report.issues, report.sources, report.rejected)
-        if args.save_to:
-            archive(args.save_to, report, demo, html_report(report, lines, demo))
-        elif args.html:
-            require(args.html.suffix.lower() == ".html", "출력 경로는 .html로 끝나야 합니다.")
-            document = html_report(report, lines, demo)
-            save_file(args.html, document)
+        save_outputs(
+            args,
+            "review",
+            lambda now: ledger_data(report, demo, now),
+            lambda: html_report(report, lines, demo),
+            lambda: guard_csv.review_rows(report, demo, lines, LEVELS, VERDICTS),
+        )
         console(report, lines, demo)
         if args.junit_stdin:
             print("계정 시험 입력 · 표준 입력에서 account-junit.xml 형식으로 읽었습니다.")
         if args.save_to and not demo and report.history:
-            print("다음 비교 · 이번 ledger.json을 보관하고 다음 review에서 --previous로 지정하세요.")
+            print(
+                "다음 비교 · 이번 ledger.json을 보관하고 다음 review에서 --previous로 지정하세요."
+            )
     except FileExistsError:
         print("같은 이름의 파일이 있습니다. 다른 출력 파일명을 지정하세요.", file=sys.stderr)
         return 2

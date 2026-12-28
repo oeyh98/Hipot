@@ -116,7 +116,7 @@ make browser
 | 배포 목록 밖의 파일 추가 | 파일을 열기 전에 검사 중지 |
 | 소스맵 수정 후에도 다른 근거가 누락됨 | 직전 원장의 문제를 미해결로 유지 |
 
-`moa-report.html`에 별도 실습 결과 12개를 표시한다. 기본 빌드의 `report.html`과 `ledger.json`에는 별도 빌드의 가상 사고를 합치지 않는다. 실제 프로젝트에서 별도로 만든 검사 결과를 제출할 때는 [가린 Gitleaks 보고서 연결](../guard/README.md#gitleaks-보고서-연결)을 참고한다.
+`moa-report.html`에 별도 실습 결과 12개를 표시한다. 기본 빌드의 `report.csv`, `report.html`, `ledger.json`에는 별도 빌드의 가상 사고를 합치지 않는다. 실제 프로젝트에서 별도로 만든 검사 결과를 제출할 때는 [가린 Gitleaks 보고서 연결](../guard/README.md#gitleaks-보고서-연결)을 참고한다.
 
 [연동 검증](check_reports.py)은 원장에서 계정 4명의 양방향 조회와 검토 범위, 최종 보고서에 민감한 원문이 남지 않았는지 확인한다. 나머지 검증은 각자 별도 복사본을 쓴다.
 

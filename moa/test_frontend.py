@@ -29,6 +29,7 @@ def run_guard(work, approved, assets, *, batch="test", previous=None, web=None):
     (ledger,) = (work / "saved").glob("review-*/ledger.json")
     evidence = work / "security-reports"
     texts = [proc.stdout, proc.stderr, ledger.read_text(), ledger.with_name("report.html").read_text()]
+    texts.append(ledger.with_name("report.csv").read_text(encoding="utf-8-sig"))
     texts.extend(file.read_text() for file in evidence.glob("*.json"))
     assert all("MOA_FIXTURE_ONLY_" not in output for output in texts)
     return json.loads(ledger.read_text()), ledger

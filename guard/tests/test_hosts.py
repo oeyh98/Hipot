@@ -422,9 +422,9 @@ class HostTests(unittest.TestCase):
                         else:
                             self.assertIn("외부 감사 0건", output)
                             self.assertIn("전체 범위 미확정", output)
-            for file in ("report.html", "ledger.json"):
+            for file in ("report.html", "ledger.json", "report.csv"):
                 self.assertEqual(len(list((work / "data").glob("review-*/" + file))), 32)
-            for file in ("evaluation.html", "evaluation.json"):
+            for file in ("evaluation.html", "evaluation.json", "evaluation.csv"):
                 self.assertEqual(len(list((work / "data").glob("evaluation-*/" + file))), 1)
-            for file in ("benchmark.html", "benchmark.json"):
+            for file in ("benchmark.html", "benchmark.json", "benchmark.csv"):
                 self.assertEqual(len(list((work / "data").glob("benchmark-*/" + file))), 2)

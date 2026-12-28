@@ -1,7 +1,9 @@
 """Test both the fixed release criteria and the evaluator's ability to report regressions."""
 
+from codecs import BOM_UTF8
 from contextlib import redirect_stdout
 from copy import deepcopy
+import csv
 from io import StringIO
 import json
 from pathlib import Path
@@ -40,17 +42,31 @@ class EvaluationTests(unittest.TestCase):
         summary = self.cli("--save-to", output)
         self.assertIn("일치 72/72", summary)
         (saved,) = output.glob("evaluation-*")
-        self.assertEqual({p.name for p in saved.iterdir()}, {"evaluation.json", "evaluation.html"})
+        self.assertEqual(
+            {p.name for p in saved.iterdir()},
+            {"evaluation.json", "evaluation.html", "evaluation.csv"},
+        )
         raw = (saved / "evaluation.json").read_text()
         html = (saved / "evaluation.html").read_text()
+        encoded = (saved / "evaluation.csv").read_bytes()
+        self.assertTrue(encoded.startswith(BOM_UTF8))
+        table = encoded.decode("utf-8-sig")
         for token in (cases.MARKER, "demo-1", "company-a", "quote_id"):
-            self.assertNotIn(token, raw + html + summary)
+            self.assertNotIn(token, raw + html + summary + table)
         data = json.loads(raw)
         self.assertIs(data["synthetic"], True)
         self.assertEqual(
             data["guard_version"], json.loads((ROOT / "plugin.json").read_text())["version"]
         )
         self.assertEqual((data["total"], data["matched"], data["runs"]), (72, 72, 84))
+        rows = list(csv.DictReader(StringIO(table)))
+        self.assertEqual(len(rows), data["total"])
+        self.assertEqual(len({(r["영역 번호"], r["평가 항목"]) for r in rows}), 72)
+        self.assertTrue(all(r["Guard 버전"] == data["guard_version"] for r in rows))
+        self.assertTrue(all(r["일치 여부"] == "일치" for r in rows))
+        self.assertTrue(all(r["기대 판정"] == r["실제 판정"] for r in rows))
+        self.assertTrue(all(r["재발 시 기대 판정"] == r["재발 시 실제 판정"] for r in rows))
+        self.assertEqual(sum(bool(r["재발 시 실제 판정"]) for r in rows), 12)
         self.assertEqual(
             data["metrics"],
             dict(detected=12, false_positives=0, missing_accepted=0, foreign_accepted=0, marker_leaks=0),
@@ -137,6 +153,16 @@ class EvaluationTests(unittest.TestCase):
             dict(detected=11, false_positives=1, missing_accepted=1, foreign_accepted=1, marker_leaks=1),
         )
         self.assertEqual((saved / "evaluation.html").read_text().count("<details open>"), 7)
+        table = (saved / "evaluation.csv").read_text(encoding="utf-8-sig")
+        self.assertNotIn(cases.MARKER, table)
+        failures = {
+            r["영역 번호"]: r for r in csv.DictReader(StringIO(table)) if r["일치 여부"] == "불일치"
+        }
+        self.assertEqual(len(failures), 7)
+        self.assertIn("웹 보류", failures["01"]["실제 판정"])
+        self.assertIn("재발", failures["06"]["재발 시 기대 판정"])
+        self.assertNotIn("재발", failures["06"]["재발 시 실제 판정"])
+        self.assertIn("비공개 표식 출력", failures["07"]["실제 판정"])
         self.assertIn("불일치 7", out.getvalue())
         self.assertIn("비공개 표식 출력", out.getvalue())
         for text in ("기대  ", "실제  "):
@@ -145,14 +171,15 @@ class EvaluationTests(unittest.TestCase):
     def test_detects_marker_on_each_output_without_printing_it(self):
         for name, value in cases.sample(cases.baseline(), "01", "test").items():
             (self.root / name).write_text(json.dumps(value))
-        for function, fake in (
-            ("console", lambda *args: print(cases.MARKER)),
-            ("html_report", lambda *args: cases.MARKER),
-            ("ledger_data", lambda *args: {"test": cases.MARKER}),
+        for module, function, fake in (
+            (review, "console", lambda *args: print(cases.MARKER)),
+            (review, "html_report", lambda *args: cases.MARKER),
+            (review, "ledger_data", lambda *args: {"test": cases.MARKER}),
+            (review.guard_csv, "review_rows", lambda *args: [(cases.MARKER,)]),
         ):
             with (
                 self.subTest(function=function),
-                patch.object(review, function, fake),
+                patch.object(module, function, fake),
                 redirect_stdout(StringIO()) as output,
             ):
                 self.assertTrue(review.evaluation_trial(self.root, None)[1])

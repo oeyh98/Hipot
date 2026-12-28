@@ -90,13 +90,14 @@ class KeyReview:
     surfaces: list
     impacts: list = field(default_factory=list)
 
-    def summary(self, *, include_surfaces=True):
+    def summary(self, *, include_surfaces=True, include_findings=True):
         lines = [HEADLINES[self.decision]]
         if self.decision == "block":
             lines.append(
                 "공개 경로에서 서버 전용 값을 제거하고 새 빌드를 검사하세요. 이미 공개했다면 사고 대응을 시작하세요."
             )
-        lines.extend(item.describe() for item in self.findings if item.decision != "allowed")
+        if include_findings:
+            lines.extend(item.describe() for item in self.findings if item.decision != "allowed")
         if self.scans:
             lines.extend(scan_summary(scan) for scan in self.scans)
             lines.append("Gitleaks의 발견 건수만으로 파일·브라우저 검사를 완료할 수 없습니다.")
@@ -105,7 +106,8 @@ class KeyReview:
         lines.extend(self.gaps)
         if self.gaps:
             lines.append("누락된 검사 근거를 보완하세요.")
-        lines.extend(item.describe() for item in self.findings if item.decision == "allowed")
+        if include_findings:
+            lines.extend(item.describe() for item in self.findings if item.decision == "allowed")
         return lines
 
 

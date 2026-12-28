@@ -112,6 +112,7 @@ guard/scripts/guard_browser.py
 guard/scripts/guard_build.py
 guard/scripts/guard_cases.py
 guard/scripts/guard_ci.py
+guard/scripts/guard_csv.py
 guard/scripts/guard_documents.py
 guard/scripts/guard_downloads.py
 guard/scripts/guard_egress.py
@@ -169,6 +170,7 @@ guard/tests/test_benchmark_compare.py
 guard/tests/test_browser.py
 guard/tests/test_build.py
 guard/tests/test_ci.py
+guard/tests/test_csv.py
 guard/tests/test_documents.py
 guard/tests/test_downloads.py
 guard/tests/test_egress.py

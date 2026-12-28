@@ -206,7 +206,9 @@ def review(previous, *, browser=False):
     )
     status = accounts or other or web or browser_code or outcome.returncode
     saved = list(work.glob("saved/review-*/report.html"))
-    if len(saved) != 1 or not saved[0].with_name("ledger.json").is_file():
+    if len(saved) != 1 or not all(
+        saved[0].with_name(name).is_file() for name in ("ledger.json", "report.csv")
+    ):
         print("모아 검사 결과와 원장을 저장하지 못했습니다.", file=sys.stderr)
         return status or 1
     file = saved[0]
@@ -228,6 +230,7 @@ def review(previous, *, browser=False):
     with write_to.open("x", encoding="utf-8") as fp:
         fp.write(labelled)
     print("실습 결과", write_to)
+    print("기본 빌드 CSV", file.with_name("report.csv"))
     print("비교용 원장", file.with_name("ledger.json"), flush=True)
     if status:
         return status

@@ -267,7 +267,7 @@ def title(group):
     return label
 
 
-def details(group):
+def details(group, *, include_actions=True):
     for row in group["observations"]:
         title = f"대상 {row['target']}번 {row['app']} · {row['environment']} · 빌드 {row['build']}"
         state = "배포 후보에서 확인" if row["delivered"] else "이번 배포 후보의 전달 여부 미확인"
@@ -311,8 +311,9 @@ def details(group):
         text += " · 종결 검토 가능" if incident["state"] == "ready" else " · 미종결"
         yield "사고 기록", text
         yield "수정 후 검증", describe_defense(incident["defense"])
-    for item in group["actions"]:
-        yield item["role"], item["task"] + " 확인할 근거 · " + item["verify"]
+    if include_actions:
+        for item in group["actions"]:
+            yield item["role"], item["task"] + " 확인할 근거 · " + item["verify"]
 
 
 def lines(groups):

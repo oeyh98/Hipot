@@ -165,6 +165,41 @@ def describe(facts, peer):
     return " · ".join(parts)
 
 
+def csv_rows(result):
+    """Keep the two retest observations together so each row is one scored check."""
+    yield (
+        "Guard 버전",
+        "평가 버전",
+        "영역 번호",
+        "영역",
+        "가상 위반 조건",
+        "평가 항목",
+        "확인 기준",
+        "일치 여부",
+        "기대 판정",
+        "실제 판정",
+        "재발 시 기대 판정",
+        "재발 시 실제 판정",
+    )
+    for area in result["areas"]:
+        for key, check in area["checks"].items():
+            first = check["steps"][0]
+            reopened = check["steps"][1] if key == "retest" else None
+            yield (
+                result["guard_version"],
+                result["suite_version"],
+                area["number"],
+                area["name"],
+                area["scenario"],
+                *DIMENSIONS[key],
+                "일치" if check["matched"] else "불일치",
+                describe(first["expected"], first["peer"]),
+                describe(first["actual"], first["peer"]),
+                describe(reopened["expected"], reopened["peer"]) if reopened else "",
+                describe(reopened["actual"], reopened["peer"]) if reopened else "",
+            )
+
+
 def summary_lines(result):
     total = result["total"]
     n = len(result["areas"])

@@ -1,5 +1,6 @@
 """Exercise Guard's CLI with copies of evidence produced by this run of the local demo."""
 
+import csv
 import json
 from pathlib import Path
 import shutil
@@ -118,9 +119,25 @@ def verify(guard, reports, html, *, browser=False):
             self.assertIn("12개 기대 결과 일치", document)
             self.assertIn("검사 중지", document)
             self.assertIn("해결 보류", document)
-            self.assertNotIn("MOA_FIXTURE_ONLY_", document + original.read_text())
-            for private in ("demo-admin-", "sample attachment", "guard.subject", "csrfmiddlewaretoken"):
-                self.assertNotIn(private, document + original.read_text(encoding="utf-8"))
+            table = html.with_name("report.csv")
+            with table.open(encoding="utf-8-sig", newline="") as stream:
+                rows = list(csv.DictReader(stream))
+            self.assertEqual(rows[0]["판정"], ledger["recommendation"])
+            keys = [row["판정"] for row in rows if row["구분"] == "키 판정"]
+            self.assertEqual(keys, ["설정 권한은 승인 범위 내"])
+            outputs = (
+                document
+                + original.read_text(encoding="utf-8")
+                + table.read_text(encoding="utf-8-sig")
+            )
+            self.assertNotIn("MOA_FIXTURE_ONLY_", outputs)
+            for private in (
+                "demo-admin-",
+                "sample attachment",
+                "guard.subject",
+                "csrfmiddlewaretoken",
+            ):
+                self.assertNotIn(private, outputs)
 
         def test_repeated_results_are_quiet(self):
             replay = self.replay(0, compare=True)

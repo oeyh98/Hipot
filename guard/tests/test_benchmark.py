@@ -1,6 +1,10 @@
 """The answer key is never supplied to the review under test."""
 
+from codecs import BOM_UTF8
+from collections import Counter
 from contextlib import redirect_stdout
+from copy import deepcopy
+import csv
 from datetime import datetime, timezone
 from io import StringIO
 import json
@@ -14,6 +18,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import guard_benchmark as bench  # noqa: E402
+from guard_benchmark_compare import compare  # noqa: E402
 import review  # noqa: E402
 
 
@@ -44,8 +49,29 @@ class BenchmarkTests(unittest.TestCase):
         (self.work / "expected.json").write_text("invalid")
         out = self.cli("--save-to", self.work)
         (folder,) = self.work.glob("benchmark-*")
+        self.assertEqual(
+            {p.name for p in folder.iterdir()},
+            {"benchmark.json", "benchmark.html", "benchmark.csv"},
+        )
         data = json.loads((folder / "benchmark.json").read_text())
         html = (folder / "benchmark.html").read_text()
+        encoded = (folder / "benchmark.csv").read_bytes()
+        self.assertTrue(encoded.startswith(BOM_UTF8))
+        table = encoded.decode("utf-8-sig")
+        rows = list(csv.DictReader(StringIO(table)))
+        self.assertEqual(
+            Counter(r["가상 사례 구분"] for r in rows), {"기본": 48, "추가": 24, "대조": 264}
+        )
+        self.assertEqual(len({(r["빌드 또는 사례 번호"], r["영역 번호"]) for r in rows}), 336)
+        for row in rows:
+            self.assertEqual(row["Guard 버전"], data["guard_version"])
+            self.assertEqual(row["기대 판정"], row["실제 판정"])
+            self.assertEqual(row["일치 여부"], "일치")
+            self.assertEqual(row["비교 결과"], "")
+            self.assertEqual(row["가상 사례 구분"] == "기본", not row["변경 영역 번호"])
+            self.assertEqual(
+                row["가상 사례 구분"] == "추가", row["영역 번호"] == row["변경 영역 번호"]
+            )
         self.assertTrue(data["synthetic"] and data["passed"])
         self.assertEqual(data["total"], 48)
         self.assertEqual(data["metrics"]["detection"], dict(numerator=18, denominator=18, percent=100))
@@ -60,7 +86,7 @@ class BenchmarkTests(unittest.TestCase):
         self.assertNotIn("<script", html)
         self.assertEqual(html.count("<details>"), 12)
         for value in ("solbit-exercise", "exercise-ci", "release-99", "confirmed_abuse"):
-            self.assertNotIn(value, html + out + json.dumps(data))
+            self.assertNotIn(value, html + out + json.dumps(data) + table)
 
     def test_all_reviews_finish_before_opening_answers(self):
         visited = []
@@ -132,6 +158,35 @@ class BenchmarkTests(unittest.TestCase):
         self.assertEqual(data["issues"], 3)
         self.assertFalse(data["passed"])
         self.assertIn("키 악용", bench.render(data))
+        rows = list(bench.csv_rows(data))
+        details = [r for r in rows if r[2] == "복합"]
+        self.assertEqual(len(details), 6)
+        self.assertTrue(all(len(r) == len(rows[0]) and r[3] == "102" for r in details))
+        self.assertIn("키 악용", [r[-1] for r in details])
+
+    def test_csv_keeps_previous_decisions_and_legacy_limits(self):
+        data = bench.benchmark(trial)
+        old = deepcopy(data)
+        old["guard_version"] = "0.1.0"
+        old["areas"][0]["cases"][0]["actual"] = "violation"
+        old["variations"]["cases"][0]["actual"] = "normal"
+        old["combinations"][0]["missed"] = ["private text"]
+        old["combinations"][0]["codes"]["missed"] = ["server"]
+        data["comparison"] = compare(data, old)
+        header, *rows = bench.csv_rows(data)
+        self.assertTrue(all(len(row) == len(header) for row in rows))
+        self.assertNotIn("private text", str(rows))
+        self.assertEqual(rows[0][-4:-1], ("0.1.0", "위반", "해소"))
+        self.assertEqual(rows[48][-4:-1], ("0.1.0", "정상", "해소"))
+        self.assertEqual(rows[-1][2:4], ("복합 비교", "101"))
+        self.assertIn("위반 누락 · 추가 0건 · 사라짐 1건", rows[-1])
+        old["suite_version"] = 1
+        del old["suite_id"], old["variations"]
+        data["comparison"] = compare(data, old)
+        header, *rows = bench.csv_rows(data)
+        self.assertIn("기본 사례 번호와 정답만 대조", rows[0][-2])
+        self.assertTrue(all(r[-3:-1] == ("", "비교 제외") for r in rows[48:336]))
+        self.assertIn("비교 보류", rows[-1][-2])
 
     def test_detail_loss_is_visible_even_with_an_unchanged_summary(self):
         def wrong(path):
@@ -177,6 +232,13 @@ class BenchmarkTests(unittest.TestCase):
         self.assertNotIn("internal error", out.getvalue())
         data = json.loads(next(self.work.glob("benchmark-*/benchmark.json")).read_text())
         self.assertEqual(data["metrics"]["detection"]["numerator"], 18)
+        table = next(self.work.glob("benchmark-*/benchmark.csv")).read_text(encoding="utf-8-sig")
+        self.assertNotIn("internal error", table)
+        rows = list(csv.DictReader(StringIO(table)))
+        errors = [r for r in rows if r["실제 판정"] == "검사 오류"]
+        self.assertEqual(len(errors), 12)
+        self.assertTrue(all(r["일치 여부"] == "불일치" for r in errors))
+        self.assertIn("복합 판정 미실시", table)
 
     def test_answers_must_cover_every_applicable_case(self):
         for field in ("101", "104"):
