@@ -19,7 +19,7 @@ python3 -I -B "$GUARD_HOME/guard/scripts/review.py" --demo
 
 ### Codex
 
-설치 폴더에서 로컬 마켓플레이스를 한 번 등록한다. 마지막 명령은 프로젝트 폴더에서 새 세션을 연다.
+처음 설치할 때만 로컬 마켓플레이스를 등록한다. 이미 설치했다면 [다시 시작하거나 업데이트하기](#5-다시-시작하거나-업데이트하기)를 따른다.
 
 ```sh
 cd "$GUARD_HOME" &&
@@ -27,6 +27,8 @@ cd "$GUARD_HOME" &&
   codex plugin add guard@guard-local &&
   codex plugin list --marketplace guard-local
 ```
+
+`guard@guard-local`이 `installed, enabled`로 표시되고 버전과 경로가 방금 푼 ZIP과 일치하면 프로젝트 폴더에서 새 세션을 연다.
 
 ```sh
 cd "/path/to/project" && codex
@@ -65,6 +67,8 @@ python3 -I -B "$GUARD_HOME/guard/scripts/scan.py"
 | 링크 제외 | 링크로 빠진 항목을 범위에 포함해야 하는지 담당자와 확인한다. 루트 설정 파일이 모두 링크이면 하위 폴더를 집계하지 않는다. |
 | 프로젝트 설정 파일 없음 | `package.json`, `manage.py`, `pyproject.toml` 등 지원하는 설정 파일이 있는 프로젝트 폴더를 확인한다. 하위 폴더는 아직 집계하지 않았다. |
 
+앱 한 곳에서 다시 집계할 때는 2절의 `/path/to/project`를 해당 앱 경로로 바꾼다. Codex와 Claude Code는 그 폴더에서 새 세션을 열고 각각 `$guard:scan 범위만`, `/guard:scan 범위만`을 실행한다. 터미널에서는 같은 앱 경로로 `--metadata-only` 명령을 반복한다. 두 집계의 대상이 겹칠 수 있으므로 더하지 않는다. 자체 설정 파일이 없는 공용 모듈은 지원되는 상위 프로젝트의 집계에 포함됐는지 확인할 때까지 미확인으로 둔다.
+
 ## 3. 첫 결과에서 읽을 것
 
 - **후보**는 소스에서 확인한 단서다. 공개 의도가 있는 값인지 소유자와 확인한다. 기본 소스 검사에서 종료 1은 후보 발견, 2는 미완료 또는 오류다. 2여도 확인된 후보는 살펴본다. 0은 선택한 범위에서 후보가 없거나 미리보기가 끝났다는 뜻이다.
@@ -74,8 +78,34 @@ python3 -I -B "$GUARD_HOME/guard/scripts/scan.py"
 
 **계정 시험을 연결했다면** 종료 코드 0은 계정 검사의 기준 충족을 뜻한다. 웹 키 검사에 `배포 보류` 또는 `배포 차단`이 표시되면 그 사유를 따로 확인한다. 예를 들어 브라우저 기록 7/7을 제출했더라도 변경 검토가 0/5라면 프론트 소스, 공용 모듈, 빌드 설정, 공개 환경변수, 저장소 이력의 확인 기록이 필요하다.
 
+**공개용 키에 ‘설정 권한은 승인 범위 내’가 표시되면** 소유자가 제출한 설정이 승인 목록을 벗어나지 않았다는 뜻이다. 실제 API 요청 성공 여부, 악용 여부와 배포 판단은 각각 별도 근거가 필요하다.
+
 ## 4. 고친 뒤 확인
 
 같은 프로젝트에서 기본 검사를 다시 실행한다. 소스 지적이 사라져도 브라우저 전달, 실제 권한과 기존 키 조치 여부는 별도 확인한다. 검사 기록은 [직전 원장과 비교](guard/README.md#이전-검사와-비교)할 수 있다. 지적 상태가 같아도 검토한 항목 수는 바뀔 수 있다. 예를 들어 `브라우저 기록 0/7 → 7/7`은 일곱 위치의 기록이 추가됐다는 뜻이다. 이 숫자만으로 문제가 해결됐다고 판단하지 않는다.
 
 직접 만든 가상 자료로 전체 흐름을 살펴보려면 [여러 앱 검토 예시](guard/README.md#여러-앱-통합-검토)와 [재검사 예시](guard/README.md#이전-검사와-비교)를 사용한다. 실제 키·계정·고객 데이터를 채팅으로 보내지 않는다.
+
+## 5. 다시 시작하거나 업데이트하기
+
+**같은 버전으로 다시 시작할 때** Codex는 프로젝트 폴더에서 `codex`를 실행한다. Claude Code와 터미널은 새 터미널을 열 때마다 **설치 폴더에서** `GUARD_HOME="$PWD"`를 다시 설정한 뒤 2절에서 사용하는 방식을 따른다. 이 변수는 현재 셸에서만 유지된다.
+
+**새 ZIP을 받았다면** 기존 폴더와 구분되는 새 폴더에 풀고 1절의 가상 예시부터 확인한다. 이전 설치 폴더는 유지한다. 버전은 새 설치 폴더의 `guard/plugin.json`에서 확인한다.
+
+- **Claude Code**는 `claude --plugin-dir "$GUARD_HOME/guard" plugin list --json`에서 `guard@inline`의 버전과 경로를 확인한다. 2절처럼 새 경로로 세션을 시작한다.
+- **터미널**은 새로 설정한 `GUARD_HOME`을 그대로 사용한다.
+- **Codex**는 `codex plugin marketplace list`로 `guard-local`의 등록 경로를 확인한다. 등록이 없으면 2절에서 처음 설치한다. 다른 폴더의 등록이 남아 있으면 새 경로를 바로 추가할 때 충돌한다.
+
+**기존 경로가 본인이 설치한 이전 Guard 전용 폴더인 경우에만** 새 설치 폴더에서 아래 명령으로 등록을 교체한다. 출처가 불분명하거나 다른 플러그인도 사용하는 등록이면 교체하지 않는다. 이 절차는 현재 Codex 설정의 기존 등록과 연결된 플러그인에 영향을 줄 수 있다.
+
+```sh
+cd "$GUARD_HOME" &&
+  test -f .agents/plugins/marketplace.json &&
+  test -f guard/plugin.json &&
+  codex plugin marketplace remove guard-local &&
+  codex plugin marketplace add . &&
+  codex plugin add guard@guard-local &&
+  codex plugin list --marketplace guard-local
+```
+
+`installed, enabled`와 새 버전, 새 설치 경로를 모두 확인한 뒤 프로젝트 폴더에서 새 세션을 연다. 중간에 실패하면 등록 경로를 다시 확인한다. 등록이 비어 있으면 이전 설치 폴더에서 1절과 2절을 따라 복구할 수 있다.

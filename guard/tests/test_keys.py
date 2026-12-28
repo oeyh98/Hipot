@@ -75,6 +75,10 @@ class KeyTests(unittest.TestCase):
             self.assertIn(run.stdout.splitlines()[1], report)
             for output in (run.stdout, report):
                 for item in result["keys"]["findings"]:
+                    scope = f"키 {item['number']}번 · 설정 권한은 승인 범위 내 · 공개용"
+                    if item["decision"] == "allowed":
+                        self.assertIn(scope, output)
+                    self.assertNotIn(f"키 {item['number']}번 · 허용", output)
                     for detail in item["locations"] + item["reasons"]:
                         self.assertIn(detail, output)
                 if expected != "clear":
@@ -127,6 +131,18 @@ class KeyTests(unittest.TestCase):
         self.assertNotIn("악용 확인", out)
         self.assertEqual([item["decision"] for item in review["findings"]], ["allowed", "allowed"])
         self.assertEqual(len(review["findings"][0]["locations"]), 3)
+
+    def test_approved_grant_is_independent_of_usage_and_release_decision(self):
+        self.first.pop("usage")
+        del self.customer["web"]["history"]
+        output, review = self.review("hold")
+        self.assertEqual(review["findings"][0]["decision"], "allowed")
+        line = next(s for s in output.splitlines() if "키 1번 · 설정 권한은" in s)
+        self.assertIn("악용 여부 미확인", line)
+        self.first["granted"].append(dict(self.first["granted"][0], operation="write"))
+        output, _ = self.review("hold")
+        self.assertNotIn("키 1번 · 설정 권한은 승인 범위 내", output)
+        self.assertIn("승인 범위를 넘는 권한", output)
 
     def test_no_keys_requires_explicit_empty_observations(self):
         del self.files["key-policy.json"]

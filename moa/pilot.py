@@ -97,7 +97,7 @@ def collect_web(work, approved, batch, assets, *, web=None):
 def web_summary(work):
     rows = json.loads((work / "web-cases.json").read_text(encoding="utf-8"))
     outcomes = {
-        "allowed": ("키 허용", "done"),
+        "allowed": ("설정 권한은 승인 범위 내", "done"),
         "hold": ("보류", "pending"),
         "block": ("차단", "urgent"),
         "stop": ("검사 중지", "pending"),
@@ -112,7 +112,7 @@ def web_summary(work):
         f'<strong class="done">{len(rows)}개 기대 결과 일치</strong></header>'
         "<p>아래는 별도 실습 빌드에서 확인한 판정입니다. 기본 빌드의 배포 판단과 구분해 주세요.</p>"
         f'<ul class="checks">{items}</ul>'
-        "<small>가상 표식만 검사했습니다. 공개용 키를 허용해도 소스 검토 등 누락된 근거가 있으면 "
+        "<small>가상 표식만 검사했습니다. 공개용 키의 설정 권한이 승인 범위 안에 있어도 소스 검토 등 누락된 근거가 있으면 "
         "전체 배포는 보류합니다.</small></article>"
     )
 

@@ -34,9 +34,14 @@ Python 3.9 이상을 사용한다. 로컬 소스 검사의 키 후보 탐지에�
 ZIP을 검사할 프로젝트 밖에 풀고 `.agents/`와 `guard/`가 함께 있는 폴더에서 시작한다. [Codex 로컬 마켓플레이스](https://developers.openai.com/plugins/build/plugins#add-a-marketplace-from-the-cli)로 한 번 등록한다. 아래 `/path/to/project`는 검사할 프로젝트의 실제 루트 경로로 바꾼다.
 
 ```sh
-codex plugin marketplace add .
-codex plugin add guard@guard-local
-codex plugin list --marketplace guard-local
+codex plugin marketplace add . &&
+  codex plugin add guard@guard-local &&
+  codex plugin list --marketplace guard-local
+```
+
+목록에서 `guard@guard-local`의 활성화 상태, 버전과 폴더를 확인한다. 이미 설치했다면 원본 ZIP의 `START-HERE.md` 5절에서 업데이트 절차를 따른다.
+
+```sh
 cd "/path/to/project" && codex
 ```
 
@@ -1215,7 +1220,7 @@ python3 -I -B /path/to/guard/scripts/import_gitleaks.py \
 | `allowed` · `granted` | 승인 범위와 실제 설정을 각각 배열로 넣는다. 한 행은 `app`, `environment`, `api`, `operation`, `data`의 조합이다. 모두 참조값으로 정확히 일치해야 하며 와일드카드나 권한 상속은 해석하지 않는다. |
 | `usage` | 기존 사용·사고 기록의 분류다. `public_read`는 공개 자료 열람만 확인, `confirmed_abuse`는 악용 확인, 생략 또는 `unknown`은 미확인이다. 공개 자료 열람 기록만으로 추가 권한이나 침해를 추정하지 않는다. |
 
-공개용 키는 해당 앱과 환경에 승인 및 실제 설정이 있고, 현재 부여된 모든 권한 조합이 승인 목록에 포함돼야 허용한다. 같은 키를 여러 앱이 공유하면 키 자체의 초과 권한은 그 키를 사용하는 앱 모두에 영향을 준다. 출력의 키 번호는 소유자 목록 순서다. 목록에 없는 값은 이후 번호를 붙여 이번 검토 안에서만 구분한다.
+공개용 키는 해당 앱과 환경에 승인 및 실제 설정이 있고, 현재 부여된 모든 권한 조합이 승인 목록에 포함될 때 `설정 권한은 승인 범위 내`로 표시한다. 원장의 `allowed`는 이 대조 결과다. API 요청 성공, 악용 여부, 웹 배포 가능 여부는 각각 별도로 판단한다. 같은 키를 여러 앱이 공유하면 키 자체의 초과 권한은 그 키를 사용하는 앱 모두에 영향을 준다. 출력의 키 번호는 소유자 목록 순서다. 목록에 없는 값은 이후 번호를 붙여 이번 검토 안에서만 구분한다.
 
 ### 키별 영향과 조치
 

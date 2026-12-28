@@ -18,7 +18,12 @@ HEADLINES = {
     "hold": "배포 보류 · 웹 키 검사 보완 필요",
     "clear": "검사 범위 내 비밀값 노출 미발견",
 }
-LABELS = {"block": "차단", "hold": "보류", "history": "과거 사고 추적", "allowed": "허용"}
+LABELS = {
+    "block": "차단",
+    "hold": "보류",
+    "history": "과거 사고 추적",
+    "allowed": "설정 권한은 승인 범위 내",
+}
 PRIORITY = ("block", "hold", "history", "allowed")
 
 

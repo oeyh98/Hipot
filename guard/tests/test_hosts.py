@@ -326,7 +326,7 @@ class HostTests(unittest.TestCase):
                             self.assertIn("배포 파일(지연 로딩 청크)", output)
                             self.assertIn("키 1번 · 보류", output)
                             self.assertIn("키 2번 · 차단", output)
-                            self.assertIn("키 3번 · 허용", output)
+                            self.assertIn("키 3번 · 설정 권한은 승인 범위 내 · 공개용", output)
                         elif "--demo-apps" in args:
                             self.assertIn("[가상 예시]", output)
                             self.assertIn("기능 목록 연결 2/4 · 웹 파일 확인 2/4", output)

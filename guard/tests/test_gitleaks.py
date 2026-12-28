@@ -172,7 +172,7 @@ class GitleaksTests(unittest.TestCase):
         self.deployment["targets"][0]["files"].reverse()
         self.write("deployment.json", self.deployment)
         data, out = self.review("clear")
-        self.assertIn("키 1번 · 허용", out)
+        self.assertIn("키 1번 · 설정 권한은 승인 범위 내 · 공개용", out)
         self.assertIn("지연 로딩 청크", out)
         public = self.policy["keys"][0]
         public["granted"].append(dict(public["granted"][0], operation="write"))
