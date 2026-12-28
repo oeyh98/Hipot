@@ -72,8 +72,8 @@ def prepare(work, approved, batch, assets):
     return target
 
 
-def collect_web(work, approved, batch, assets):
-    # Independent demo observations. Leave unmeasured browser and source checks absent.
+def collect_web(work, approved, batch, assets, *, web=None):
+    # Only attach observed browser surfaces. Unmeasured fields stay absent.
     result = dict(
         app="customer",
         environment="development",
@@ -84,6 +84,8 @@ def collect_web(work, approved, batch, assets):
         run=batch + "-web",
         files=inspect_build(work, assets),
     )
+    if web is not None:
+        result["web"] = web
     reports = work / "security-reports"
     write(reports, "coverage.json", dict(project="moa-pilot", results=[result]))
     write(reports, "key-policy.json", dict(project=approved["project"], keys=approved["keys"]))
@@ -109,12 +111,13 @@ def web_summary(work):
         f'<strong class="done">{len(rows)}개 기대 결과 일치</strong></header>'
         "<p>아래는 별도 실습 빌드에서 확인한 판정입니다. 기본 빌드의 배포 판단과 구분해 주세요.</p>"
         f'<ul class="checks">{items}</ul>'
-        "<small>가상 표식만 검사했습니다. 공개용 키를 허용해도 브라우저 검사 등 누락된 근거가 있으면 "
+        "<small>가상 표식만 검사했습니다. 공개용 키를 허용해도 소스 검토 등 누락된 근거가 있으면 "
         "전체 배포는 보류합니다.</small></article>"
     )
 
 
-def review(previous):
+def review(previous, *, browser=False):
+    from browser_check import baseline, measure, summary
     from check_reports import verify
 
     work = Path(tempfile.mkdtemp(prefix="pilot-", dir=ROOT / "runtime"))
@@ -124,7 +127,23 @@ def review(previous):
     project = approved["project"]
     assets = render()
     target = prepare(work, approved, batch, assets)
-    collect_web(work, approved, batch, assets)
+    observed = None
+    if browser:
+        try:
+            print("모아 브라우저 · 격리된 Chromium에서 안내 화면과 오류 경로 검사", flush=True)
+            run = batch + "-web"
+            build = artifact(assets)
+            cases = measure(assets, build, run)
+            if build != artifact(assets) or any(
+                f["status"] != "checked" for f in inspect_build(work, assets)
+            ):
+                raise ValueError("브라우저 검사 중 빌드가 변경됐습니다.")
+            write(work, "browser.json", dict(artifact=build, run=run, cases=cases))
+            observed = baseline(cases)
+            print(f"모아 브라우저 · 기본 화면 {len(observed)}/7개 위치 확인", flush=True)
+        except ValueError as error:
+            print(f"{error} 브라우저 근거를 제출하지 않습니다.", file=sys.stderr)
+    collect_web(work, approved, batch, assets, web=observed)
     for name in ("account", "document", "sharing"):
         metadata = dict(target, project=project, source="moa-tests", run=batch + "-" + name, rule_version=1)
         write(reports, name + "-policy.json", dict(metadata, **approved[name]))
@@ -137,8 +156,9 @@ def review(previous):
         "test_accounts.py",
         ["-o", "junit_family=xunit1", "--junitxml=" + str(reports / "account-junit.xml")],
     )
-    other = suite("test_workspace.py")
+    other = suite("test_workspace.py", ["test_browser_inputs.py"])
     web = suite("test_frontend.py")
+    browser_code = suite("test_browser.py") if observed is not None else int(browser)
     command = PY + [str(GUARD / "review.py"), "--ci-accounts", "--save-to", str(work / "saved")]
     if previous:
         command.extend(["--previous", str(previous)])
@@ -146,9 +166,10 @@ def review(previous):
     print(outcome.stdout, end="")
     print(outcome.stderr, end="", file=sys.stderr)
     print(
-        f"종료 코드 · 계정 {accounts} · 앱 {other} · 웹 빌드 {web} · Guard 계정 판정 {outcome.returncode}"
+        f"종료 코드 · 계정 {accounts} · 앱 {other} · 웹 빌드 {web} · "
+        f"브라우저 {browser_code if browser else '미실시'} · Guard 계정 판정 {outcome.returncode}"
     )
-    status = accounts or other or web or outcome.returncode
+    status = accounts or other or web or browser_code or outcome.returncode
     saved = list(work.glob("saved/review-*/report.html"))
     if len(saved) != 1 or not saved[0].with_name("ledger.json").is_file():
         print("모아 검사 결과와 원장을 저장하지 못했습니다.", file=sys.stderr)
@@ -159,6 +180,15 @@ def review(previous):
     )
     if not web:
         labelled = labelled.replace("</section>", "</section>" + web_summary(work), 1)
+    if observed is not None:
+        labels = [] if browser_code else json.loads((work / "browser-cases.json").read_text())
+        labelled = labelled.replace("</section>", "</section>" + summary(observed, labels), 1)
+    if browser_code:
+        labelled = labelled.replace(
+            "</section>",
+            '</section><article><strong class="urgent">브라우저 검사 실패 · 결과 확인 필요</strong></article>',
+            1,
+        )
     write_to = file.with_name("moa-report.html")
     with write_to.open("x", encoding="utf-8") as fp:
         fp.write(labelled)
@@ -166,4 +196,4 @@ def review(previous):
     print("비교용 원장", file.with_name("ledger.json"), flush=True)
     if status:
         return status
-    return 0 if verify(GUARD, reports, write_to) else 1
+    return 0 if verify(GUARD, reports, write_to, browser=browser) else 1

@@ -16,7 +16,10 @@ def main():
     parser.add_argument("action", choices=["serve", "check"])
     parser.add_argument("--port", type=int, default=18766)
     parser.add_argument("--previous", type=Path)
+    parser.add_argument("--browser", action="store_true", help="모아 전용 Chromium 실습을 함께 검증")
     args = parser.parse_args()
+    if args.browser and args.action != "check":
+        parser.error("--browser는 check에서만 사용할 수 있습니다.")
     if args.previous:
         args.previous = args.previous.absolute()
     os.chdir(ROOT)
@@ -30,7 +33,7 @@ def main():
     if args.action == "check":
         from pilot import review
 
-        return review(args.previous)
+        return review(args.previous, browser=args.browser)
     from django.core.management import call_command
 
     call_command("migrate", interactive=False, run_syncdb=True, verbosity=0)

@@ -1,6 +1,6 @@
 PYTHON ?= python3
 
-.PHONY: check test-guard evaluate moa serve-moa
+.PHONY: check test-guard evaluate moa browser serve-moa
 
 check: test-guard moa
 
@@ -12,6 +12,9 @@ evaluate:
 
 moa:
 	"$(PYTHON)" -I -B moa/run.py check
+
+browser:
+	"$(PYTHON)" -I -B moa/run.py check --browser
 
 serve-moa:
 	"$(PYTHON)" -I -B moa/run.py serve

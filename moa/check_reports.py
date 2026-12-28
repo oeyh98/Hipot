@@ -10,7 +10,7 @@ import unittest
 from xml.etree import ElementTree as ET
 
 
-def verify(guard, reports, html):
+def verify(guard, reports, html, *, browser=False):
     original = html.with_name("ledger.json")
     ledger = json.loads(original.read_text(encoding="utf-8"))
 
@@ -53,7 +53,16 @@ def verify(guard, reports, html):
             self.assertEqual(ledger["keys"]["decision"], "hold")
             (key,) = ledger["keys"]["findings"]
             self.assertEqual((key["purpose"], key["decision"]), ("공개용", "allowed"))
-            self.assertIn("API 응답 미검사", " ".join(ledger["keys"]["gaps"]))
+            gaps = " ".join(ledger["keys"]["gaps"])
+            self.assertIn("프론트 소스 미검사", gaps)
+            self.assertEqual("API 응답 미검사" in gaps, not browser)
+            self.assertEqual("API 응답" in key["locations"], browser)
+            (surface,) = ledger["keys"]["surfaces"]
+            self.assertEqual(surface["status"], "matched")
+            self.assertEqual(list(surface["changes"].values()), [None] * 5)
+            self.assertEqual(len(surface["browser"]), 7)
+            for field, count in surface["browser"].items():
+                self.assertEqual(count, int(field == "api") if browser else None)
             self.assertTrue(ledger["redacted"])
             self.assertEqual(ledger["account_gate"]["code"], 0)
             record = ledger["accounts"]["records"][0]
@@ -67,6 +76,11 @@ def verify(guard, reports, html):
             self.assertIn("모아 · 로컬 실습 결과", document)
             self.assertIn("배포 보류", document)
             self.assertIn("모아 빌드 회귀 검사", document)
+            self.assertIn(f"브라우저 기록 {7 if browser else 0}/7 · 변경 검토 기록 0/5", document)
+            self.assertEqual("모아 브라우저 검사" in document, browser)
+            if browser:
+                self.assertIn("7/7개 위치 확인", document)
+                self.assertIn("별도 가상 사례 11개 기대 결과 일치", document)
             self.assertIn("12개 기대 결과 일치", document)
             self.assertIn("검사 중지", document)
             self.assertIn("해결 보류", document)

@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 
 from guard_gitleaks import scan_summary
+from guard_web import BROWSER, CHANGE
 
 PURPOSE = {"server": "서버 전용", "public": "공개용", "unknown": "용도 미확인"}
 USAGE = {
@@ -36,12 +37,49 @@ class KeyFinding:
 
 
 @dataclass
+class SurfaceCoverage:
+    """Only a single matching submission can earn credit. Keep positives separately."""
+
+    target: int
+    app: str
+    status: str
+    browser: dict
+    changes: dict
+
+    @classmethod
+    def from_target(cls, target, check):
+        status = "matched" if target.matched else "missing"
+        if len(check.evidence) > 1:
+            status = "conflict"
+        counts = target.counts if status == "matched" else {}
+        return cls(
+            target.number,
+            check.app,
+            status,
+            {name: counts.get(name) for name in BROWSER},
+            {name: counts.get(name) for name in CHANGE},
+        )
+
+    def describe(self):
+        label = f"대상 {self.target}번 {self.app}"
+        if self.status != "matched":
+            reason = "기록 중복" if self.status == "conflict" else "일치하는 기록 없음"
+            return f"{label} · 브라우저·변경 검토 범위 미확정 ({reason})"
+        browser = sum(n is not None for n in self.browser.values())
+        changes = sum(n is not None for n in self.changes.values())
+        return (
+            f"{label} · 브라우저 기록 {browser}/{len(BROWSER)} · 변경 검토 기록 {changes}/{len(CHANGE)}"
+        )
+
+
+@dataclass
 class KeyReview:
     decision: str
     findings: list
     gaps: list
     targets: list
     scans: list
+    surfaces: list
 
     def summary(self):
         lines = [HEADLINES[self.decision]]
@@ -53,6 +91,7 @@ class KeyReview:
         if self.scans:
             lines.extend(scan_summary(scan) for scan in self.scans)
             lines.append("Gitleaks의 발견 건수만으로 파일·브라우저 검사를 완료할 수 없습니다.")
+        lines.extend(item.describe() for item in self.surfaces)
         lines.extend(self.gaps)
         if self.gaps:
             lines.append("누락된 검사 근거를 보완하세요.")
@@ -141,10 +180,11 @@ def assess_web(scope, inputs, previous_secrets):
             gaps.append(f"Gitleaks 보고서 {scan['report']}번 · 배포 목록과 대조하세요.")
     if scope.state != "complete":
         gaps.append("배포 파일 검사 범위 미확정")
-    findings, decisions = [], []
+    findings, decisions, surfaces = [], [], []
     numbers = {ref: n for n, ref in enumerate(policies, 1)}
     for target in targets:
         check = scope.targets[target.number - 1]
+        surfaces.append(SurfaceCoverage.from_target(target, check))
         app_label = check.app
         first = len(findings)
         if not target.matched:
@@ -164,4 +204,4 @@ def assess_web(scope, inputs, previous_secrets):
         incomplete = input_gaps or check.gaps or target.gaps or not target.matched
         decisions.append(decision_for(findings[first:], incomplete))
     findings.sort(key=lambda item: PRIORITY.index(item.decision))
-    return KeyReview(decision_for(findings, gaps), findings, gaps, decisions, scans)
+    return KeyReview(decision_for(findings, gaps), findings, gaps, decisions, scans, surfaces)

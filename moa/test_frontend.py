@@ -19,8 +19,8 @@ def results(report_folder):
     write(report_folder.parent, "web-cases.json", rows)
 
 
-def run_guard(work, approved, assets, *, batch="test", previous=None):
-    collect_web(work, approved, batch, assets)
+def run_guard(work, approved, assets, *, batch="test", previous=None, web=None):
+    collect_web(work, approved, batch, assets, web=web)
     args = PY + [str(GUARD / "review.py"), "--save-to", str(work / "saved")]
     if previous:
         args += ["--previous", str(previous)]

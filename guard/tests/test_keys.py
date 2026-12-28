@@ -89,6 +89,37 @@ class KeyTests(unittest.TestCase):
     def add_server_ref(self):
         self.policy["keys"].append({"ref": MARKER, "purpose": "server"})
 
+    def test_surface_counts_distinguish_unchecked_empty_and_repeated_refs(self):
+        self.customer["web"]["api"] = ["demo-1", "demo-1"]
+        del self.customer["web"]["cache"]
+        del self.admin["web"]["history"]
+        out, keys = self.review("hold")
+        web, admin, share = keys["surfaces"]
+        self.assertEqual(web["browser"]["api"], 1)
+        self.assertEqual(web["browser"]["storage"], 0)
+        self.assertIsNone(web["browser"]["cache"])
+        self.assertEqual(web["status"], "matched")
+        self.assertIsNone(admin["changes"]["history"])
+        self.assertEqual(share["browser"]["cache"], 0)
+        self.assertIn("고객용 웹 · 브라우저 기록 6/7 · 변경 검토 기록 5/5", out)
+        self.assertIn("관리자 웹 · 브라우저 기록 7/7 · 변경 검토 기록 4/5", out)
+
+    def test_wrong_execution_and_duplicate_rows_do_not_earn_coverage(self):
+        self.add_server_ref()
+        self.customer["run"] = "different-run"
+        self.coverage["results"].append(deepcopy(self.admin))
+        self.admin["web"]["storage"] = [MARKER]
+        out, keys = self.review("block")
+        customer, admin, share = keys["surfaces"]
+        self.assertEqual(
+            [s["status"] for s in (customer, admin, share)], ["missing", "conflict", "matched"]
+        )
+        for item in (customer, admin):
+            self.assertEqual(set(item["browser"].values()), {None})
+            self.assertEqual(set(item["changes"].values()), {None})
+        self.assertIn("브라우저·변경 검토 범위 미확정 (기록 중복)", out)
+        self.assertEqual(keys["findings"][0]["locations"], ["브라우저 저장소"])
+
     def test_public_read_only_and_approved_keys(self):
         out, review = self.review("clear")
         self.assertIn("검사 범위 내 비밀값 노출 미발견", out)

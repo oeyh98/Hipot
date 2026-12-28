@@ -17,6 +17,10 @@ def test_served_modules_match_the_inspected_build(browser, report_folder):
     page = browser.get("/")
     assert b'src="/assets/main.js"' in page.content
     assert "script-src 'self'" in page["Content-Security-Policy"]
+    assert "connect-src 'self'" in page["Content-Security-Policy"]
+    assert b'id="moa-initial" type="application/json"' in page.content
+    assert browser.get("/guide.json").json() == {"version": 1, "guide": "MOA_FIXTURE_ONLY_001_END"}
+    assert browser.submit("guide").status_code == 405
     assert "script-src" not in browser.get("/join/")["Content-Security-Policy"]
     for name in ("main.js", "chunk.js", "main.js.map"):
         response = browser.get("/assets/" + name)

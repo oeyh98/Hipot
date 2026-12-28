@@ -8,14 +8,14 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db.models import Q
-from django.http import Http404, HttpResponse
+from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import path
 from django.utils import timezone
 from django.utils.http import content_disposition_header
 from django.views.decorators.http import require_POST, require_GET
 from django import forms
-from frontend import render as render_assets
+from frontend import marker, render as render_assets
 from .models import Company, Membership, Invitation, Quote, Attachment
 
 DEMO_ASSETS = render_assets()
@@ -29,7 +29,7 @@ def local_headers(get_response):
             "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
         )
         if request.path == "/" and not request.user.is_authenticated:
-            response["Content-Security-Policy"] += "; script-src 'self'"
+            response["Content-Security-Policy"] += "; script-src 'self'; connect-src 'self'"
         return response
 
     return middleware
@@ -78,7 +78,12 @@ def demo_asset(request, name):
 def home(request):
     if request.user.is_authenticated:
         return dashboard(request)
-    return render(request, "welcome.html", {"form": AuthenticationForm()})
+    return render(request, "welcome.html", {"form": AuthenticationForm(), "guide_info": {"version": 1}})
+
+
+@require_GET
+def guide(request):
+    return JsonResponse({"version": 1, "guide": marker(1)})
 
 
 @require_POST
@@ -229,6 +234,7 @@ def download(request, pk):
 
 urlpatterns = [
     path("", home, name="home"),
+    path("guide.json", guide, name="guide"),
     path("assets/<str:name>", demo_asset, name="demo-asset"),
     path("demo/", preview, name="demo"),
     path("switch/", switch, name="switch"),

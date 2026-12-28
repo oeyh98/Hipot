@@ -98,6 +98,7 @@ class WebTarget:
     observations: dict = field(default_factory=dict)
     gaps: list = field(default_factory=list)
     matched: bool = False
+    counts: dict = field(default_factory=dict)
 
     def record(self, refs, label, delivered, *, history=False, unlisted=False):
         for ref in refs:
@@ -155,6 +156,7 @@ def read_web(deployment, coverage, policy_data, scans=()):
             if name not in web:
                 target.gaps.append(f"{label} 미검사")
             else:
+                target.counts[name] = len(set(web[name]))
                 target.record(web[name], label, name in BROWSER, history=name == "history")
         missing = Counter()
         for item in row["files"]:
