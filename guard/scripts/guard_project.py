@@ -142,8 +142,8 @@ class ProjectPlan:
         return [area.describe(number) for number, area in self.areas.items()]
 
 
-def web_result(inventory, deployment, coverage, keys):
-    if deployment is None and coverage is None and keys is None:
+def web_result(inventory, deployment, coverage, key_decision):
+    if deployment is None and coverage is None and key_decision is None:
         return "pending", "deployment.json과 coverage.json 준비"
     if deployment is None:
         return "missing", "deployment.json 제출"
@@ -154,13 +154,13 @@ def web_result(inventory, deployment, coverage, keys):
         return "conflict", "기능 목록과 웹 배포 대상 대조"
     if coverage is None:
         return "planned", "coverage.json 제출"
-    if keys is None:
+    if key_decision is None:
         return "missing", "파일·브라우저 키 검사 기록 보완"
     return {
         "block": ("fix", "웹 배포 목록에 차단 대상 키 확인"),
         "hold": ("missing", "웹 검사 범위와 키별 용도·권한 확인"),
         "clear": ("verified", "배포 목록의 웹 키 검사 기준 충족"),
-    }[keys.decision]
+    }[key_decision]
 
 
 def feature_result(name, part, report, policy):
@@ -224,14 +224,14 @@ def declared_usage(key, policies, checks, inventory):
     return "used" if policy or rows else None
 
 
-def plan_project(inventory, policies, checks, reports, deployment, coverage, keys):
+def plan_project(inventory, policies, checks, reports, deployment, coverage, key_decision):
     if inventory is None:
         return None
     usage = {
         key: declared_usage(key, policies, checks, inventory)
         for key in SOURCES.keys() | SHARING_TESTS.keys()
     }
-    usage["web"] = "used" if deployment is not None or coverage is not None or keys else None
+    usage["web"] = "used" if deployment is not None or coverage is not None or key_decision else None
 
     def task(number, key, part):
         state = inventory["features"].get(key, "unknown")
@@ -239,7 +239,7 @@ def plan_project(inventory, policies, checks, reports, deployment, coverage, key
         if part == "manual":
             status, note = "manual", "사용량 한도와 예산 경보 시험을 별도로 확인하세요."
         elif part == "keys":
-            status, note = web_result(inventory, deployment, coverage, keys)
+            status, note = web_result(inventory, deployment, coverage, key_decision)
         else:
             name = SOURCES.get(key, "sharing")
             status, note = feature_result(name, part, reports[name], policies[name])

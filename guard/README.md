@@ -1,6 +1,6 @@
 # Guard · 프로젝트별 보안 검사 범위와 조치 검토
 
-Guard의 `review`는 [프로젝트별 검사 범위](#프로젝트별-검사-범위)를 정하고 제출된 검사 기록을 담당자가 승인한 기준과 비교한다. [가입·로그인과 고객사 격리](#계정-준비와-고객사-격리), [견적서 조회](#견적서-조회와-고객-요구서-검토), [입력·공유·연동](#입력과-파일-공유-및-외부-연동), [PDF 운영 점검](#견적서-pdf-운영-점검), [AI 요약·발송 승인](#ai-견적서-요약과-발송-승인), [웹 키 노출](#웹-키-검사와-권한-대조), [수정 배포와 사고 조치](#수정-배포와-기존-사고), [기존 지적](#기존-지적을-검토할-때)을 검토할 수 있다. `lab`은 메모리에서 가상 계정과 문서로 실습한다.
+Guard의 `review`는 [여러 앱을 비교](#여러-앱-통합-검토)하거나 [프로젝트별 검사 범위](#프로젝트별-검사-범위)를 정하고 제출된 검사 기록을 담당자가 승인한 기준과 비교한다. [가입·로그인과 고객사 격리](#계정-준비와-고객사-격리), [견적서 조회](#견적서-조회와-고객-요구서-검토), [입력·공유·연동](#입력과-파일-공유-및-외부-연동), [PDF 운영 점검](#견적서-pdf-운영-점검), [AI 요약·발송 승인](#ai-견적서-요약과-발송-승인), [웹 키 노출](#웹-키-검사와-권한-대조), [수정 배포와 사고 조치](#수정-배포와-기존-사고), [기존 지적](#기존-지적을-검토할-때)을 검토할 수 있다. `lab`은 메모리에서 가상 계정과 문서로 실습한다.
 
 ## 1분 실습
 
@@ -32,6 +32,7 @@ claude --plugin-dir ./guard
 | Codex CLI | Claude Code | 확인할 내용 |
 |---|---|---|
 | `$guard:lab` | `/guard:lab` | 자료 분리 규칙 세 가지를 비교한다. 가상 회원 2명이 가입한 뒤 기존 관리자 2명과 함께 로그인해 A·B사 견적서를 조회한다. |
+| `$guard:review demo apps` | `/guard:review demo apps` | 고객용 웹, 관리자 웹, 공유 페이지, 위젯의 누락과 조치 순서를 비교한다. |
 | `$guard:review demo project` | `/guard:review demo project` | 기능 목록을 기준으로 12개 영역의 조치·검사 누락·확인 질문과 제외 근거를 확인한다. |
 | `$guard:review demo accounts` | `/guard:review demo accounts` | 8개 조회 중 B사 관리자의 A사 견적서 열람만 잘못 허용됐다. |
 | `$guard:review demo sharing` | `/guard:review demo sharing` | 저장된 입력의 표시, 공유 철회 뒤 남은 미리보기, OAuth 연동 해제 뒤 접근에 문제가 있다. |
@@ -48,6 +49,7 @@ claude --plugin-dir ./guard
 ```sh
 python3 -I -B scripts/review.py --lab
 python3 -I -B scripts/review.py --demo-project
+python3 -I -B scripts/review.py --demo-apps
 python3 -I -B scripts/review.py --demo-accounts
 python3 -I -B scripts/review.py --demo-sharing
 python3 -I -B scripts/review.py --demo-operations
@@ -61,6 +63,36 @@ python3 -I -B scripts/review.py --demo --html demo.html
 ## 입력 폴더
 
 한 프로젝트의 배포 후보마다 별도 작업 폴더를 만들고 그 안에 `security-reports/`를 준비한다. CLI에서는 `python3 -I -B scripts/review.py /path/to/reports`처럼 입력 폴더를 직접 지정할 수도 있다. 입력 파일은 UTF-8 JSON, 파일당 최대 4 MiB다. 키와 고객 정보, 실제 파일 내용은 넣지 않는다.
+
+## 여러 앱 통합 검토
+
+**`$guard:review demo apps` 또는 `/guard:review demo apps`로 시작한다.** [가상 배포 목록](examples/multi/deployment.json)에는 고객용 웹·관리자 웹·공유 페이지·위젯이 있다. 관리자 웹에서 서버 전용 값이 확인돼 우선 차단하고, 고객용 웹의 세션 회수와 분석 이벤트 문제를 별도 조치로 표시한다. 공유 페이지는 이전 빌드가 제출됐고 위젯의 검사 기록은 없다.
+
+```text
+security-reports/
+├── deployment.json
+├── coverage.json
+├── key-policy.json
+└── apps/
+    ├── 10/
+    │   ├── project-scope.json
+    │   ├── document-policy.json
+    │   └── document-checks.json
+    ├── 20/
+    │   └── project-scope.json
+    └── 30/
+        └── project-scope.json
+```
+
+1. 배포 담당자가 [웹 배포 목록](#웹-파일-검사-범위-확인)에서 이번에 공개할 앱과 환경을 먼저 정한다. 같은 앱의 미리보기와 운영은 별도 대상이다. 한 번에 같은 앱·환경의 빌드 한 개만 지정한다. [검사 기록](examples/multi/coverage.json), [키 소유자 자료](examples/multi/key-policy.json), 배포 후 기록, 사고 기록과 기존 지적은 상위 폴더에 둔다.
+2. `apps/` 아래에 팀이 정한 1~9자리 양의 정수로 폴더를 만든다. 폴더마다 [기능 목록](examples/multi/apps/10/project-scope.json) 한 개와 기능별 승인 기준·검사 자료를 둔다. 예시의 [승인 기준](examples/multi/apps/10/document-policy.json)과 [검사 기록](examples/multi/apps/10/document-checks.json)은 고객용 웹의 문서 조회 자료다. 번호는 폴더를 찾기 위한 값이다. 실제 연결에는 프로젝트·앱·환경·빌드·산출물 다섯 값을 사용한다. 심볼릭 링크는 사용할 수 없다.
+3. `apps/`가 있으면 일반 `review`가 자동으로 비교한다. 하위 폴더를 준비하기 전에도 `$guard:review apps` 또는 `/guard:review apps`로 배포 목록부터 확인할 수 있다. Python에서는 `python3 -I -B scripts/review.py --apps /path/to/security-reports`로 실행한다.
+
+**결과 읽기** · 웹 파일 확인 수와 기능 목록 연결 수를 별도로 표시한다. 배포 차단과 조치가 필요한 앱부터 보여준다. 기능 목록이 빠져도 배포 대상 수에 포함하고 키 검사를 유지한다. 같은 대상에 현재 기능 목록이 두 개면 둘 다 보류한다. 이전 빌드, 다른 프로젝트, 목록 밖의 앱·환경은 이번 판정에서 제외하고 이유를 표시한다.
+
+- 01번은 각 대상의 웹 파일과 키 검사 결과를 사용한다. 한 앱의 차단이 다른 앱의 01번 판정을 바꾸지 않는다. 공통 키 권한과 프로젝트 전체의 배포 권고는 함께 확인한다.
+- HTML에서 앱 카드를 펼치면 연결된 12개 영역과 검사 기록이 보인다. 배포·사고 기록과 기존 지적은 프로젝트 단위로 유지한다. 미종결 사고는 앱별 대표 검사 충족과 별도로 표시한다.
+- `ledger.json`의 `apps.targets`는 조치 순서로 정렬된다. `number`는 배포 목록의 행 번호, `folder`는 연결된 폴더 번호다. `project`는 해당 앱의 범위, `reports`는 기능별 증빙이다. 상위 `keys.targets`는 원래 배포 목록 순서의 키 판정이다. 기능 목록 연결 수는 통과 건수가 아니다.
 
 ## 프로젝트별 검사 범위
 
@@ -84,7 +116,7 @@ python3 -I -B scripts/review.py --demo --html demo.html
 
 - 검사 자료가 없으면 **미검사**, 승인 기준만 준비했으면 **검사 예정**이다. 출처나 빌드가 맞지 않거나 시험 결과가 빠지면 증빙 보완이 필요하다. 웹 파일 검사가 끝나도 키 검사 기록이 없으면 01번을 충족하지 않는다.
 - 같은 영역의 모든 관련 기능을 확인한다. 하나라도 문제가 있으면 해당 영역에 조치를 표시하고 다른 기능의 미확인 사유도 유지한다. 사용 선언과 검사 기록이 충돌하면 자동 제외하지 않는다. 미사용을 선언해도 제출한 실패 기록을 숨기지 않는다.
-- 웹 배포 목록이 여러 앱을 포함하면 현재 대상이 그 목록에 있어야 하며 01번은 웹 목록 전체를 기준으로 판단한다. 배포 차단은 첫 줄에 유지한다. 웹이나 PDF를 사용하지 않아도 01·08·09·12는 서버 자격증명과 배포·운영 기록의 별도 검토를 남긴다.
+- 단일 기능 목록으로 검토할 때 웹 배포 목록이 여러 앱을 포함하면 현재 대상이 그 목록에 있어야 하며 01번은 웹 목록 전체를 기준으로 판단한다. 배포 차단은 첫 줄에 유지한다. 웹이나 PDF를 사용하지 않아도 01·08·09·12는 서버 자격증명과 배포·운영 기록의 별도 검토를 남긴다.
 - 원장의 `project.areas`에 12개 영역과 기능별 `tasks`가 있다. `project.status`는 조치가 있는 `action`, 확인이 남은 `review`, 대표 검사에 필요한 기록과 제외 근거가 갖춰진 `covered`로 구분한다. HTML의 ‘제출한 검사 기록과 조치’를 펼치면 상세 근거를 볼 수 있다.
 - 이 결과는 등록된 대표 검사에만 적용한다. 서비스 전체의 안전이나 배포 승인을 의미하지 않는다. `project-scope.json`을 생략하면 기존처럼 제출한 검사별 결과만 표시한다.
 
@@ -204,7 +236,7 @@ AI를 사용하지 않는다면 `mode`를 `unused`로 두고 `exclusion`에 근�
 
 | 대조 항목 | 입력 형식 |
 |---|---|
-| 앱과 환경 | `app`은 앱 참조값이다. `customer`, `admin`, `share`는 정해진 한글 이름을 쓰고 그 밖의 앱은 대상 번호로 구분한다. `environment`는 `production`, `staging`, `preview`, `development` 중 하나다. |
+| 앱과 환경 | `app`은 앱 참조값이다. `customer`, `admin`, `share`, `widget`은 정해진 한글 이름을 쓰고 그 밖의 앱은 대상 번호로 구분한다. `environment`는 `production`, `staging`, `preview`, `development` 중 하나다. |
 | 배포 대상 | `build`는 빌드 번호, `artifact`는 해당 산출물의 고유 참조값이다. 빌드 번호가 같아도 산출물이 다르면 보류한다. |
 | 검사 기준과 출처 | `rule_version`은 파일 검사 기준의 버전이다. `source`와 `run`은 배포 담당자가 별도로 확인한 실행 출처와 실행 번호를 검사 기록의 값과 대조한다. `build`와 `rule_version`은 1~9자리 양의 정수다. |
 | 배포 파일 | `targets[].files`에 파일별 고유 `id`와 `kind`를 넣는다. 분류는 `html`, `js`, `chunk`, `css`, `json`, `config`, `worker`, `map`, `compressed`, `other`다. |
@@ -350,7 +382,7 @@ AI를 사용하지 않는다면 `mode`를 `unused`로 두고 `exclusion`에 근�
 
 저장을 요청하면 실행별 하위 폴더에 `ledger.json`과 `report.html`을 만든다. Guard의 Codex 저장 위치는 `${CODEX_HOME:-$HOME/.codex}/guard/reports`이며 쓰기 권한이 필요할 수 있다. Claude Code에서는 [플러그인 데이터 폴더](https://code.claude.com/docs/en/skills)를 사용한다. CLI의 `--save-to`는 절대 경로를 받는다.
 
-원장 형식은 9판이다. `project`에 12개 영역의 범위와 제출 현황을 담는다. `accounts`에 계정별 가입·로그인과 조회, `documents`에 견적서 조회와 전달 필드, `sharing`에 입력·공유·연동, `operations`에 PDF 운영 점검, `ai`에 AI의 문서 열람과 외부 발송 검토 결과를 기록한다. `scope`는 웹 파일 검사 범위, `keys`는 키별 판단, `followup`은 배포 후 대조와 사고 기록, `issues`는 기존 지적, `recommendation`은 첫 화면의 권고다.
+원장 형식은 10판이다. 여러 앱의 통합 검토는 `apps`에, 단일 앱은 다음 항목에 기록한다. `project`에 12개 영역의 범위와 제출 현황을 담는다. `accounts`에 계정별 가입·로그인과 조회, `documents`에 견적서 조회와 전달 필드, `sharing`에 입력·공유·연동, `operations`에 PDF 운영 점검, `ai`에 AI의 문서 열람과 외부 발송 검토 결과를 기록한다. `scope`는 웹 파일 검사 범위, `keys`는 키별 판단, `followup`은 배포 후 대조와 사고 기록, `issues`는 기존 지적, `recommendation`은 첫 화면의 권고다.
 
 프로젝트 기능 목록이나 계정·견적서·공유·운영·AI 자료나 웹 배포·사고 자료가 있거나 `public-build` 지적을 검토하면 `redacted`가 참이다. 이때 원문 제목·문자열 식별자·증빙 문자열을 숨기고 승인된 분류와 번호만 표시한다. 그 밖의 기존 지적만 검토할 때는 원장에 실제 식별자와 증빙 번호가, HTML에는 제목도 들어간다. 저장 파일은 원본 보고서와 같은 수준으로 취급한다.
 

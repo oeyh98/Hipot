@@ -49,7 +49,7 @@ class ReviewCase(unittest.TestCase):
             self.assertNotIn(PRIVATE, raw + html)
             self.assertNotIn("91033781", raw + html + run.stdout)
             ledger = json.loads(raw)
-            self.assertEqual(ledger["version"], 9)
+            self.assertEqual(ledger["version"], 10)
             self.assertTrue(ledger["redacted"])
             if not any(
                 key in self.files for key in ("deployment.json", "coverage.json", "key-policy.json")

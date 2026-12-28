@@ -6,7 +6,7 @@ from typing import Optional
 
 from guard_inputs import choice, identifier, positive_number, require
 
-APPS = {"customer": "고객용 웹", "admin": "관리자 웹", "share": "공유 페이지"}
+APPS = {"customer": "고객용 웹", "admin": "관리자 웹", "share": "공유 페이지", "widget": "위젯"}
 ENVIRONMENTS = {
     "production": "운영",
     "staging": "스테이징",

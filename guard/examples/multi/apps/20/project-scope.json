@@ -1,0 +1,18 @@
+{
+  "project": "demo-quotes",
+  "app": "admin",
+  "environment": "production",
+  "build": 42,
+  "artifact": "admin-42",
+  "features": {
+    "web": "used",
+    "accounts": "used",
+    "documents": "used",
+    "input": "used",
+    "files": "used",
+    "integration": "unknown",
+    "pdf": "unknown",
+    "ai": "unknown",
+    "metered": "unknown"
+  }
+}

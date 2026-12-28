@@ -1,0 +1,65 @@
+{
+  "project": "demo-quotes",
+  "targets": [
+    {
+      "app": "customer",
+      "environment": "production",
+      "build": 42,
+      "artifact": "customer-42",
+      "source": "demo-ci",
+      "run": "demo-customer-42",
+      "rule_version": 1,
+      "files": [
+        {
+          "id": "entry",
+          "kind": "js"
+        }
+      ]
+    },
+    {
+      "app": "admin",
+      "environment": "production",
+      "build": 42,
+      "artifact": "admin-42",
+      "source": "demo-ci",
+      "run": "demo-admin-42",
+      "rule_version": 1,
+      "files": [
+        {
+          "id": "entry",
+          "kind": "js"
+        }
+      ]
+    },
+    {
+      "app": "share",
+      "environment": "production",
+      "build": 42,
+      "artifact": "share-42",
+      "source": "demo-ci",
+      "run": "demo-share-42",
+      "rule_version": 1,
+      "files": [
+        {
+          "id": "entry",
+          "kind": "js"
+        }
+      ]
+    },
+    {
+      "app": "widget",
+      "environment": "production",
+      "build": 42,
+      "artifact": "widget-42",
+      "source": "demo-ci",
+      "run": "demo-widget-42",
+      "rule_version": 1,
+      "files": [
+        {
+          "id": "entry",
+          "kind": "js"
+        }
+      ]
+    }
+  ]
+}

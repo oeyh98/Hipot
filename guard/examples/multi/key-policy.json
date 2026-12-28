@@ -1,0 +1,9 @@
+{
+  "project": "demo-quotes",
+  "keys": [
+    {
+      "ref": "demo-backend",
+      "purpose": "server"
+    }
+  ]
+}

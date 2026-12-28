@@ -33,6 +33,13 @@
     .records li { margin-top: 6px }
     article { background: white; border-radius: 16px; border: 1px solid #dbe3eb; padding: 24px 30px; margin: 16px 0; break-inside: avoid }
     article header { color: #526477 }
+    .bundle { break-inside: auto }
+    .bundle header span { color: #152b3f; font-size: 17px }
+    .bundle p { margin: 6px 0 0; color: #435a70; font-size: 14px }
+    .bundle ul:empty { display: none }
+    .bundle details { margin-top: 14px }
+    .bundle .matrix { padding: 0; border: 0 }
+    .bundle .area { grid-template-columns: 162px 114px minmax(0,1fr) }
     strong { color: var(--accent); background: var(--tint); border-radius: 8px; padding: 4px 10px }
     h2 { margin: 8px 0 0; font-size: 22px; line-height: 1.4; letter-spacing: -.025em }
     small, footer, details { color: #506479; font-size: 14px }
@@ -43,7 +50,7 @@
     summary { cursor: pointer; width: fit-content; font-weight: 600 }
     footer { padding: 6px }
     @media (max-width: 730px) {
-      .area { grid-template-columns: 1fr auto }
+      .area, .bundle .area { grid-template-columns: 1fr auto }
       .area ul { grid-column: 1 / -1 }
       .matrix { padding: 4px 16px }
     }

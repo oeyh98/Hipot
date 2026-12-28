@@ -1,0 +1,30 @@
+{
+  "project": "demo-quotes",
+  "app": "customer",
+  "environment": "production",
+  "build": 42,
+  "artifact": "customer-42",
+  "rule_version": 1,
+  "source": "test-ci",
+  "run": "suite-42",
+  "question": {
+    "id": 17,
+    "version": 2
+  },
+  "allowed": {
+    "screen": [
+      "quote_id",
+      "company",
+      "amount"
+    ],
+    "api": [
+      "quote_id",
+      "company",
+      "amount",
+      "email"
+    ],
+    "analytics": [
+      "event"
+    ]
+  }
+}

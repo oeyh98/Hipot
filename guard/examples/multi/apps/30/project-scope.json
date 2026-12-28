@@ -1,0 +1,18 @@
+{
+  "project": "demo-quotes",
+  "app": "share",
+  "environment": "production",
+  "build": 41,
+  "artifact": "share-41",
+  "features": {
+    "web": "used",
+    "accounts": "unknown",
+    "documents": "used",
+    "input": "used",
+    "files": "used",
+    "integration": "unknown",
+    "pdf": "unknown",
+    "ai": "unknown",
+    "metered": "unknown"
+  }
+}

@@ -31,7 +31,10 @@ class HostTests(unittest.TestCase):
             inputs = work / "security-reports"
             inputs.mkdir()
             (inputs / "external.json").write_text("[]", encoding="utf-8")
-            for name, count in (("lab", 1), ("review", 18)):
+            multiple = work / "multi" / "security-reports"
+            multiple.mkdir(parents=True)
+            (multiple / "deployment.json").write_bytes((ROOT / "examples/deployment.json").read_bytes())
+            for name, count in (("lab", 1), ("review", 22)):
                 doc = (ROOT / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
                 commands = re.findall(r"^python3 .+$", doc, re.MULTILINE)
                 self.assertEqual(len(commands), count)
@@ -44,7 +47,10 @@ class HostTests(unittest.TestCase):
                             for p in parts[1:]
                         ]
                         output = subprocess.check_output(
-                            [sys.executable, *args], cwd=work, text=True, timeout=10
+                            [sys.executable, *args],
+                            cwd=multiple.parent if "--apps" in args else work,
+                            text=True,
+                            timeout=10,
                         )
                         if name == "lab":
                             self.assertIn("소속별 조회 — 재검증 통과", output)
@@ -69,6 +75,15 @@ class HostTests(unittest.TestCase):
                             self.assertIn("고객사 시간당 발급 한도 초과", output)
                             self.assertIn("알림 수신 기한 초과", output)
                             self.assertNotIn("배포 보류", output)
+                        elif "--apps" in args:
+                            self.assertIn("기능 목록 연결 0/3", output)
+                            self.assertNotIn("[가상 예시]", output)
+                        elif "--demo-apps" in args:
+                            self.assertIn("[가상 예시]", output)
+                            self.assertIn("기능 목록 연결 2/4 · 웹 파일 확인 2/4", output)
+                            self.assertIn("관리자 웹 · 운영 · 빌드 42 · 배포 차단", output)
+                            self.assertIn("위젯 · 운영 · 빌드 42 · 기능 목록 누락", output)
+                            self.assertIn("빌드 불일치 (제출 빌드 41)", output)
                         elif "--demo-project" in args:
                             self.assertIn("[가상 예시]", output)
                             self.assertIn(
@@ -104,4 +119,4 @@ class HostTests(unittest.TestCase):
                             self.assertIn("외부 감사 0건", output)
                             self.assertIn("전체 범위 미확정", output)
             for file in ("report.html", "ledger.json"):
-                self.assertEqual(len(list((work / "data").glob("review-*/" + file))), 9)
+                self.assertEqual(len(list((work / "data").glob("review-*/" + file))), 11)

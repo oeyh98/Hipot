@@ -38,6 +38,7 @@ class KeyReview:
     decision: str
     findings: list
     gaps: list
+    targets: list
 
     def summary(self):
         lines = [HEADLINES[self.decision]]
@@ -112,6 +113,14 @@ def assess_key(target, app_label, number, observation, policy, prior_targets):
     )
 
 
+def decision_for(findings, gaps):
+    if any(item.decision == "block" for item in findings):
+        return "block"
+    if gaps or any(item.decision == "hold" for item in findings):
+        return "hold"
+    return "clear"
+
+
 def assess_web(scope, inputs, previous_secrets):
     if inputs is None:
         return None
@@ -119,10 +128,12 @@ def assess_web(scope, inputs, previous_secrets):
     gaps = list(input_gaps)
     if scope.state != "complete":
         gaps.append("배포 파일 검사 범위 미확정")
-    findings = []
+    findings, decisions = [], []
     numbers = {ref: n for n, ref in enumerate(policies, 1)}
     for target in targets:
-        app_label = scope.targets[target.number - 1].app
+        check = scope.targets[target.number - 1]
+        app_label = check.app
+        first = len(findings)
         if not target.matched:
             gaps.append(f"대상 {target.number}번 {app_label} · 이번 빌드와 일치하는 키 검사 기록 없음")
         elif target.gaps:
@@ -134,11 +145,8 @@ def assess_web(scope, inputs, previous_secrets):
                     target, app_label, number, observation, policies.get(ref), previous_secrets.get(ref)
                 )
             )
+        # The global decision also accounts for other apps and unmatched records.
+        incomplete = input_gaps or check.gaps or target.gaps or not target.matched
+        decisions.append(decision_for(findings[first:], incomplete))
     findings.sort(key=lambda item: PRIORITY.index(item.decision))
-    if any(item.decision == "block" for item in findings):
-        decision = "block"
-    elif gaps or any(item.decision == "hold" for item in findings):
-        decision = "hold"
-    else:
-        decision = "clear"
-    return KeyReview(decision, findings, gaps)
+    return KeyReview(decision_for(findings, gaps), findings, gaps, decisions)

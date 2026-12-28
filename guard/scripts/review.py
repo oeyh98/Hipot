@@ -17,17 +17,15 @@ from typing import Optional
 ROOT = Path(__file__).resolve().parents[1]
 # Isolated Python (-I) omits the script directory. Only import our bundled modules.
 sys.path.insert(0, str(ROOT / "scripts"))
-from guard_accounts import account_lab, assess_accounts  # noqa: E402
-from guard_ai import assess_ai  # noqa: E402
-from guard_documents import DocumentReview, assess_documents  # noqa: E402
+from guard_accounts import account_lab  # noqa: E402
+from guard_apps import AppsReview, STATES, WEB, assess_apps, review_features  # noqa: E402
+from guard_documents import DocumentReview  # noqa: E402
 from guard_evidence import FeatureReview, OUTCOMES  # noqa: E402
 from guard_followup import Followup, assess_followup, previous_secrets, read_incidents  # noqa: E402
 from guard_inputs import choice, identifier, load, require  # noqa: E402
 from guard_keys import KeyReview, assess_web  # noqa: E402
-from guard_operations import assess_operations  # noqa: E402
-from guard_project import LABELS, ProjectPlan, plan_project, read_inventory  # noqa: E402
+from guard_project import LABELS, ProjectPlan, read_inventory  # noqa: E402
 from guard_scope import Scope, compare_scope  # noqa: E402
-from guard_sharing import assess_sharing  # noqa: E402
 from guard_web import read_web  # noqa: E402
 
 SOURCES = {"external.json": "외부 감사", "internal.json": "내부 리뷰", "findings.json": "Cloudflare"}
@@ -222,6 +220,7 @@ class Review:
     operations: Optional[FeatureReview]
     ai: Optional[FeatureReview]
     project: Optional[ProjectPlan]
+    apps: Optional[AppsReview]
     issues: list
     sources: dict
     rejected: int
@@ -230,6 +229,16 @@ class Review:
 
     def presentation(self):
         lines, note = self.release_summary()
+        if self.apps:
+            title = "여러 앱 통합 검토 · " + STATES[self.apps.status]
+            if self.apps.status == "block":
+                title = lines.pop(0)
+            return (
+                title,
+                self.apps.overview(),
+                lines,
+                "배포 목록의 앱과 환경을 기준으로 비교했습니다. 기능 목록 연결은 검사 통과를 의미하지 않습니다.",
+            )
         if not self.project:
             return lines[0], lines[1:], [], note
         title = "프로젝트 검사 범위"
@@ -281,7 +290,7 @@ class Review:
         return lines, note
 
 
-def review(directory):
+def review(directory, *, apps_mode=False):
     deployment = load(directory / "deployment.json")
     coverage = load(directory / "coverage.json")
     scope = compare_scope(deployment, coverage)
@@ -295,33 +304,15 @@ def review(directory):
         value is not None for value in (deployment, coverage, keys, rollout, incidents[0])
     )
     followup = assess_followup(deployment, scope, keys, rollout, incidents) if has_scope_input else None
-    policies = {
-        name: load(directory / f"{name}-policy.json")
-        for name in ("document", "account", "sharing", "operations", "ai")
-    }
-    inventory = read_inventory(load(directory / "project-scope.json"))
-    checks = {name: load(directory / f"{name}-checks.json") for name in policies}
-    documents = assess_documents(policies["document"], checks["document"], deployment)
-    accounts = assess_accounts(policies["account"], checks["account"], deployment)
-    sharing = assess_sharing(policies["sharing"], checks["sharing"], deployment)
-    operations = assess_operations(policies["operations"], checks["operations"], deployment, rollout)
-    ai = assess_ai(policies["ai"], checks["ai"], deployment)
-    for field in ("project", "app", "environment", "build", "artifact"):
-        targets = {policy[field] for policy in policies.values() if policy and field in policy}
-        require(len(targets) <= 1, f"견적서 승인 기준의 {field} 불일치. 대상별로 폴더를 분리하세요.")
-        if inventory and targets:
-            require(
-                inventory[field] in targets,
-                f"project-scope.json과 승인 기준의 {field} 불일치. 대상별로 폴더를 분리하세요.",
-            )
-    reports = {
-        "account": accounts,
-        "document": documents,
-        "sharing": sharing,
-        "operations": operations,
-        "ai": ai,
-    }
-    project = plan_project(inventory, policies, checks, reports, deployment, coverage, keys)
+    project = apps = None
+    if apps_mode or (directory / "apps").is_symlink() or (directory / "apps").exists():
+        apps = assess_apps(directory, deployment, coverage, rollout, scope, keys, followup)
+        reports = {}
+    else:
+        inventory = read_inventory(load(directory / "project-scope.json"))
+        project, reports = review_features(
+            directory, inventory, deployment, coverage, rollout, keys.decision if keys else None
+        )
     has_feature_input = project is not None or any(reports.values())
     groups = defaultdict(list)
     sources = {}
@@ -372,12 +363,13 @@ def review(directory):
         scope,
         keys,
         followup,
-        documents,
-        accounts,
-        sharing,
-        operations,
-        ai,
+        reports.get("document"),
+        reports.get("account"),
+        reports.get("sharing"),
+        reports.get("operations"),
+        reports.get("ai"),
         project,
+        apps,
         issues,
         sources,
         len(groups) - len(issues),
@@ -440,6 +432,8 @@ def console(report, lines, demo):
     print(headline, *details, sep="\n")
     if report.project:
         print(*report.project.lines(), sep="\n")
+    if report.apps:
+        print(*report.apps.lines(), sep="\n")
     print(*records, note, sep="\n")
     if report.sources:
         print("", *lines, sep="\n")
@@ -473,6 +467,29 @@ def project_html(plan, records):
         evidence = "".join(f"<li>{escape(line)}</li>" for line in records)
         table += f'<details class="records"><summary>제출한 검사 기록과 조치</summary><ul>{evidence}</ul></details>'
     return table
+
+
+def apps_html(apps, records):
+    cards = []
+    for item in apps.targets:
+        tone = {"block": "urgent", "action": "urgent", "covered": "done"}.get(item.status, "pending")
+        notes = "".join(f"<li>{escape(line)}</li>" for line in item.highlights())
+        detail = ""
+        if item.project:
+            detail = (
+                f"<details><summary>apps/{item.folder} · 12개 영역과 검사 기록</summary>"
+                f"{project_html(item.project, item.records())}</details>"
+            )
+        cards.append(
+            f'<article class="bundle {tone}"><header><span>{escape(item.title())}</span>'
+            f"<strong>{STATES[item.status]}</strong></header>"
+            f"<p>{WEB[item.web]}</p><ul>{notes}</ul>{detail}</article>"
+        )
+    details = "".join(f"<li>{escape(line)}</li>" for line in records)
+    return (
+        "".join(cards)
+        + f'<details class="records"><summary>웹 검사와 배포·사고 기록</summary><ul>{details}</ul></details>'
+    )
 
 
 def html_report(report, lines, demo):
@@ -521,7 +538,9 @@ def html_report(report, lines, demo):
         headline=escape(headline),
         details="".join(f"<li>{escape(line)}</li>" for line in details),
         scope_note=note,
-        project=project_html(report.project, records),
+        project=apps_html(report.apps, records)
+        if report.apps
+        else project_html(report.project, records),
         legacy=legacy,
         cards="\n".join(cards),
     )
@@ -556,7 +575,7 @@ def archive(folder, report, demo, document):
             }
         )
     ledger = {
-        "version": 9,
+        "version": 10,
         "created": now.isoformat(),
         "demo": demo,
         "revision": None if report.redacted else report.revision,
@@ -588,6 +607,7 @@ def archive(folder, report, demo, document):
         "operations": asdict(report.operations) if report.operations else None,
         "ai": asdict(report.ai) if report.ai else None,
         "project": asdict(report.project) if report.project else None,
+        "apps": asdict(report.apps) if report.apps else None,
         "recommendation": report.presentation()[0],
         "sources": report.sources,
         "rejected": report.rejected,
@@ -600,10 +620,11 @@ def archive(folder, report, demo, document):
 
 def main():
     parser = argparse.ArgumentParser(
-        description="프로젝트의 검사 범위를 정하고 가입·로그인, 견적서 조회·공유·운영, AI 요약·발송, 외부 연동, 웹 키와 사고 조치 증빙을 검토합니다."
+        description="여러 앱의 검사 범위와 조치 순서를 비교하고 가입·로그인, 견적서 조회·공유·운영, AI 요약·발송, 외부 연동, 웹 키와 사고 조치 증빙을 검토합니다."
     )
     parser.add_argument("directory", nargs="?", type=Path, help="보고서 폴더 (기본 security-reports)")
     demos = parser.add_mutually_exclusive_group()
+    demos.add_argument("--apps", action="store_true", help="배포 목록 전체의 앱별 자료 비교")
     for name, label in {
         "": "웹 키 검사",
         "fix": "수정 배포와 기존 사고 조치",
@@ -613,6 +634,7 @@ def main():
         "operations": "PDF 배포·공급망·사용량·보안 알림",
         "ai": "AI 견적서 요약과 외부 발송 승인",
         "project": "프로젝트 기능별 검사 범위와 누락 자료",
+        "apps": "여러 앱의 검사 범위와 조치 우선순위",
     }.items():
         flag = f"--demo-{name}" if name else "--demo"
         demos.add_argument(flag, dest="example", action="store_const", const=name, help=f"{label} 예시")
@@ -632,10 +654,10 @@ def main():
         parser.error("예시와 실제 보고서를 섞을 수 없습니다.")
     directory = args.directory or Path("security-reports")
     if demo:
-        directory = ROOT / "examples" / args.example
+        directory = ROOT / "examples" / ("multi" if args.example == "apps" else args.example)
     try:
         require(not directory.is_symlink(), "입력 폴더 심볼릭 링크는 지원하지 않습니다.")
-        report = review(directory)
+        report = review(directory, apps_mode=args.apps or args.example == "apps")
         lines = summary(report.issues, report.sources, report.rejected)
         if args.save_to:
             archive(args.save_to, report, demo, html_report(report, lines, demo))
