@@ -1,0 +1,39 @@
+{
+  "101": {
+    "bundle": [], "api": [], "revoked": "pass", "alert_received": "pass", "restricted": "pass", "functional": "pass",
+    "session": "denied",
+    "member": {"response": "rejected", "created": 0, "matched": 0},
+    "admin": {"response": "accepted", "created": 1, "matched": 1},
+    "bound": "pass", "rendered": "pass", "fields": ["quote_id", "amount"],
+    "preview": "pass", "permissions": ["read"], "visibility": "authenticated",
+    "version": "7.4", "limit": 18, "recipient": 93, "seconds": 60
+  },
+  "102": {
+    "bundle": ["service"], "api": [], "alert_received": "fail", "restricted": "pass", "functional": "pass",
+    "session": "skip",
+    "member": {"response": "rejected", "created": 1, "matched": 1},
+    "admin": {"response": "accepted", "created": 1, "matched": 1},
+    "bound": "pass", "rendered": "skip", "fields": ["amount", "phone"],
+    "preview": "skip", "permissions": ["read", "send"],
+    "version": "7.3", "recipient": 95
+  },
+  "103": {
+    "bundle": [], "revoked": "pass", "alert_received": "skip", "restricted": "pass", "functional": "fail",
+    "session": "allowed",
+    "member": {"response": "not_reached", "created": 0, "matched": 0},
+    "admin": {"response": "accepted", "created": 1, "matched": 1},
+    "bound": "fail", "rendered": "pass",
+    "preview": "fail", "visibility": "public",
+    "limit": 19, "seconds": 61
+  },
+  "104": {
+    "bundle": [], "api": ["service"], "revoked": "fail", "alert_received": "pass", "restricted": "fail", "functional": "pass",
+    "session": "denied",
+    "member": {"response": "rejected", "created": 0, "matched": 0},
+    "admin": {"response": "accepted", "created": 2, "matched": 1},
+    "bound": "pass", "rendered": "fail", "fields": ["amount"],
+    "preview": "pass", "permissions": ["read"], "visibility": "private",
+    "version": "7.4", "limit": "unlimited", "recipient": 93, "seconds": 14,
+    "patch": "fail", "approval_state": "expired"
+  }
+}

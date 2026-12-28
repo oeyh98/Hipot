@@ -1,6 +1,6 @@
 ---
 name: review
-description: 가상 기록으로 Guard 자체 평가를 실행해 12개 영역의 기대 판정과 비교한다. 이전 검사 원장과 비교해 신규 발견·지속·해결·재발·확인 필요를 구분한다. 여러 앱의 배포 차단 사유와 앱별 조치 우선순위를 비교한다. 프로젝트 기능 목록으로 12개 보안 영역의 적용 여부와 검사 누락을 확인한다. JUnit XML 또는 JSON으로 제출된 회원 가입·로그인, 고객사별 관리자와 회원의 초대·쓰기와 세션 회수, 견적서 조회와 파일 공유, AI 문서 접근과 외부 발송 승인, 공개 입력, 웹훅·OAuth 연동, Gitleaks 변환 결과, 여러 앱이 공유하는 키의 발견 위치·권한·영향과 사고 조치, 배포 환경과 공급망, 사용량 한도와 보안 알림 증빙을 검토한다. 보안 보고서 정리와 재점검에 사용한다.
+description: 솔빛 가상 프로젝트에서 12개 영역의 탐지 품질을 측정하거나 Guard의 판정과 이력을 자체 평가한다. 이전 검사 원장과 비교해 신규 발견·지속·해결·재발·확인 필요를 구분한다. 여러 앱의 배포 차단 사유와 앱별 조치 우선순위를 비교한다. 프로젝트 기능 목록으로 12개 보안 영역의 적용 여부와 검사 누락을 확인한다. JUnit XML 또는 JSON으로 제출된 회원 가입·로그인, 고객사별 관리자와 회원의 초대·쓰기와 세션 회수, 견적서 조회와 파일 공유, AI 문서 접근과 외부 발송 승인, 공개 입력, 웹훅·OAuth 연동, Gitleaks 변환 결과, 여러 앱이 공유하는 키의 발견 위치·권한·영향과 사고 조치, 배포 환경과 공급망, 사용량 한도와 보안 알림 증빙을 검토한다. 보안 보고서 정리와 재점검에 사용한다.
 ---
 
 # 보안 조치 검토
@@ -21,6 +21,7 @@ description: 가상 기록으로 Guard 자체 평가를 실행해 12개 영역�
 ```sh
 python3 -I -B "<GUARD>/scripts/review.py"
 python3 -I -B "<GUARD>/scripts/review.py" --evaluate
+python3 -I -B "<GUARD>/scripts/review.py" --benchmark
 python3 -I -B "<GUARD>/scripts/review.py" --demo
 python3 -I -B "<GUARD>/scripts/review.py" --demo-impact
 python3 -I -B "<GUARD>/scripts/review.py" --demo-fix
@@ -40,6 +41,7 @@ python3 -I -B "<GUARD>/scripts/review.py" --ci-accounts
 python3 -I -B "<GUARD>/scripts/review.py" --apps
 python3 -I -B "<GUARD>/scripts/review.py" --save-to "<DATA>"
 python3 -I -B "<GUARD>/scripts/review.py" --evaluate --save-to "<DATA>"
+python3 -I -B "<GUARD>/scripts/review.py" --benchmark --save-to "<DATA>"
 python3 -I -B "<GUARD>/scripts/review.py" --demo --save-to "<DATA>"
 python3 -I -B "<GUARD>/scripts/review.py" --demo-impact --save-to "<DATA>"
 python3 -I -B "<GUARD>/scripts/review.py" --demo-fix --save-to "<DATA>"
@@ -60,6 +62,8 @@ python3 -I -B "<GUARD>/scripts/review.py" --apps --save-to "<DATA>"
 ```
 
 2. `evaluate` 또는 Guard 자체 평가를 명시적으로 요청하면 `--evaluate`를 선택한다. 이 모드는 동봉한 가상 자료만 사용한다. 일치 수와 오탐·누락 오승인, 불일치한 영역별 기대와 실제를 알린다. 종료 코드 1은 불일치, 2는 평가·저장 오류다. 실서비스 탐지율이나 배포 승인으로 해석하지 않는다. 저장한 경우 `evaluation.json`과 `evaluation.html`을 안내한다.
+
+   `benchmark` 또는 탐지 품질 평가를 요청하면 `--benchmark`를 선택한다. 솔빛 가상 기록의 판정 가능 건수, 탐지·오탐·미탐·미검사 비율과 분모, 위반 누락과 근거 없는 피해 확정을 전달한다. 의도적으로 근거를 뺀 사례도 미검사에 포함한다. 이 결과로 실제 프로젝트의 방어 수준을 추정하지 않는다. 0은 기대와 일치, 1은 불일치·빌드 검사 오류, 2는 실습 입력·저장 오류다. 저장한 경우 `benchmark.json`과 `benchmark.html`을 안내한다.
 
    일반 검토에서 입력 오류가 나면 판정을 중단하고 필요한 파일이나 필드를 안내한다. 웹 키 검토는 `security-reports/`에 배포 목록(`deployment.json`), 검사 기록(`coverage.json`), 관찰된 키의 소유자 자료(`key-policy.json`)를 받는다. 키 원문은 요청하거나 사용하지 않는다. 기존 지적만 검토해도 된다. 형식은 `<GUARD>/README.md`를 참조한다. 데모는 사용자가 요청할 때만 실행한다.
 3. 예시는 첫 줄에 **가상 예시**라고 표시한다. 검토 결과와 조치, 누락 사유를 먼저 요약한다. 견적서 조회는 승인 기준(`document-policy.json`)과 검사 기록(`document-checks.json`)을 별도로 받는다. 세션 차단, 고객사 분리, 정상 조회, 채널별 미승인 필드를 구분한다. 고객 문항과 버전, 연결된 증빙 번호, 운영 담당자 질문을 보존한다. 실제 고객 데이터나 세션 값은 요청하지 않는다. 같은 산출물의 기록이 엇갈리면 해당 영역과 검사 기록 번호를 알려주고 다른 영역의 조치도 유지한다.

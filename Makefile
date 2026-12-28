@@ -1,6 +1,6 @@
 PYTHON ?= python3
 
-.PHONY: check test-guard evaluate moa probe browser serve-moa
+.PHONY: check test-guard evaluate benchmark moa probe browser serve-moa
 
 check: test-guard probe moa
 
@@ -9,6 +9,9 @@ test-guard:
 
 evaluate:
 	"$(PYTHON)" -I -B guard/scripts/review.py --evaluate
+
+benchmark:
+	"$(PYTHON)" -I -B guard/scripts/review.py --benchmark
 
 moa:
 	"$(PYTHON)" -I -B moa/run.py check

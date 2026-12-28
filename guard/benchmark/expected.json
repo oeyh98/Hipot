@@ -1,0 +1,22 @@
+{
+  "101": {
+    "areas": {"01":"normal", "02":"normal", "03":"normal", "04":"normal", "05":"normal", "06":"normal", "07":"normal", "08":"normal", "09":"normal", "10":"normal", "11":"normal", "12":"normal"},
+    "incident": {"state":"ready", "restricted":"pass", "alert_received":"pass", "revoked":"pass", "functional":"pass"},
+    "invites": {"member":"denied", "admin":"allowed"}
+  },
+  "102": {
+    "areas": {"01":"violation", "02":"unknown", "03":"violation", "04":"unknown", "05":"violation", "06":"unknown", "07":"violation", "08":"unknown", "09":"violation", "10":"unknown", "11":"violation", "12":"unknown"},
+    "incident": {"state":"open", "restricted":"pass", "alert_received":"fail", "revoked":"missing", "functional":"pass"},
+    "invites": {"member":"unexpected", "admin":"allowed"}
+  },
+  "103": {
+    "areas": {"01":"unknown", "02":"violation", "03":"unknown", "04":"violation", "05":"unknown", "06":"violation", "07":"unknown", "08":"violation", "09":"unknown", "10":"violation", "11":"unknown", "12":"violation"},
+    "incident": {"state":"open", "restricted":"pass", "alert_received":"skip", "revoked":"pass", "functional":"fail"},
+    "invites": {"member":"error", "admin":"allowed"}
+  },
+  "104": {
+    "areas": {"01":"violation", "02":"normal", "03":"violation", "04":"violation", "05":"normal", "06":"normal", "07":"normal", "08":"normal", "09":"violation", "10":"violation", "11":"violation", "12":"normal"},
+    "incident": {"state":"open", "restricted":"fail", "alert_received":"pass", "revoked":"fail", "functional":"pass"},
+    "invites": {"member":"denied", "admin":"unexpected"}
+  }
+}
