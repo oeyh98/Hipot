@@ -59,7 +59,7 @@ class AppsTests(unittest.TestCase):
             raw = (folder / "ledger.json").read_text(encoding="utf-8")
             self.assertNotIn(PRIVATE, html + raw)
             ledger = json.loads(raw)
-            self.assertEqual(ledger["version"], 12)
+            self.assertEqual(ledger["version"], 13)
             self.assertTrue(ledger["redacted"])
             self.assertIsNone(ledger["project"])
             self.assertEqual(ledger["recommendation"], result.stdout.splitlines()[1])

@@ -93,7 +93,7 @@ class CITests(unittest.TestCase):
         for token in (PRIVATE, "91033781"):
             self.assertNotIn(token, raw + html)
         ledger = json.loads(raw)
-        self.assertEqual(ledger["version"], 12)
+        self.assertEqual(ledger["version"], 13)
         if "--ci-accounts" in flags:
             self.assertEqual(ledger["account_gate"]["code"], code)
             for text in (output, html):

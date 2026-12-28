@@ -29,7 +29,7 @@ STATES = {
 WEB = {"block": "키 차단", "hold": "키 보류", "clear": "키 기준 충족", "missing": "키 미검사"}
 
 
-def review_features(directory, inventory, deployment, coverage, rollout, key_decision):
+def review_features(directory, inventory, deployment, coverage, rollout, key_decision, tracker):
     policies = {name: load(directory / f"{name}-policy.json") for name in NAMES}
     checks = {name: load(directory / f"{name}-checks.json") for name in policies}
     xml, junit = read_junit(directory)
@@ -57,6 +57,7 @@ def review_features(directory, inventory, deployment, coverage, rollout, key_dec
         "ai": ai,
     }
     plan = plan_project(inventory, policies, checks, reports, deployment, coverage, key_decision)
+    tracker.features(inventory, policies, reports)
     return plan, reports
 
 
@@ -163,7 +164,7 @@ def read_profiles(directory):
             raise ValueError(f"apps/{path.name} · {error}") from None
 
 
-def assess_apps(directory, deployment, coverage, rollout, scope, keys, followup):
+def assess_apps(directory, deployment, coverage, rollout, scope, keys, followup, tracker):
     require(scope.targets, "여러 앱을 비교하려면 deployment.json에 배포 대상을 먼저 등록하세요.")
     require(
         not any((directory / name).is_symlink() or (directory / name).exists() for name in APP_FILES),
@@ -223,7 +224,7 @@ def assess_apps(directory, deployment, coverage, rollout, scope, keys, followup)
             own = {"project": deployment["project"], "targets": [expected[index]]}
             try:
                 item.project, reports = review_features(
-                    path, profile, own, coverage, rollout, item.web if keys else None
+                    path, profile, own, coverage, rollout, item.web if keys else None, tracker
                 )
             except ValueError as error:
                 raise ValueError(f"apps/{item.folder} · {error}") from None

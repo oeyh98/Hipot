@@ -1,0 +1,40 @@
+{
+  "project": "demo-quotes",
+  "app": "customer",
+  "environment": "staging",
+  "build": 40,
+  "artifact": "quote-build-40",
+  "rule_version": 1,
+  "source": "test-ci",
+  "run": "suite-accounts-40",
+  "question": {
+    "id": 18,
+    "version": 1
+  },
+  "accounts": [
+    {
+      "account": 1,
+      "tenant": "A",
+      "role": "member",
+      "setup": "signup"
+    },
+    {
+      "account": 2,
+      "tenant": "A",
+      "role": "admin",
+      "setup": "existing"
+    },
+    {
+      "account": 3,
+      "tenant": "B",
+      "role": "member",
+      "setup": "signup"
+    },
+    {
+      "account": 4,
+      "tenant": "B",
+      "role": "admin",
+      "setup": "existing"
+    }
+  ]
+}

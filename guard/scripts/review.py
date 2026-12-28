@@ -24,6 +24,7 @@ from guard_documents import DocumentReview  # noqa: E402
 from guard_evidence import FeatureReview, OUTCOMES  # noqa: E402
 from guard_followup import Followup, assess_followup, previous_secrets, read_incidents  # noqa: E402
 from guard_gitleaks import read_scans  # noqa: E402
+from guard_history import EVENTS, NOTE, VERSION, History, Tracker, read_previous, read_scope  # noqa: E402
 from guard_inputs import choice, identifier, load, require  # noqa: E402
 from guard_keys import KeyReview, assess_web  # noqa: E402
 from guard_project import LABELS, ProjectPlan, read_inventory  # noqa: E402
@@ -228,6 +229,7 @@ class Review:
     rejected: int
     revision: Optional[str]
     redacted: bool
+    history: Optional[History] = None
     gate: Optional[AccountGate] = None
 
     def presentation(self):
@@ -293,27 +295,30 @@ class Review:
         return lines, note
 
 
-def review(directory, *, apps_mode=False):
+def review(directory, *, apps_mode=False, previous=None):
+    project_alias, confirmations = read_scope(directory)
+    tracker = Tracker(project_alias)
     deployment = load(directory / "deployment.json")
     coverage = load(directory / "coverage.json")
     scope = compare_scope(deployment, coverage)
     incidents = read_incidents(load(directory / "incidents.json"))
     rollout = load(directory / "rollout.json")
-    previous = previous_secrets(deployment, incidents)
+    prior_keys = previous_secrets(deployment, incidents)
     web = read_web(deployment, coverage, load(directory / "key-policy.json"), read_scans(directory))
-    keys = assess_web(scope, web, previous)
+    keys = assess_web(scope, web, prior_keys)
+    tracker.web(deployment, keys)
     has_scope_input = any(
         value is not None for value in (deployment, coverage, keys, rollout, incidents[0])
     )
     followup = assess_followup(deployment, scope, keys, rollout, incidents) if has_scope_input else None
     project = apps = None
     if apps_mode or (directory / "apps").is_symlink() or (directory / "apps").exists():
-        apps = assess_apps(directory, deployment, coverage, rollout, scope, keys, followup)
+        apps = assess_apps(directory, deployment, coverage, rollout, scope, keys, followup, tracker)
         reports = {}
     else:
         inventory = read_inventory(load(directory / "project-scope.json"))
         project, reports = review_features(
-            directory, inventory, deployment, coverage, rollout, keys.decision if keys else None
+            directory, inventory, deployment, coverage, rollout, keys.decision if keys else None, tracker
         )
     has_feature_input = project is not None or any(reports.values())
     groups = defaultdict(list)
@@ -349,10 +354,18 @@ def review(directory, *, apps_mode=False):
             item.findings[0].key,
         )
     )
+    require(
+        not project_alias or len(tracker.projects) == 1,
+        "history-scope.json과 검토 대상의 프로젝트가 다릅니다.",
+    )
+    tracker.issues(issues, results, revision, confirmations, SUBMITTED)
+    history = tracker.finish(previous)
     # A rejected public-build finding still makes the entire submission sensitive.
     redacted = (
         has_scope_input
         or has_feature_input
+        or project_alias is not None
+        or previous is not None
         or any(row.control == "public-build" for rows in groups.values() for row in rows)
     )
     if redacted:
@@ -379,6 +392,7 @@ def review(directory, *, apps_mode=False):
         len(groups) - len(issues),
         revision,
         redacted,
+        history,
     )
 
 
@@ -435,7 +449,14 @@ def console(report, lines, demo):
     headline, details, records, note = report.presentation()
     if report.gate:
         details = [report.gate.describe(), *details]
-    print(headline, *details, sep="\n")
+    print(headline)
+    if report.history and report.history.compared:
+        print("이전 검사와 비교 · " + report.history.summary())
+        for event, line in report.history.changes():
+            print(f"  [{EVENTS[event]}] {line}")
+        print(NOTE)
+    if details:
+        print(*details, sep="\n")
     if report.project:
         print(*report.project.lines(), sep="\n")
     if report.apps:
@@ -498,6 +519,20 @@ def apps_html(apps, records):
     )
 
 
+def history_html(history):
+    if not history or not history.compared:
+        return ""
+    tones = {"new": "urgent", "reopened": "urgent", "ongoing": "pending", "resolved": "done"}
+    rows = "".join(
+        f'<li class="{tones.get(event, "muted")}"><strong>{EVENTS[event]}</strong><span>{escape(line)}</span></li>'
+        for event, line in history.changes()
+    )
+    return (
+        f'<article class="history"><h2>이전 검사와 비교</h2><p>{escape(history.summary())}</p>'
+        f"<ul>{rows}</ul><small>{escape(NOTE)}</small></article>"
+    )
+
+
 def html_report(report, lines, demo):
     template = Template((ROOT / "scripts" / "report.html").read_text(encoding="utf-8"))
     headline, details, records, note = report.presentation()
@@ -546,6 +581,7 @@ def html_report(report, lines, demo):
         headline=escape(headline),
         details="".join(f"<li>{escape(line)}</li>" for line in details),
         scope_note=note,
+        history=history_html(report.history),
         project=apps_html(report.apps, records)
         if report.apps
         else project_html(report.project, records),
@@ -583,7 +619,8 @@ def archive(folder, report, demo, document):
             }
         )
     ledger = {
-        "version": 12,
+        "version": VERSION,
+        "history": asdict(report.history) if report.history else None,
         "account_gate": asdict(report.gate) if report.gate else None,
         "created": now.isoformat(),
         "demo": demo,
@@ -632,6 +669,11 @@ def main():
         description="여러 앱의 검사 범위와 조치 순서를 비교하고 가입·로그인, 견적서 조회·공유·운영, AI 요약·발송, 외부 연동, 웹 키와 사고 조치 증빙을 검토합니다."
     )
     parser.add_argument("directory", nargs="?", type=Path, help="보고서 폴더 (기본 security-reports)")
+    parser.add_argument(
+        "--previous",
+        type=Path,
+        help="비교할 이전 검사 원장 파일 (기본 입력 폴더의 previous-ledger.json)",
+    )
     demos = parser.add_mutually_exclusive_group()
     demos.add_argument("--apps", action="store_true", help="배포 목록 전체의 앱별 자료 비교")
     for name, label in {
@@ -646,6 +688,7 @@ def main():
         "apps": "여러 앱의 검사 범위와 조치 우선순위",
         "gitleaks": "Gitleaks 소스·빌드 보고서와 키별 권한 대조",
         "ci": "JUnit 계정 회귀 검사와 시험 오류·누락",
+        "history": "세 차례 검사 결과의 신규 발견·해결·재발 비교",
     }.items():
         flag = f"--demo-{name}" if name else "--demo"
         demos.add_argument(flag, dest="example", action="store_const", const=name, help=f"{label} 예시")
@@ -656,6 +699,8 @@ def main():
     output.add_argument("--save-to", type=Path, help="지정 폴더에 이번 검토의 JSON 원장과 HTML 저장")
     args = parser.parse_args()
     demo = args.example is not None
+    if args.previous is not None and (demo or args.lab):
+        parser.error("이전 원장을 예시·실습과 함께 사용할 수 없습니다.")
     if args.ci_accounts and (demo or args.lab):
         parser.error(
             "CI 판정에는 실제 제출한 계정 검사 결과가 필요합니다. 예시나 실습과 섞을 수 없습니다."
@@ -674,7 +719,13 @@ def main():
         directory = ROOT / "examples" / folder
     try:
         require(not directory.is_symlink(), "입력 폴더 심볼릭 링크는 지원하지 않습니다.")
-        report = review(directory, apps_mode=args.apps or args.example == "apps")
+        if args.example == "history":
+            first = review(directory / "first")
+            second = review(directory / "second", previous=asdict(first.history))
+            previous = asdict(second.history)
+        else:
+            previous = read_previous(directory, args.previous)
+        report = review(directory, apps_mode=args.apps or args.example == "apps", previous=previous)
         if args.ci_accounts:
             report.gate = account_gate(report)
         lines = summary(report.issues, report.sources, report.rejected)

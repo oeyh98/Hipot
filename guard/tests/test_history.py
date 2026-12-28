@@ -1,0 +1,334 @@
+"""Exercise the saved ledger and CLI together, including ambiguous and missing runs."""
+
+from copy import deepcopy
+import json
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+
+from test_features import PRIVATE, ROOT, samples
+
+
+def account(build=42, *, failed=False, **kwargs):
+    files = samples("accounts" if failed else "project")
+    policy = files["account-policy.json"]
+    results = files["account-checks.json"]
+    binding = dict(build=build, artifact=f"quote-build-{build}", run=f"suite-accounts-{build}")
+    binding.update(kwargs)
+    policy.update(binding)
+    results["results"][0].update(binding)
+    return {"account-policy.json": policy, "account-checks.json": results}
+
+
+def changes(ledger, event):
+    return [item for item in ledger["history"]["items"] if item["event"] == event]
+
+
+def legacy(run=None, *, confirm=False, failed=False):
+    finding = dict(id=PRIVATE, title=PRIVATE, severity="high", control="tenant", verdict="confirmed")
+    scope = {"project": "legacy"}
+    files = {"external.json": [finding], "history-scope.json": scope}
+    if run:
+        checks = {"isolated": "fail" if failed else "pass", "authorized": "pass"}
+        receipt = dict(id=PRIVATE, control="tenant", evidence=run)
+        files["recheck.json"] = {"revision": "build-2", "results": [dict(receipt, checks=checks)]}
+        if confirm:
+            scope["confirmations"] = [dict(receipt, review="review-1", revision="build-2")]
+    return files
+
+
+class HistoryTests(unittest.TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory(prefix="guard compare ")
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+
+    def review(self, files, previous=None, *, cli=False, flags=(), code=0):
+        work = self.root / str(len(list(self.root.iterdir())))
+        folder = work / "security-reports"
+        folder.mkdir(parents=True)
+        output = work / "save"
+        args = [
+            sys.executable,
+            "-I",
+            "-B",
+            str(ROOT / "scripts/review.py"),
+            "--save-to",
+            str(output),
+            *flags,
+        ]
+        files = dict(files)
+        if previous is not None:
+            if cli:
+                path = work / "previous ledger.json"
+                path.write_text(json.dumps(previous))
+                args.extend(["--previous", str(path)])
+            else:
+                files["previous-ledger.json"] = previous
+        for name, value in files.items():
+            path = folder / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            if value is None:
+                path.symlink_to(self.root)
+            elif isinstance(value, bytes):
+                path.write_bytes(value)
+            else:
+                path.write_text(json.dumps(value))
+        proc = subprocess.run(args, cwd=work, text=True, capture_output=True, timeout=10)
+        self.assertEqual(proc.returncode, code, proc.stdout + proc.stderr)
+        self.assertNotIn(PRIVATE, proc.stdout + proc.stderr)
+        self.assertNotIn("Traceback", proc.stderr)
+        if code == 2:
+            self.assertFalse(output.exists())
+            return proc.stderr
+        (saved,) = output.iterdir()
+        raw = (saved / "ledger.json").read_text()
+        html = (saved / "report.html").read_text()
+        self.assertNotIn(PRIVATE, raw + html)
+        ledger = json.loads(raw)
+        self.assertEqual(ledger["version"], 13)
+        if previous is not None:
+            self.assertTrue(ledger["history"]["compared"])
+            self.assertIn("이전 검사와 비교", html)
+            self.assertIn("이전 검사와 비교", proc.stdout)
+            for key, label in zip(
+                ("new", "reopened", "pending", "ongoing", "resolved"),
+                ("신규 발견", "재발", "확인 필요", "지속", "해결"),
+            ):
+                n = len(changes(ledger, key))
+                self.assertEqual(ledger["history"]["counts"][key], n)
+                for content in (html, proc.stdout):
+                    self.assertIn(f"{label} {n}건", content)
+        return ledger
+
+    def test_chain_matches_three_review_demo(self):
+        one = self.review(samples("history/first"))
+        self.assertEqual(len(changes(one, "baseline")), 1)
+        self.assertFalse(one["history"]["compared"])
+        two = self.review(samples("history/second"), one, cli=True)
+        three = self.review(samples("history"), two)
+        self.assertEqual(
+            three["history"]["counts"], dict(reopened=1, new=1, pending=1, ongoing=1, resolved=1)
+        )
+        self.assertEqual(changes(three, "reopened")[0]["slot"], "B.admin")
+        self.assertEqual(changes(three, "new")[0]["slot"], "A.member")
+        self.assertEqual(changes(three, "resolved")[0]["topic"], "account.own")
+        self.assertEqual(changes(three, "pending")[0]["build"], 41)
+        demo = self.review({}, flags=("--demo-history",))
+        self.assertEqual(demo["history"], three["history"])
+        self.assertTrue(demo["demo"])
+        self.review(account(), demo, code=2)
+
+    def test_unchanged_retest_is_quiet_and_missing_does_not_reset_memory(self):
+        one = self.review(account(1, failed=True))
+        two = self.review(account(2), one)
+        self.assertEqual(len(changes(two, "resolved")), 1)
+        three = self.review(account(3), two)
+        self.assertEqual(sum(three["history"]["counts"].values()), 0)
+        gap = self.review({"project-scope.json": samples("project")["project-scope.json"]}, three)
+        reopened = self.review(account(4, failed=True), gap)
+        self.assertEqual(len(changes(reopened, "reopened")), 1)
+        self.assertEqual(len(changes(self.review(account(5, failed=True), reopened), "ongoing")), 1)
+
+    def test_stale_artifact_mismatch_and_reused_run(self):
+        one = self.review(account(3, failed=True))
+        for data, reason in (
+            (account(2), "older"),
+            (account(3, artifact="other-build"), "artifact"),
+            (account(3), "run"),
+        ):
+            with self.subTest(reason=reason):
+                two = self.review(data, one)
+                self.assertEqual(changes(two, "resolved"), [])
+                self.assertIn(reason, [r["reason"] for r in changes(two, "pending")])
+        self.assertEqual(len(changes(self.review(account(3, run="fresh"), one), "resolved")), 1)
+
+    def test_skips_conflicting_records_and_login_failure_do_not_resolve_access(self):
+        one = self.review(account(1, failed=True))
+        for change in ("skip", "login", "conflict", "unknown"):
+            data = account(2)
+            rows = data["account-checks.json"]["results"]
+            last = rows[0]["sessions"][3]
+            if change == "skip":
+                last["reads"]["A"] = "skip"
+            if change == "login":
+                last["login"] = "fail"
+            if change == "conflict":
+                bad = deepcopy(rows[0])
+                bad["run"] = "unapproved"
+                bad["sessions"][3]["reads"]["A"] = "allowed"
+                rows.append(bad)
+            if change == "unknown":
+                data = account(42)
+                profile = samples("project")["project-scope.json"]
+                profile["features"]["accounts"] = "unknown"
+                data["project-scope.json"] = profile
+            result = self.review(data, one)
+            self.assertEqual(changes(result, "resolved"), [], change)
+            self.assertEqual(changes(result, "pending")[0]["topic"], "account.other")
+
+    def test_scope_changes_do_not_link_distinct_checks(self):
+        start = self.review(account(1, failed=True))
+        self.review(account(2, project=PRIVATE), start, code=2)
+        for change in ({"environment": "production"}, {"app": PRIVATE}, {"source": "other-ci"}, {}):
+            data = account(2, failed=True, **change)
+            if not change:
+                data["account-policy.json"]["question"]["version"] = 2
+            result = self.review(data, start)
+            self.assertEqual(len(changes(result, "new")), 1)
+            self.assertEqual(len(changes(result, "pending")), 1)
+
+    def test_junit_to_json_and_ci_gate_are_independent(self):
+        first = samples("ci")
+        first["account-junit.xml"] = (ROOT / "examples/ci/account-junit.xml").read_bytes()
+        one = self.review(first, flags=("--ci-accounts",), code=1)
+        two = self.review(account(43), one, flags=("--ci-accounts",))
+        self.assertEqual(two["account_gate"]["code"], 0)
+        self.assertEqual(changes(two, "resolved")[0]["slot"], "B.admin")
+
+    def test_multi_app_reordering_uses_alias_and_environment(self):
+        def multiple(build, order):
+            data = {}
+            targets = []
+            for index, app in enumerate(order, 1):
+                files = account(build, app=app, failed=(app == PRIVATE))
+                policy = files["account-policy.json"]
+                row = {key: policy[key] for key in ("app", "environment", "build", "artifact")}
+                targets.append(dict(row, files=[]))
+                profile = dict(row, project=policy["project"], features={"accounts": "used"})
+                files["project-scope.json"] = profile
+                data.update({f"apps/{index}/{file}": value for file, value in files.items()})
+            data["deployment.json"] = {"project": "demo-quotes", "targets": targets}
+            return data
+
+        one = self.review(multiple(1, ["other-web", PRIVATE]))
+        two = self.review(multiple(2, [PRIVATE, "other-web"]), one)
+        self.assertEqual(len(changes(two, "ongoing")), 1)
+        self.assertEqual(sum(two["history"]["counts"].values()), 1)
+        three = self.review(multiple(3, ["other-web"]), two)
+        self.assertEqual(len(changes(three, "pending")), 1)
+
+    def test_web_block_hold_clear_block(self):
+        def web(build, decision):
+            files = samples("")
+            binding = dict(build=build, run=f"run-{build}", artifact=f"web-{build}")
+            for name, key in (("deployment.json", "targets"), ("coverage.json", "results")):
+                row = files[name][key][0]
+                row.update(binding)
+                files[name][key] = [row]
+            if decision == "block":
+                files["key-policy.json"]["keys"] = [dict(ref="demo-1", purpose="server")]
+            elif decision == "hold":
+                files["coverage.json"]["results"][0]["web"].pop("api")
+            return {
+                name: files[name] for name in ("deployment.json", "coverage.json", "key-policy.json")
+            }
+
+        one = self.review(web(1, "block"))
+        two = self.review(web(2, "hold"), one)
+        self.assertEqual(changes(two, "pending")[0]["topic"], "web")
+        three = self.review(web(3, "clear"), two)
+        self.assertEqual(changes(three, "resolved")[0]["topic"], "web")
+        four = self.review(web(4, "block"), three)
+        self.assertEqual(changes(four, "reopened")[0]["topic"], "web")
+        self.assertEqual(four["keys"]["decision"], "block")
+
+    def test_issue_requires_independent_receipt_and_new_failure(self):
+        start = self.review(legacy())
+        pending = self.review(legacy("test-2"), start)
+        self.assertEqual(len(changes(pending, "pending")), 1)
+        solved = self.review(legacy("test-2", confirm=True), pending)
+        self.assertEqual(len(changes(solved, "resolved")), 1)
+        self.assertEqual(solved["issues"][0]["status"], "독립 확인 기록 제출")
+        self.assertFalse(changes(self.review(legacy(), solved), "reopened"))
+        self.assertFalse(changes(self.review(legacy("test-2", failed=True), solved), "reopened"))
+        again = self.review(legacy("test-3", failed=True), solved)
+        self.assertEqual(changes(again, "reopened")[0]["topic"], "issue.tenant")
+
+    def test_independent_confirmation_can_arrive_after_the_first_saved_recheck(self):
+        first = self.review(legacy("test-2"))
+        self.assertEqual(len(changes(first, "baseline")), 1)
+        second = self.review(legacy("test-2", confirm=True), first)
+        self.assertEqual(len(changes(second, "resolved")), 1)
+        self.assertEqual(changes(self.review(legacy("test-2", confirm=True), second), "resolved"), [])
+
+    def test_issue_reordering_rejection_and_disappearance(self):
+        files = legacy()
+        first = self.review(files)
+        files["external.json"].insert(0, dict(files["external.json"][0], id="new", severity="critical"))
+        second = self.review(files, first)
+        self.assertEqual(changes(second, "ongoing")[0]["number"], 2)
+        self.assertEqual(changes(second, "new")[0]["number"], 1)
+        files["external.json"][0]["verdict"] = "rejected"
+        files["external.json"].pop()
+        third = self.review(files, second)
+        self.assertEqual(len(changes(third, "pending")), 2)
+        self.assertFalse(changes(third, "resolved"))
+
+    def test_invalid_or_unbound_receipts_are_refused(self):
+        for name in ("control", "id", "revision", "evidence", "review"):
+            data = legacy("test", confirm=True)
+            data["history-scope.json"]["confirmations"][0][name] = (
+                "test" if name == "review" else "other"
+            )
+            self.review(data, code=2)
+        self.review(legacy("test", confirm=True, failed=True), code=2)
+        self.review(dict(account(), **{"history-scope.json": {"project": PRIVATE}}), code=2)
+
+    def test_malformed_and_legacy_ledgers_are_refused_before_save(self):
+        previous = self.review(account(1, failed=True))
+        for value in (
+            None,
+            b"",
+            b'{"version":13,"version":13}',
+            b"x" * (4 * 1024 * 1024 + 1),
+            dict(previous, version=12),
+            dict(previous, history=None),
+            dict(previous, demo=True),
+        ):
+            self.review(dict(account(), **{"previous-ledger.json": value}), code=2)
+        for key, value in (
+            ("topic", PRIVATE),
+            ("state", {}),
+            ("slot", []),
+            ("event", None),
+            ("app", PRIVATE),
+            ("build", False),
+            ("id", "bad"),
+            ("reason", PRIVATE),
+        ):
+            data = deepcopy(previous)
+            data["history"]["items"][0][key] = value
+            self.review(account(), data, code=2)
+        for invalid in (
+            {"counts": {}},
+            {"counts": dict(previous["history"]["counts"], ongoing=1)},
+            {"compared": 1},
+        ):
+            data = deepcopy(previous)
+            data["history"].update(invalid)
+            self.review(account(), data, code=2)
+        previous["history"]["items"] *= 2
+        self.review(account(), previous, code=2)
+
+    def test_previous_file_must_be_explicit_and_separate_from_examples(self):
+        self.review(account(), flags=("--previous", PRIVATE), code=2)
+        self.review(account(), flags=("--demo-history", "--previous", PRIVATE), code=2)
+        self.review(account(), flags=("--lab", "--previous", PRIVATE), code=2)
+        previous = self.review(account())
+        self.review(dict(account(), **{"previous-ledger.json": previous}), previous, cli=True, code=2)
+        unscoped = self.review({"external.json": []})
+        self.assertIsNone(unscoped["history"])
+        self.review({"external.json": []}, previous, code=2)
+
+    def test_each_supported_feature_can_roundtrip(self):
+        for folder in ("document", "sharing", "ai", "operations", "project"):
+            with self.subTest(folder=folder):
+                files = samples(folder)
+                first = self.review(files)
+                second = self.review(files, first)
+                self.assertTrue(changes(second, "ongoing"))
+                self.assertFalse(changes(second, "new"))
+                self.assertFalse(changes(second, "resolved"))

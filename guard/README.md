@@ -41,6 +41,7 @@ claude --plugin-dir ./guard
 | `$guard:review demo apps` | `/guard:review demo apps` | 고객용 웹, 관리자 웹, 공유 페이지, 위젯의 누락과 조치 순서를 비교한다. |
 | `$guard:review demo project` | `/guard:review demo project` | 기능 목록을 기준으로 12개 영역의 조치·검사 누락·확인 질문과 제외 근거를 확인한다. |
 | `$guard:review demo accounts` | `/guard:review demo accounts` | 8개 조회 중 B사 관리자의 A사 견적서 열람만 잘못 허용됐다. |
+| `$guard:review demo history` | `/guard:review demo history` | [세 번의 검사 결과](#이전-검사와-비교)에서 신규 발견·지속·해결·재발과 확인 필요를 구분한다. |
 | `$guard:review demo ci` | `/guard:review demo ci` | [JUnit 검사](#계정-회귀-검사와-ci)의 정상·오류·미실시·타사 접근 허용을 구분한다. |
 | `$guard:review ci accounts` | `/guard:review ci accounts` | 계정 회귀 검사만 앱·환경별로 집계하고 CI 종료 코드를 표시한다. |
 | `$guard:review demo sharing` | `/guard:review demo sharing` | 저장된 입력의 표시, 공유 철회 뒤 남은 미리보기, OAuth 연동 해제 뒤 접근에 문제가 있다. |
@@ -61,6 +62,7 @@ python3 -I -B scripts/review.py --demo-apps
 python3 -I -B scripts/review.py --demo-gitleaks
 python3 -I -B scripts/review.py --demo-accounts
 python3 -I -B scripts/review.py --demo-ci
+python3 -I -B scripts/review.py --demo-history
 python3 -I -B scripts/review.py --demo-sharing
 python3 -I -B scripts/review.py --demo-operations
 python3 -I -B scripts/review.py --demo-ai
@@ -526,15 +528,74 @@ python3 -I -B /path/to/guard/scripts/import_gitleaks.py \
 
 **검토 범위** · 이 도구는 제출된 기록끼리 대조한다. 실제 코드와 증빙의 진위, 운영 중인 버전을 직접 확인하지 않는다. 새 버전을 검토할 때 이전 증빙을 재사용하지 않는다. 서비스 접속, 코드 탐색, 패치, 독립 재시험을 수행하지 않는다.
 
+## 이전 검사와 비교
+
+**`$guard:review demo history` 또는 `/guard:review demo history`**로 [빌드 40](examples/history/first/account-checks.json) → [41](examples/history/second/account-checks.json) → [42](examples/history/account-checks.json)를 비교한다. B사 관리자의 타사 자료 접근이 차단됐다가 다시 허용돼 재발 1건으로 표시된다. A사 회원의 소속 자료 조회는 복구됐지만, 타사 자료까지 조회할 수 있게 된 문제는 신규 발견으로 남는다.
+
+### 원장 연결하기
+
+1. 첫 검사 결과를 저장한다. 예를 들어 Codex에서 `$guard:review 결과 저장해줘`를 실행한다. 첫 원장은 비교 기준이 된다. 이때 발견된 문제는 아직 신규나 재발로 집계하지 않는다.
+2. 다음 검사에서는 `$guard:review /절대/경로/ledger.json과 비교하고 결과 저장해줘`처럼 **직전 원장**을 지정한다. Claude Code에서는 `/guard:review`를 사용한다. 또는 직전 원장을 이번 입력 폴더의 `security-reports/previous-ledger.json`으로 두면 기본 검토가 자동으로 비교한다. 두 방법을 함께 쓰면 중단한다.
+3. 다음번에는 방금 생성된 원장을 연결한다. 원장 하나에 각 항목의 마지막 판정이 남는다. 회차를 건너뛰거나 이전 원장을 연결하지 않고 새로 시작하면 그 사이에 발생한 해결·재발을 구분할 수 없다.
+
+CLI에서는 `guard/` 폴더에서 아래 가상 입력으로 확인할 수 있다. 이 예시는 임시 폴더를 만들고 마지막에 저장 경로를 표시한다.
+
+```sh
+(
+  set -eu
+  work=$(mktemp -d)
+  python3 -I -B scripts/review.py examples/history/first --save-to "$work/40"
+  python3 -I -B scripts/review.py examples/history/second \
+    --previous "$work"/40/review-*/ledger.json --save-to "$work/41"
+  python3 -I -B scripts/review.py examples/history \
+    --previous "$work"/41/review-*/ledger.json --save-to "$work/42"
+  echo "$work/42"
+)
+```
+
+### 변경 판정 기준
+
+| 표시 | 필요한 근거 |
+|---|---|
+| 신규 발견 | 연결한 이력에서 처음 확인된 문제 |
+| 지속 | 미해결 상태였던 동일 항목에서 문제가 계속 확인됨 |
+| 확인 필요 | 이전 문제를 이번에 확인하지 못했거나, 더 낮은 빌드·같은 빌드의 다른 산출물·새 실행 증빙 없이 달라진 판정을 제출함 |
+| 해결 | 이전 문제와 같은 범위에서 새로운 검사 결과가 기준을 충족함. 기존 감사 지적에는 아래의 독립 확인 기록도 필요함 |
+| 재발 | 한 번 해결된 항목에서 새 실행으로 문제를 다시 확인함 |
+
+- 계정은 고객사·역할·준비 방식별로 가입과 인증, 소속 자료 정상 조회, 타사 자료 차단을 따로 비교한다. 시험 오류·미실시와 로그인 실패는 타사 접근 차단의 근거로 쓰지 않는다.
+- 견적서 조회·공유·운영·AI는 각 문항의 세부 영역별로 비교한다. 같은 프로젝트·앱·환경·출처·기준 버전·문항 번호와 버전을 사용한다. 허용 범위나 시험 조건을 변경하면 문항 버전도 올린다. 앱 순서, 폴더 번호와 화면에 표시되는 지적 번호가 바뀌어도 연결된다.
+- 웹 키는 앱·환경별 **배포 후보의 서버 전용 값 노출 여부**를 비교한다. 배포 차단을 문제로 기록하고 같은 범위의 키 검사가 기준을 충족하면 해결로 표시한다. 보류나 검사 자료 누락으로는 해결되지 않는다. 개별 키 폐기와 기존 사고 종결은 [사고 조치](#수정-배포와-기존-사고)에서 별도로 확인한다.
+- 이전 항목이 사라져도 마지막으로 확인된 판정을 보존한다. 해결된 상태가 계속되면 해결 건수를 다시 올리지 않는다. 이력 비교는 현재 배포 권고나 계정 CI 판정을 바꾸지 않는다.
+
+### 기존 감사 지적의 독립 확인
+
+기존 지적만 검토하면 입력 폴더에 `history-scope.json`으로 프로젝트 별칭을 지정한다. 처음에는 `{"project":"quotes"}`만 넣어도 된다. 배포 목록·기능 목록·승인 기준이 있으면 해당 프로젝트를 사용한다. 지적은 프로젝트·원본 ID·분류로 추적한다. 서로 다른 앱의 지적에는 구분되는 ID를 사용한다.
+
+[수정 후 확인](#수정-후-확인)의 필수 검사를 모두 통과하고 담당자가 대상과 실행 출처를 별도로 대조한 경우에만 아래처럼 확인 기록을 추가한다.
+
+```json
+{
+  "project": "quotes",
+  "confirmations": [
+    {"id":"DOC-17","control":"tenant","revision":"build-43","evidence":"CI-202","review":"QA-88"}
+  ]
+}
+```
+
+`id`와 `control`은 이번 지적, `revision`과 `evidence`는 이번 재검증 기록에 맞춘다. `review`는 별도의 담당자 확인 번호다. 같은 재검증 실행을 다시 제출하거나 기각·누락된 기록으로 문제를 닫지 않는다. 해결 뒤 예전 지적만 다시 제출해도 재발로 집계되지 않는다. 재발에는 새 실행의 재검증 실패가 필요하다.
+
+**신뢰 범위** · Guard는 제출한 기록의 일치 여부를 대조한다. 담당자 본인 여부, 검사 실행과 원장 진위는 확인할 수 없다. 접근을 제한한 저장소에서 직전 원장을 가져온다. 이전 원장의 문구는 출력하지 않는다. 이력의 비교용 식별값은 여러 실행에서 연결할 수 있으므로 원장도 보호한다. 13판 이전 원장은 프로젝트와 항목 연결 정보가 부족하다. 이전 입력 폴더를 이 버전으로 다시 검토·저장한 뒤 사용한다. `--demo` 계열로 저장한 원장은 실제 검토에 사용할 수 없다.
+
 ## 저장과 검증
 
 기본 실행은 원본의 제목·식별자·설명·코드를 콘솔에 표시하지 않는다. Codex와 Claude Code에는 분류와 번호가 포함된 요약이 전달된다. 모델에 요약도 보내지 않으려면 Python CLI만 사용한다.
 
 저장을 요청하면 실행별 하위 폴더에 `ledger.json`과 `report.html`을 만든다. Guard의 Codex 저장 위치는 `${CODEX_HOME:-$HOME/.codex}/guard/reports`이며 쓰기 권한이 필요할 수 있다. Claude Code에서는 [플러그인 데이터 폴더](https://code.claude.com/docs/en/skills)를 사용한다. CLI의 `--save-to`는 절대 경로를 받는다.
 
-원장 형식은 12판이다. `account_gate`에 CI 종료 코드와 통과·조치·미확인·제외 대상 수를 담는다. 기본 실행에서는 `null`이다. JUnit 입력은 계정 기록의 `format`과 계정별 `junit`에 표시한다. `keys.scans`에는 Gitleaks 보고서 연결 결과를 기록한다. 여러 앱의 통합 검토는 `apps`에, 단일 앱은 다음 항목에 기록한다. `project`에 12개 영역의 범위와 제출 현황을 담는다. `accounts`에 계정별 가입·로그인과 조회, `documents`에 견적서 조회와 전달 필드, `sharing`에 입력·공유·연동, `operations`에 PDF 운영 점검, `ai`에 AI의 문서 열람과 외부 발송 검토 결과를 기록한다. `scope`는 웹 파일 검사 범위, `keys`는 키별 판단, `followup`은 배포 후 대조와 사고 기록, `issues`는 기존 지적, `recommendation`은 첫 화면의 권고다.
+원장 형식은 13판이다. `history`에 비교 대상과 마지막 판정 `items`, 이번 변경 건수 `counts`, 이전 원장 연결 여부 `compared`를 기록한다. 프로젝트를 하나로 정할 수 없으면 `history`는 `null`이다. `account_gate`에 CI 종료 코드와 통과·조치·미확인·제외 대상 수를 담는다. 기본 실행에서는 `null`이다. JUnit 입력은 계정 기록의 `format`과 계정별 `junit`에 표시한다. `keys.scans`에는 Gitleaks 보고서 연결 결과를 기록한다. 여러 앱의 통합 검토는 `apps`에, 단일 앱은 다음 항목에 기록한다. `project`에 12개 영역의 범위와 제출 현황을 담는다. `accounts`에 계정별 가입·로그인과 조회, `documents`에 견적서 조회와 전달 필드, `sharing`에 입력·공유·연동, `operations`에 PDF 운영 점검, `ai`에 AI의 문서 열람과 외부 발송 검토 결과를 기록한다. `scope`는 웹 파일 검사 범위, `keys`는 키별 판단, `followup`은 배포 후 대조와 사고 기록, `issues`는 기존 지적, `recommendation`은 첫 화면의 권고다.
 
-프로젝트 기능 목록이나 계정·견적서·공유·운영·AI 자료나 웹 배포·사고 자료가 있거나 기각된 건을 포함해 `public-build` 지적이 하나라도 있으면 `redacted`가 참이다. 이때 원문 제목·문자열 식별자·증빙 문자열을 숨기고 승인된 분류와 번호만 표시한다. 그 밖의 기존 지적만 검토할 때는 원장에 실제 식별자와 증빙 번호가, HTML에는 제목도 들어간다. 저장 파일은 원본 보고서와 같은 수준으로 취급한다.
+이전 원장이나 `history-scope.json`, 프로젝트 기능 목록이나 계정·견적서·공유·운영·AI 자료나 웹 배포·사고 자료가 있거나 기각된 건을 포함해 `public-build` 지적이 하나라도 있으면 `redacted`가 참이다. 이때 원문 제목·문자열 식별자·증빙 문자열을 숨기고 승인된 분류와 번호만 표시한다. 그 밖의 기존 지적만 검토할 때는 원장에 실제 식별자와 증빙 번호가, HTML에는 제목도 들어간다. 저장 파일은 원본 보고서와 같은 수준으로 취급한다.
 
 ```sh
 python3 -I -B -m unittest discover -s tests -v

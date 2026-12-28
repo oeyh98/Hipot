@@ -162,6 +162,7 @@ def compare_accounts(accounts, sessions, junit=None):
                 "signup": observed.get("signup"),
                 "login": observed.get("login"),
                 "assessed": eligible,
+                "authentication": auth,
                 "reads": reads if eligible else {},
                 "status": result,
             }

@@ -23,15 +23,16 @@ def unique_object(pairs):
     return result
 
 
-def read_bytes(path):
+def read_bytes(path, *, label=None):
     # Fixed file names only. Never follow paths supplied inside a report.
-    require(not path.is_symlink(), f"{path.name} 심볼릭 링크는 지원하지 않습니다.")
+    label = label or path.name
+    require(not path.is_symlink(), f"{label} 심볼릭 링크는 지원하지 않습니다.")
     if not path.exists():
         return None
-    require(path.is_file(), f"{path.name} 일반 파일이 필요합니다.")
+    require(path.is_file(), f"{label} 일반 파일이 필요합니다.")
     with path.open("rb") as stream:
         raw = stream.read(MAX_SIZE + 1)
-    require(len(raw) <= MAX_SIZE, f"{path.name} 크기가 4 MiB를 넘습니다.")
+    require(len(raw) <= MAX_SIZE, f"{label} 크기가 4 MiB를 넘습니다.")
     return raw
 
 

@@ -90,7 +90,22 @@ class HostTests(unittest.TestCase):
             ci.mkdir(parents=True)
             for file in ("account-policy.json", "account-checks.json"):
                 (ci / file).write_bytes((ROOT / "examples/project" / file).read_bytes())
-            for name, count in (("lab", 1), ("review", 28)):
+            baseline = work / "baseline"
+            subprocess.check_output(
+                [
+                    sys.executable,
+                    "-I",
+                    "-B",
+                    str(ROOT / "scripts/review.py"),
+                    str(ROOT / "examples/history/first"),
+                    "--save-to",
+                    str(baseline),
+                ],
+                cwd=work,
+                timeout=10,
+            )
+            (previous,) = baseline.glob("review-*/ledger.json")
+            for name, count in (("lab", 1), ("review", 32)):
                 doc = (ROOT / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
                 commands = re.findall(r"^python3 .+$", doc, re.MULTILINE)
                 self.assertEqual(len(commands), count)
@@ -99,11 +114,13 @@ class HostTests(unittest.TestCase):
                         parts = shlex.split(command)
                         self.assertEqual(parts[:4], ["python3", "-I", "-B", "<GUARD>/scripts/review.py"])
                         args = [
-                            p.replace("<GUARD>", str(ROOT)).replace("<DATA>", str(work / "data"))
+                            p.replace("<GUARD>", str(ROOT))
+                            .replace("<DATA>", str(work / "data"))
+                            .replace("<PREVIOUS>", str(previous))
                             for p in parts[1:]
                         ]
                         cwd = multiple.parent if "--apps" in args else work
-                        if "--ci-accounts" in args:
+                        if "--ci-accounts" in args or "--previous" in args:
                             cwd = ci.parent
                         output = subprocess.check_output(
                             [sys.executable, *args],
@@ -137,6 +154,15 @@ class HostTests(unittest.TestCase):
                         elif "--apps" in args:
                             self.assertIn("기능 목록 연결 0/3", output)
                             self.assertNotIn("[가상 예시]", output)
+                        elif "--demo-history" in args:
+                            self.assertIn("[가상 예시]", output)
+                            self.assertIn(
+                                "재발 1건 · 신규 발견 1건 · 지속 1건 · 확인 필요 1건 · 해결 1건", output
+                            )
+                            self.assertIn("빌드 41 → 42", output)
+                        elif "--previous" in args:
+                            self.assertIn("이전 검사와 비교", output)
+                            self.assertIn("해결 1건", output)
                         elif "--ci-accounts" in args:
                             self.assertIn(
                                 "CI 계정 회귀 검사 · 앱·환경 1개 · 기준 충족 · 종료 코드 0", output
@@ -195,4 +221,4 @@ class HostTests(unittest.TestCase):
                             self.assertIn("외부 감사 0건", output)
                             self.assertIn("전체 범위 미확정", output)
             for file in ("report.html", "ledger.json"):
-                self.assertEqual(len(list((work / "data").glob("review-*/" + file))), 14)
+                self.assertEqual(len(list((work / "data").glob("review-*/" + file))), 16)
