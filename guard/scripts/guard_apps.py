@@ -29,6 +29,15 @@ STATES = {
 WEB = {"block": "키 차단", "hold": "키 보류", "clear": "키 기준 충족", "missing": "키 미검사"}
 
 
+def assess_feature(name, policy, checks, deployment, rollout, junit):
+    if name == "account":
+        return assess_accounts(policy, checks, deployment, junit)
+    if name == "operations":
+        return assess_operations(policy, checks, deployment, rollout)
+    check = {"document": assess_documents, "sharing": assess_sharing, "ai": assess_ai}[name]
+    return check(policy, checks, deployment)
+
+
 def review_features(directory, inventory, deployment, coverage, rollout, key_decision, tracker):
     policies = {name: load(directory / f"{name}-policy.json") for name in NAMES}
     checks = {name: load(directory / f"{name}-checks.json") for name in policies}
@@ -36,11 +45,10 @@ def review_features(directory, inventory, deployment, coverage, rollout, key_dec
     if xml is not None:
         require(checks["account"] is None, f"{JUNIT}과 account-checks.json 중 하나만 제출하세요.")
         checks["account"] = xml
-    documents = assess_documents(policies["document"], checks["document"], deployment)
-    accounts = assess_accounts(policies["account"], checks["account"], deployment, junit)
-    sharing = assess_sharing(policies["sharing"], checks["sharing"], deployment)
-    operations = assess_operations(policies["operations"], checks["operations"], deployment, rollout)
-    ai = assess_ai(policies["ai"], checks["ai"], deployment)
+    reports = {
+        name: assess_feature(name, policies[name], checks[name], deployment, rollout, junit)
+        for name in ("account", "document", "sharing", "operations", "ai")
+    }
     for key in ("project", "app", "environment", "build", "artifact"):
         targets = {policy[key] for policy in policies.values() if policy and key in policy}
         require(len(targets) <= 1, f"견적서 승인 기준의 {key} 불일치. 대상별로 폴더를 분리하세요.")
@@ -49,13 +57,6 @@ def review_features(directory, inventory, deployment, coverage, rollout, key_dec
                 inventory[key] in targets,
                 f"project-scope.json과 승인 기준의 {key} 불일치. 대상별로 폴더를 분리하세요.",
             )
-    reports = {
-        "account": accounts,
-        "document": documents,
-        "sharing": sharing,
-        "operations": operations,
-        "ai": ai,
-    }
     plan = plan_project(inventory, policies, checks, reports, deployment, coverage, key_decision)
     tracker.features(inventory, policies, reports)
     return plan, reports

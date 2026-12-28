@@ -35,6 +35,9 @@ claude --plugin-dir ./guard
 |---|---|---|
 | `$guard:scan 미리보기` | `/guard:scan 미리보기` | 프로젝트 유형과 검사할 파일 수를 확인한다. |
 | `$guard:scan` | `/guard:scan` | 현재 프로젝트의 소스·설정에서 키 후보와 공개 환경변수 이름을 점검한다. |
+| `$guard:scan demo parallel` | `/guard:scan demo parallel` | 내장된 가상 검사 4종을 병렬로 대조한다. |
+| `$guard:scan parallel 미리보기` | `/guard:scan parallel 미리보기` | 실행할 검사와 선택하지 않은 범위를 확인한다. |
+| `$guard:scan parallel` | `/guard:scan parallel` | [병렬 검사](#병렬-검사)로 현재 소스와 준비된 기록을 함께 확인한다. |
 | `$guard:scan demo build` | `/guard:scan demo build` | [가상 빌드](#테스트-빌드의-전달-경로-검사)의 소스맵에만 남은 서버용 표식을 찾는다. |
 | `$guard:scan build 미리보기` | `/guard:scan build 미리보기` | 테스트 빌드의 배포 목록과 검사 기록을 대조한다. |
 | `$guard:scan build` | `/guard:scan build` | 준비된 테스트 빌드의 공개 예정 파일별로 서버용 표식이 전달되는지 확인한다. |
@@ -80,6 +83,39 @@ python3 -I -B scripts/review.py --demo-fix
 python3 -I -B scripts/review.py --demo-document
 python3 -I -B scripts/review.py --demo --html demo.html
 ```
+
+## 병렬 검사
+
+첫 실습은 `$guard:scan demo parallel` 또는 `/guard:scan demo parallel`로 시작한다. 내장된 같은 테스트 빌드의 가상 기록 네 묶음을 대조한다. 인증·권한은 기준을 충족하고 문서 조회, 입력·파일·연동, AI 문서 열람·발송은 조치가 필요하다. 이 예시의 종료 코드는 1이다.
+
+현재 프로젝트에서는 `scan parallel 미리보기`로 대상부터 확인한다. [실행기](scripts/guard_parallel.py)는 루트 설정 파일의 존재와 `security-reports/`의 정해진 파일명, 선택 사항인 `project-scope.json`의 기능 목록으로 검사할 항목을 고른다. 미리보기에서는 소스 본문, 빌드 파일, 검사 결과를 읽지 않는다. 프로젝트 폴더의 스크립트와 테스트를 직접 실행하지 않는다.
+
+| 준비한 입력 | 실행하는 검사 |
+|---|---|
+| 지원하는 프로젝트 설정 파일 | [로컬 소스 검사](#로컬-소스-검사) 한 번 |
+| `build-probe.json` 또는 `browser-probe.json` | 합성 빌드를 확인한 뒤 같은 빌드의 브라우저 기록을 대조한다. 한쪽 자료가 빠지면 미완료다. |
+| 웹 배포·검사 기록, 키 승인 기준 | 배포 후보에 대한 웹 키·권한 검토 |
+| 기능별 승인 기준, 검사 JSON, 계정 JUnit 또는 기능 목록의 사용 선언 | 인증·권한, 문서 조회, 입력·파일·연동, 배포·공급망·운영, AI 열람·발송을 각자 대조한다. 사용 선언만 있고 근거가 없으면 미확인이다. |
+
+최대 **세 작업**을 동시에 실행한다. 빌드와 브라우저는 같은 빌드 검사 결과를 공유한다. 브라우저 기록이 깨져도 빌드에서 찾은 서버용 표식은 남는다. 결과는 항상 같은 항목 순서로 표시한다. 미선택 범위는 통과 건수에 포함하지 않는다. 프로젝트 설정 파일만 있는 폴더에서는 소스 검사 한 개만 실행한다.
+
+CLI로 실행하려면 `GUARD`를 이 플러그인의 절대 경로로 지정한 뒤 검사할 폴더에서 다음 명령을 사용한다.
+
+```sh
+python3 -I -B "$GUARD/scripts/scan.py" --parallel --preview
+python3 -I -B "$GUARD/scripts/scan.py" --parallel
+python3 -I -B "$GUARD/scripts/scan.py" --parallel --json
+```
+
+JSON의 `checks`에서 작업별 결과, `incomplete`에서 미완료 항목, `gaps`에서 입력 변경이나 대상 불일치, `not_selected`에서 미선택 항목을 확인한다. `decision`은 차단 권고, 조치 필요, 소스 후보 검토 순으로 확인된 문제를 먼저 보여준다.
+
+| 종료 코드 | 의미 |
+|---|---|
+| 0 | 미리보기 완료 또는 이번 선택 범위 내 지적 없음 |
+| 1 | 선택된 검사를 마쳤고 확인할 문제나 후보가 있음 |
+| 2 | 검사 누락, 입력 오류, 실행 실패 또는 대상 불일치. 확인된 차단·조치도 함께 살펴본다. |
+
+한 번에 앱·환경·빌드 한 조합을 대상으로 한다. 여러 앱, 변환한 Gitleaks 자료, 기존 감사 이슈가 있으면 별도 `review`가 필요하다. 사고 종결·이력 비교·배포 승인과 계정 CI 판정은 기존 [검토와 저장](#저장과-검증), [계정 CI](#계정-회귀-검사와-ci)에서 각각 확인한다. 병렬 검사는 작업 폴더에 보고서를 만들지 않는다.
 
 ## 로컬 소스 검사
 

@@ -1,6 +1,6 @@
 ---
 name: scan
-description: 직접 호출할 때 현재 프로젝트의 소스·설정에서 키 후보를 찾는다. 테스트 빌드와 브라우저의 일곱 위치에서 서버용 가짜 값의 전달 기록을 확인한다. 범위 미리보기, 소스맵 예시와 오프라인 Chromium 예시를 지원한다.
+description: 직접 호출하면 현재 프로젝트의 키 후보와 테스트 빌드·브라우저 표식을 확인한다. 병렬 모드는 소스 검사와 준비된 기능별 검사 기록의 대조를 함께 실행한다.
 disable-model-invocation: true
 ---
 
@@ -19,8 +19,12 @@ python3 -I -B "<GUARD>/scripts/scan.py" --demo-build
 python3 -I -B "<GUARD>/scripts/scan.py" --browser
 python3 -I -B "<GUARD>/scripts/scan.py" --browser --preview
 python3 -I -B "<GUARD>/scripts/scan.py" --demo-browser
+python3 -I -B "<GUARD>/scripts/scan.py" --parallel
+python3 -I -B "<GUARD>/scripts/scan.py" --parallel --preview
+python3 -I -B "<GUARD>/scripts/scan.py" --demo-parallel
 ```
 
+- 병렬 검사 또는 `parallel`을 요청하면 `--parallel`을 한 번 실행한다. 미리보기에는 `--preview`를 추가한다. `demo parallel`은 `--demo-parallel`로 내장된 가상 자료만 확인한다. 플러그인이 직접 동시 실행을 관리한다. 각 검사에서 확인한 조치와 미완료 항목, 미선택 범위를 구분한다. 종료 코드 2도 확인한 차단·조치·후보를 먼저 안내한다. 자료를 직접 보충하거나 별도로 앱과 다른 스킬을 실행하지 않는다.
 - 브라우저는 신뢰하는 테스트에서 생성한 관찰 기록을 같은 빌드와 대조한다. 작업 폴더의 앱·스크립트는 실행하지 않는다. 가상 브라우저 예시만 내장 합계 화면을 일회용 오프라인 Chromium에서 실행한다. 누락된 구성요소가 있으면 미완료로 알린다.
 - 브라우저 검사에서는 빌드 파일과 브라우저 위치 수를 따로 표시하고 정상·503 오류 경로, 발견 위치와 미완료 사유를 설명한다. 대조값이 누락된 위치는 통과로 세지 않는다. 브라우저도 빌드와 같은 종료 코드를 사용한다.
 - 빌드는 현재 격리된 테스트 폴더에 준비된 배포 목록, 표식 검사 기록과 산출물만 사용한다. 미리보기는 두 기록만 대조한다. 가상 빌드 예시는 내장 파일의 소스맵에서 서버용 표식을 찾는 사례다. 실제 프로젝트의 결과와 구분한다.

@@ -31,6 +31,7 @@ def main():
 
     django.setup()
     if args.action == "check":
+        sys.path.insert(1, str(ROOT.parent / "guard" / "scripts"))
         from pilot import review
 
         return review(args.previous, browser=args.browser)

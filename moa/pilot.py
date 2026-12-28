@@ -2,6 +2,7 @@
 
 import hashlib
 from html import escape
+from functools import partial
 import json
 import os
 from pathlib import Path
@@ -119,6 +120,7 @@ def web_summary(work):
 def review(previous, *, browser=False):
     from browser_check import baseline, measure, summary
     from check_reports import verify
+    from guard_parallel import execute
 
     work = Path(tempfile.mkdtemp(prefix="pilot-", dir=ROOT / "runtime"))
     reports = work / "security-reports"
@@ -150,9 +152,18 @@ def review(previous, *, browser=False):
     env = dict(os.environ, MOA_REPORTS=str(reports), MOA_BATCH=batch)
 
     def suite(path, extra=()):
-        return subprocess.run(PY + [str(ROOT / "qa.py"), path, *extra], cwd=ROOT, env=env).returncode
+        # Each pytest process has its own in-memory DB. Buffer logs so lines never interleave.
+        return subprocess.run(
+            PY + [str(ROOT / "qa.py"), path, *extra],
+            cwd=ROOT,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
 
-    accounts = suite(
+    account_job = partial(
+        suite,
         "test_accounts.py",
         [
             "--tb=no",
@@ -162,9 +173,27 @@ def review(previous, *, browser=False):
             "--junitxml=" + str(reports / "account-junit.xml"),
         ],
     )
-    other = suite("test_workspace.py", ["test_browser_inputs.py"])
-    web = suite("test_frontend.py")
-    browser_code = suite("test_browser.py") if observed is not None else int(browser)
+    jobs = {
+        "계정": account_job,
+        "앱": partial(suite, "test_workspace.py", ["test_browser_inputs.py"]),
+        "웹 빌드": partial(suite, "test_frontend.py"),
+    }
+    print("모아 병렬 검사 · 계정, 앱, 웹 빌드", flush=True)
+    runs = execute(jobs)
+    # Browser assertions read all published JSON. Finish the parallel writers first.
+    if observed is not None:
+        runs.update(execute({"브라우저": partial(suite, "test_browser.py")}))
+    codes = {}
+    for name, process in runs.items():
+        if process is None:
+            print(f"{name} 검사 실행 오류 또는 시간 초과", file=sys.stderr)
+            codes[name] = 2
+        else:
+            print(process.stdout, end="")
+            print(process.stderr, end="", file=sys.stderr)
+            codes[name] = process.returncode
+    accounts, other, web = codes["계정"], codes["앱"], codes["웹 빌드"]
+    browser_code = codes.get("브라우저", int(browser))
     command = PY + [str(GUARD / "review.py"), "--ci-accounts", "--save-to", str(work / "saved")]
     if previous:
         command.extend(["--previous", str(previous)])

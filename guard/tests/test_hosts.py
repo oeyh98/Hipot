@@ -31,9 +31,9 @@ class HostTests(unittest.TestCase):
 
     def test_scan_skill_runs_in_project_and_never_requests_paths(self):
         doc = (ROOT / "skills/scan/SKILL.md").read_text(encoding="utf-8")
-        run, preview, build, plan, demo, browser, browser_plan, browser_demo = re.findall(
-            r"^python3 .+$", doc, re.MULTILINE
-        )
+        lines = re.findall(r"^python3 .+$", doc, re.MULTILINE)
+        run, preview, build, plan, demo, browser, browser_plan, browser_demo = lines[:8]
+        parallel, parallel_plan, parallel_demo = lines[8:]
         self.assertEqual(shlex.split(run), ["python3", "-I", "-B", "<GUARD>/scripts/scan.py"])
         self.assertEqual(preview, run + " --preview")
         self.assertEqual(build, run + " --build")
@@ -42,6 +42,9 @@ class HostTests(unittest.TestCase):
         self.assertEqual(browser, run + " --browser")
         self.assertEqual(browser_plan, browser + " --preview")
         self.assertEqual(browser_demo, run + " --demo-browser")
+        self.assertEqual(parallel, run + " --parallel")
+        self.assertEqual(parallel_plan, parallel + " --preview")
+        self.assertEqual(parallel_demo, run + " --demo-parallel")
         with TemporaryDirectory(prefix="guard scan ") as folder:
             work = Path(folder)
             (work / "package.json").write_text('{"dependencies":{"next":"*"}}')

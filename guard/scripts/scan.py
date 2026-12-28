@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import guard_build  # noqa: E402
 import guard_browser  # noqa: E402
+import guard_parallel  # noqa: E402
 from guard_inputs import load, parse_json, require  # noqa: E402
 from guard_source import Inventory, WEB, sources  # noqa: E402
 
@@ -217,6 +218,12 @@ class Parser(argparse.ArgumentParser):
 def main():
     parser = Parser(description="로컬 소스 또는 합성 테스트 빌드 검사", allow_abbrev=False)
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--demo-parallel", action="store_true", help="내장 가상 기록 네 묶음을 병렬로 검토"
+    )
+    mode.add_argument(
+        "--parallel", action="store_true", help="준비된 소스·빌드·브라우저·기능별 검사 병렬 실행"
+    )
     mode.add_argument("--build", action="store_true", help="격리된 테스트 빌드의 표식 전달 검사")
     mode.add_argument("--demo-build", action="store_true", help="내장 가상 빌드의 전달 경로 예시")
     mode.add_argument("--browser", action="store_true", help="브라우저 검사 기록과 테스트 빌드 대조")
@@ -231,7 +238,17 @@ def main():
     try:
         if os.name != "posix" or Path.cwd() in (Path("/"), Path.home().resolve()):
             parser.exit(2, "검사 중단 — macOS 또는 Linux의 프로젝트 폴더에서 실행하세요.\n")
-        if args.browser or args.demo_browser:
+        if args.parallel or args.demo_parallel:
+            if args.locations or (args.demo_parallel and args.preview):
+                parser.error("")
+            report = (
+                guard_parallel.demo()
+                if args.demo_parallel
+                else guard_parallel.run(scan, preview=args.preview)
+            )
+            report["guard_version"] = load(ROOT / "plugin.json")["version"]
+            lines = guard_parallel.summary(report, summary)
+        elif args.browser or args.demo_browser:
             if args.locations or (args.demo_browser and args.preview):
                 parser.error("")
             report = (

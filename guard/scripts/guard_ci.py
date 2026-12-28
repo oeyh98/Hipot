@@ -52,6 +52,10 @@ def check_totals(node, outcomes, required):
 
 def read_junit(directory):
     raw = read_bytes(directory / JUNIT)
+    return parse_junit(raw)
+
+
+def parse_junit(raw):
     if raw is None:
         return None, None
     try:

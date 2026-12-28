@@ -90,6 +90,13 @@ def evaluate(data, gaps):
 
 def check(root=Path("."), *, preview=False, demo=False, runtime_error=False):
     bundle, fingerprint = build.bound_check(root, preview=preview)
+    return check_bound(
+        root, bundle, fingerprint, preview=preview, demo=demo, runtime_error=runtime_error
+    )
+
+
+def check_bound(root, bundle, fingerprint, *, preview=False, demo=False, runtime_error=False):
+    """Reuse the exact build observation, including its private receipt fingerprint."""
     gaps = set()
     surfaces = {}
     try:

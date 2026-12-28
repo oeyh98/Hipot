@@ -1,0 +1,312 @@
+"""Exercise the bounded scheduler with synthetic data only."""
+
+from hashlib import sha256
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+from threading import Barrier, Lock
+import unittest
+from unittest.mock import patch
+
+from test_browser import phase
+from test_features import ROOT, PRIVATE, samples
+
+sys.path.insert(0, str(ROOT / "scripts"))
+import guard_parallel as parallel  # noqa: E402
+from guard_build import new_probe  # noqa: E402
+
+
+class ParallelTests(unittest.TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory(prefix="parallel guard ")
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.inputs = self.root / "security-reports"
+        self.inputs.mkdir()
+
+    def write(self, name, value):
+        (self.inputs / name).write_text(json.dumps(value))
+
+    def load(self, name):
+        for filename, data in samples(name).items():
+            self.write(filename, data)
+
+    def cli(self, code, *args, text=False):
+        command = [sys.executable, "-I", "-B", ROOT / "scripts/scan.py", "--parallel", *args]
+        if not text:
+            command.append("--json")
+        run = subprocess.run(command, cwd=self.root, capture_output=True, text=True, timeout=15)
+        self.assertEqual(run.returncode, code, run.stdout + run.stderr)
+        for secret in (
+            PRIVATE,
+            "GUARD_PROBE_",
+            self.root.name,
+            "account-junit.xml",
+            "Traceback",
+            "test.js",
+        ):
+            self.assertNotIn(secret, run.stdout + run.stderr)
+        if text:
+            return run.stdout + run.stderr
+        self.assertFalse(run.stderr)
+        result = json.loads(run.stdout)
+        self.assertEqual(result["exit_code"], code)
+        return result
+
+    def build(self, leak=False, browser_leak=False):
+        probe = new_probe(1)
+        raw = (probe.values[0] + (probe.values[1] if leak else "")).encode()
+        (self.root / "dist").mkdir()
+        (self.root / "dist/test.js").write_bytes(raw)
+        binding = dict(
+            app="customer", environment="development", source="toy", artifact=PRIVATE, build=3
+        )
+        target = dict(binding, files=[dict(id="entry", kind="js")], rule_version=1, run=probe.run)
+        self.write("deployment.json", dict(project="toy", targets=[target]))
+        receipt = probe.receipt(
+            dict(binding, project="toy"), probe.values, {"entry": ("test.js", raw)}, control="entry"
+        )
+        self.write("build-probe.json", receipt)
+        digest = sha256((self.inputs / "build-probe.json").read_bytes()).hexdigest()
+        observed = dict(success=phase("analytics", []), failure=phase("errors", []))
+        if browser_leak:
+            observed["failure"]["api"]["slots"] = [1]
+        self.write(
+            "browser-probe.json",
+            dict(
+                version=1,
+                build_sha256=digest,
+                observed=observed,
+                controls=dict(success=phase("analytics", [0]), failure=phase("errors", [0])),
+            ),
+        )
+
+    def test_independent_workers_overlap_and_remain_bounded(self):
+        barrier = Barrier(3, timeout=4)
+        lock = Lock()
+        active = peak = 0
+
+        def work():
+            nonlocal active, peak
+            with lock:
+                active += 1
+                peak = max(active, peak)
+            barrier.wait()
+            with lock:
+                active -= 1
+            return True
+
+        with patch.object(parallel, "ThreadPoolExecutor", wraps=parallel.ThreadPoolExecutor) as pool:
+            self.assertEqual(
+                parallel.execute(dict.fromkeys(range(6), work)), dict.fromkeys(range(6), True)
+            )
+            self.assertEqual(pool.call_args.kwargs["max_workers"], 3)
+        self.assertEqual(peak, 3)
+
+    def test_source_and_feature_jobs_start_independently_and_keep_order(self):
+        self.load("accounts")
+        (self.root / "requirements.txt").write_text("")
+        barrier = Barrier(2, timeout=3)
+        real = parallel.submitted
+
+        def feature(*args):
+            barrier.wait()
+            return real(*args)
+
+        def broken_source():
+            barrier.wait()
+            raise RuntimeError(PRIVATE)
+
+        with patch.object(parallel, "submitted", side_effect=feature):
+            report = parallel.run(broken_source, root=self.root)
+        self.assertEqual(list(report["checks"]), ["source", "account"])
+        self.assertEqual(report["decision"], "action")
+        self.assertEqual(report["incomplete"], ["source"])
+        self.assertEqual(report["exit_code"], 2)
+        self.assertNotIn(PRIVATE, json.dumps(report))
+
+    def test_preview_does_not_start_workers_or_open_evidence(self):
+        (self.root / "package.json").write_text(PRIVATE)
+        (self.inputs / "account-policy.json").write_text(PRIVATE)
+        (self.inputs / "build-probe.json").write_text(PRIVATE)
+        with patch.object(parallel, "execute", side_effect=AssertionError):
+            result = parallel.run(None, preview=True, root=self.root)
+        self.assertEqual(result["decision"], "preview")
+        self.assertEqual(list(result["checks"]), ["source", "build", "browser", "account"])
+        self.assertIn("검사를 실행하지 않았습니다", self.cli(0, "--preview", text=True))
+
+    def test_one_build_check_for_both_lanes(self):
+        self.build(browser_leak=True)
+        with patch.object(parallel.build, "bound_check", wraps=parallel.build.bound_check) as bound:
+            result = parallel.run(None, root=self.root)
+        bound.assert_called_once()
+        self.assertEqual(result["exit_code"], 1)
+        self.assertEqual(result["decision"], "block")
+        self.assertIsNone(result["checks"]["build"]["decision"])
+        self.assertEqual(result["checks"]["browser"]["surfaces"]["api"]["server"], [1])
+        self.assertEqual(result, self.without_version(self.cli(1)))
+
+    @staticmethod
+    def without_version(data):
+        data.pop("guard_version")
+        return data
+
+    def test_build_failure_blocks_only_dependent_job(self):
+        self.load("accounts")
+        self.write("browser-probe.json", {"raw": PRIVATE})
+        data = self.cli(2)
+        self.assertEqual(data["decision"], "action")
+        self.assertEqual(data["checks"]["browser"]["status"], "blocked")
+        self.assertEqual(data["checks"]["account"]["status"], "fix")
+
+    def test_receipt_mismatch_and_invalid_record_never_clear_prior_block(self):
+        self.build(leak=True)
+        self.assertIsNone(self.cli(1)["checks"]["browser"]["decision"])
+        path = self.inputs / "browser-probe.json"
+        info = json.loads(path.read_text())
+        info["build_sha256"] = "0" * 64
+        self.write(path.name, info)
+        data = self.cli(2)
+        self.assertEqual(data["decision"], "block")
+        self.assertEqual(data["checks"]["browser"]["gaps"], ["binding"])
+        self.write(path.name, {"raw": PRIVATE})
+        self.assertEqual(self.cli(2)["decision"], "block")
+
+    def test_exception_in_browser_preserves_build_result(self):
+        self.build(leak=True)
+        with patch.object(parallel.browser, "check_bound", side_effect=RuntimeError(PRIVATE)):
+            result = parallel.run(None, root=self.root)
+        self.assertNotIn(PRIVATE, json.dumps(result))
+        self.assertEqual(result["incomplete"], ["browser"])
+        self.assertEqual(result["decision"], "block")
+
+    def test_evidence_only_and_single_feature(self):
+        data = samples("project")
+        for file in ("account-policy.json", "account-checks.json"):
+            self.write(file, data[file])
+        result = self.cli(0)
+        self.assertEqual(result["decision"], "clear")
+        self.assertIn("source", result["not_selected"])
+        self.assertEqual(result["checks"]["account"]["status"], "verified")
+        self.load("accounts")
+        self.assertEqual(self.cli(1)["decision"], "action")
+
+    def test_invalid_feature_does_not_suppress_other_issues(self):
+        self.load("accounts")
+        self.write("ai-policy.json", {"wrong": PRIVATE})
+        result = self.cli(2)
+        self.assertEqual(result["decision"], "action")
+        self.assertEqual(result["incomplete"], ["ai"])
+        self.assertIn("조치 필요", self.cli(2, text=True))
+
+    def test_conflicting_targets_cannot_yield_clean(self):
+        data = samples("project")
+        for file in ("account-policy.json", "account-checks.json"):
+            self.write(file, data[file])
+        data["project-scope.json"].update(features={"accounts": "used"}, app="different", exclusions={})
+        self.write("project-scope.json", data["project-scope.json"])
+        self.assertIn("targets", self.cli(2)["gaps"])
+
+    def test_invoked_from_project_with_missing_declared_evidence(self):
+        inventory = samples("project")["project-scope.json"]
+        inventory["features"] = {"accounts": "used", "ai": "used", "pdf": "used"}
+        inventory.pop("exclusions")
+        self.write("project-scope.json", inventory)
+        result = self.cli(2)
+        self.assertEqual(result["incomplete"], ["account", "operations", "ai"])
+        self.assertEqual(result["decision"], "hold")
+
+    def test_mismatched_dual_account_formats(self):
+        self.load("accounts")
+        shutil.copy2(ROOT / "examples/ci/account-junit.xml", self.inputs)
+        self.assertEqual(self.cli(2)["checks"]["account"]["status"], "error")
+
+    def test_changed_files_require_rerun(self):
+        self.load("accounts")
+        (self.root / "requirements.txt").write_text("")
+
+        def scan():
+            self.write("ai-checks.json", {})
+            return dict(gaps={}, candidates=0, files=1), []
+
+        result = parallel.run(scan, root=self.root)
+        self.assertIn("changed", result["gaps"])
+        self.assertEqual(result["exit_code"], 2)
+
+    def test_links_and_empty_input(self):
+        self.assertEqual(self.cli(2)["decision"], "hold")
+        self.load("accounts")
+        self.inputs.rename(self.root / "untrusted")
+        self.inputs.symlink_to(self.root / "untrusted")
+        result = self.cli(2)
+        self.assertIn("reports", result["gaps"])
+        self.assertFalse(result["checks"])
+
+    def test_flags_and_secrets_remain_isolated(self):
+        for option in ("--locations", "--build", "--demo-browser", "--browser"):
+            self.assertIn("검사 중단", self.cli(2, option, text=True))
+
+    def test_executable_input_is_never_loaded(self):
+        (self.root / "package.json").write_text(json.dumps(dict(scripts={"test": PRIVATE})))
+        self.write("account-policy.json", {"run": PRIVATE})
+        self.write("ai-policy.json", {"app": PRIVATE})
+        (self.inputs / "guard_parallel.py").write_text("raise RuntimeError('" + PRIVATE + "')")
+        data = self.cli(2)
+        self.assertEqual(data["checks"]["ai"]["status"], "error")
+        self.assertIn(data["checks"]["source"]["status"], ("partial", "complete"))
+
+    def test_demo_ignores_local_reports_and_is_stable(self):
+        self.write("account-policy.json", {"wrong": PRIVATE})
+        runs = [parallel.demo() for _ in range(3)]
+        self.assertEqual(runs[0], runs[1])
+        self.assertEqual(runs[1], runs[2])
+        self.assertTrue(runs[0]["synthetic"])
+        self.assertEqual(runs[0]["exit_code"], 1)
+        self.assertEqual(runs[0]["checks"]["account"]["status"], "verified")
+        self.assertEqual(runs[0]["checks"]["ai"]["status"], "fix")
+        self.assertEqual(len(list(self.inputs.iterdir())), 1)
+
+    def test_operations_checks_are_independent(self):
+        self.load("operations")
+        result = self.cli(1)
+        self.assertEqual(result["checks"]["operations"]["areas"]["supply"], "fix")
+        self.assertIn("공급망", self.cli(1, text=True))
+
+    def test_web_block_survives_broken_feature(self):
+        data = samples("")
+        for filename, key in (("deployment.json", "targets"), ("coverage.json", "results")):
+            data[filename][key] = [data[filename][key][1]]
+            self.write(filename, data[filename])
+        data["key-policy.json"]["keys"] = [{"ref": "demo-2", "purpose": "server"}]
+        self.write("key-policy.json", data["key-policy.json"])
+        self.write("ai-checks.json", {"bad": PRIVATE})
+        result = self.cli(2)
+        self.assertEqual(result["checks"]["web"]["key_decision"], "block")
+        self.assertEqual(result["decision"], "block")
+
+    def test_unreadable_deployment_manifest_cannot_clear(self):
+        self.write("deployment.json", {})
+        self.load("accounts")
+        data = self.cli(2)
+        self.assertIn("scope", data["gaps"])
+        self.assertEqual(data["decision"], "action")
+
+    def test_unsupported_nested_profiles_require_review(self):
+        (self.inputs / "apps").mkdir()
+        self.write("apps/account-policy.json", {"wrong": PRIVATE})
+        data = self.cli(2)
+        self.assertIn("extra", data["gaps"])
+        self.assertIn("account", data["not_selected"])
+
+    def test_mixed_coverage_includes_source_location_without_filename(self):
+        (self.root / "package.json").write_text("{}")
+        (self.root / "test.js").write_text("const label = process.env.NEXT_PUBLIC_APP_SIGNING_KEY")
+        self.write("account-checks.json", {"bad": PRIVATE})
+        output = self.cli(2, text=True)
+        self.assertIn("1행 · 공개 환경변수", output)
+        self.assertNotIn("NEXT_PUBLIC", output)
+        self.assertIn("미완료", output)
+        self.assertIn("소스 후보 검토 필요", output)

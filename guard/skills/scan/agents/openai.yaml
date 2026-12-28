@@ -1,6 +1,6 @@
 interface:
   display_name: "Guard · 로컬 소스 검사"
-  short_description: "소스의 키 후보와 테스트 빌드·브라우저의 서버용 표식 전달 경로를 확인합니다."
+  short_description: "로컬 소스, 테스트 빌드, 브라우저와 기능별 검사 기록을 병렬로 확인합니다."
 
 policy:
   allow_implicit_invocation: false

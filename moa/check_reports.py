@@ -107,6 +107,25 @@ def verify(guard, reports, html, *, browser=False):
             self.assertTrue(replay["history"]["compared"])
             self.assertFalse(any(replay["history"]["counts"].values()))
 
+        def test_parallel_decisions_match_review_even_when_another_file_breaks(self):
+            args = [sys.executable, "-I", "-B", str(guard / "scan.py"), "--parallel", "--json"]
+            for invalid in (False, True):
+                if invalid:
+                    (self.inputs / "sharing-checks.json").write_text("{")
+                proc = subprocess.run(args, cwd=self.work, capture_output=True, text=True, timeout=20)
+                self.assertEqual(proc.returncode, 2, proc.stderr)
+                data = json.loads(proc.stdout)
+                checks = data["checks"]
+                self.assertEqual(checks["account"]["status"], ledger["accounts"]["status"])
+                self.assertEqual(checks["account"]["access_coverage"]["checked"], 20)
+                self.assertEqual(checks["document"]["status"], ledger["documents"]["status"])
+                self.assertEqual(
+                    checks["sharing"]["status"], "error" if invalid else ledger["sharing"]["status"]
+                )
+                self.assertEqual(checks["web"]["key_decision"], ledger["keys"]["decision"])
+                self.assertEqual(data["decision"], "hold")
+                self.assertNotIn("moa-pilot", proc.stdout)
+
         def set_observation(self, slot, key, value):
             path = self.inputs / "account-junit.xml"
             tree = ET.parse(path)

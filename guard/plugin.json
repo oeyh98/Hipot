@@ -1,9 +1,9 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "guard",
-  "version": "0.21.0",
+  "version": "0.22.0",
   "author": {"name": "Guard contributors"},
-  "description": "로컬 소스의 키 후보와 테스트 빌드·브라우저에서 서버용 표식이 전달되는 경로를 확인합니다. 역할별 초대·쓰기와 세션 회수를 포함한 12개 영역의 검사 기록을 검토합니다.",
+  "description": "로컬 소스 검사와 테스트 빌드·브라우저·기능별 기록 대조를 병렬로 실행합니다. 역할별 초대·쓰기와 세션 회수를 포함한 12개 영역의 검사 기록을 검토합니다.",
   "extensions": {
     "com.openai": {
       "interface": {
