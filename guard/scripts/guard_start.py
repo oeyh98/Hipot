@@ -44,6 +44,7 @@ ACTIONS = {
     "artifact_gap": "웹 출력 폴더의 링크·읽기 권한과 집계 한도를 확인하세요.",
     "packages": "배포할 웹 앱과 아래 패키지별 출력 범위를 대조하세요. 공통 라이브러리는 따로 구분하세요.",
     "scope": "init 미리보기로 이 프로젝트에서 확인할 앱과 기능을 정하세요.",
+    "prepare": "init 준비로 이번 검사에 필요한 자료와 넣을 위치를 확인하세요.",
 }
 
 
@@ -70,6 +71,8 @@ def scope_action(report):
 def route(names):
     if not names:
         return None
+    if names in ({"project-scope.json"}, {"project-scope.json", "deployment.json"}):
+        return "prepare"
     if "recheck.json" in names and not names & ISSUES:
         return "issues"
     if "apps" in names:

@@ -268,6 +268,9 @@ class StartTests(unittest.TestCase):
         deploy, test, web = "deployment.json", "build-probe.json", "browser-probe.json"
         for files, expected in (
             ([], None),
+            (["project-scope.json"], "prepare"),
+            (["project-scope.json", deploy], "prepare"),
+            (["project-scope.json", deploy, "coverage.json"], "review"),
             ([old], "current"),
             ([old, report], "history_scope"),
             ([old, report, "history-scope.json"], "history"),

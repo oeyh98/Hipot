@@ -82,7 +82,11 @@ class HostTests(unittest.TestCase):
 
     def test_init_skill_example_can_preview_create_and_review(self):
         doc = (ROOT / "skills/init/SKILL.md").read_text(encoding="utf-8")
-        preview, review = re.findall(r"^```sh\n(.*?)\n```", doc, re.MULTILINE | re.DOTALL)
+        prepare, preview, review = re.findall(r"^```sh\n(.*?)\n```", doc, re.MULTILINE | re.DOTALL)
+        self.assertEqual(
+            shlex.split(prepare),
+            ["python3", "-I", "-B", "<GUARD>/scripts/initialize.py", "--check-inputs"],
+        )
         command, example = preview.split(" <<'GUARD_INIT'\n")
         data, terminator = example.splitlines()
         self.assertEqual(terminator, "GUARD_INIT")
@@ -101,6 +105,13 @@ class HostTests(unittest.TestCase):
             self.assertIn("미리보기", run(command))
             self.assertFalse(list(Path(temp).iterdir()))
             self.assertIn("초기 설정 완료", run(command.replace(" --preview", "")))
+            args = shlex.split(prepare.replace("<GUARD>", str(ROOT)))[1:]
+            result = subprocess.run(
+                [sys.executable, *args], cwd=temp, capture_output=True, text=True, timeout=10
+            )
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("배포 파일 목록(files)", result.stdout)
+            self.assertIn("account-junit.xml", result.stdout)
             self.assertIn("12개 영역", run(review))
 
     def test_gitleaks_skill_commands_accept_only_redacted_input(self):

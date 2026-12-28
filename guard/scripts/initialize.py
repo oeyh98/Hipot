@@ -10,7 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from guard_inputs import MAX_SIZE, choice, identifier, parse_json, require  # noqa: E402
-from guard_project import FEATURES, FILENAME, SOURCES, read_inventory  # noqa: E402
+from guard_project import FEATURES, FILENAME, policy_groups, read_inventory  # noqa: E402
 from guard_scope import APPS, ENVIRONMENTS, read_records  # noqa: E402
 
 OUTPUT = Path("security-reports")
@@ -142,11 +142,7 @@ def prepare(data):
             if missing:
                 lines.append("  deployment.json 보완 · " + ", ".join(missing))
             lines.append("  웹 검사 자료 · coverage.json과 관찰한 키의 key-policy.json")
-        policies = dict.fromkeys(
-            SOURCES.get(key, "sharing")
-            for key, state in features.items()
-            if state == "used" and key not in ("web", "metered")
-        )
+        policies = policy_groups(features)
         if policies:
             lines.append("  준비할 승인 기준 · " + ", ".join(f"{name}-policy.json" for name in policies))
     return files, lines
@@ -182,12 +178,25 @@ def write_new(files):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="새 security-reports/에 Guard 검사 범위를 설정합니다.")
+    parser = argparse.ArgumentParser(
+        description="새 security-reports/에 검사 범위를 설정하거나 기존 자료 준비 상태를 확인합니다.",
+        allow_abbrev=False,
+    )
+    parser.add_argument("--check-inputs", action="store_true", help="기존 설정과 증빙 파일명만 대조")
+    parser.add_argument("--json", action="store_true", help="--check-inputs의 결과를 JSON으로 출력")
     parser.add_argument("--preview", action="store_true", help="파일을 만들지 않고 구성을 확인")
     parser.add_argument(
         "--stdin", action="store_true", help="질문 대신 표준 입력에서 배포 목록 JSON을 읽기"
     )
     args = parser.parse_args()
+    if args.check_inputs:
+        if args.preview or args.stdin:
+            parser.error("--check-inputs는 초기 설정 생성·미리보기와 함께 사용할 수 없습니다.")
+        from guard_prepare import check_inputs
+
+        return check_inputs(OUTPUT, as_json=args.json)
+    if args.json:
+        parser.error("--json은 --check-inputs와 함께 사용하세요.")
     try:
         exists = OUTPUT.is_symlink() or OUTPUT.exists()
         if not args.preview and exists:
@@ -208,7 +217,7 @@ def main():
         print("새 폴더의 .gitignore는 그 안의 자료를 Git 추적에서 기본 제외합니다.")
         print("검사 결과와 승인 기준은 생성하지 않습니다.")
         if not args.preview:
-            print("Guard review를 실행해 미검사 항목과 필요한 자료를 확인하세요.")
+            print("init 준비로 필요한 자료를 확인하고 review로 제출한 내용을 검토하세요.")
         return 0
     except FileExistsError:
         message = "security-reports 경로가 이미 있습니다. 덮어쓰지 않습니다. 기존 자료를 검토하거나 새 작업 폴더에서 시작하세요."

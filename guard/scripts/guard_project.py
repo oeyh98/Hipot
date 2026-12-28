@@ -81,6 +81,16 @@ FOLLOWUP = {
 }
 
 
+def policy_groups(features):
+    """One pair of files per used feature group, in the order of the setup questions."""
+    groups = (
+        SOURCES.get(key, "sharing")
+        for key in FEATURES
+        if features.get(key) == "used" and key not in ("web", "metered")
+    )
+    return tuple(dict.fromkeys(groups))
+
+
 def read_inventory(data):
     if data is None:
         return None

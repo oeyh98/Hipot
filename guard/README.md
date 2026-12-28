@@ -60,6 +60,7 @@ cd "/path/to/project" && claude --plugin-dir "$GUARD_HOME/guard"
 
 | Codex CLI | Claude Code | 확인할 내용 |
 |---|---|---|
+| `$guard:init 준비` | `/guard:init 준비` | 기존 설정을 기준으로 빠진 자료, 다음 행동과 앱별 제출 위치를 확인한다. |
 | `$guard:scan 범위만` | `/guard:scan 범위만` | 프로젝트 파일 내용을 열지 않고 선택 수, 제외 사유와 다음 행동을 확인한다. |
 | `$guard:scan 미리보기` | `/guard:scan 미리보기` | 프로젝트 유형과 검사할 파일 수를 확인한다. |
 | `$guard:scan` | `/guard:scan` | 현재 프로젝트의 소스·설정에서 키 후보와 공개 환경변수 이름을 점검한다. |
@@ -444,6 +445,26 @@ python3 -I -B /path/to/guard/scripts/initialize.py --stdin < /path/to/deployment
 ```
 
 마지막 명령은 기존 [배포 목록](examples/multi/deployment.json)을 표준 입력으로 받는다. 각 대상에 [기능 목록](#프로젝트별-검사-범위)의 `features`, `exclusions`를 선택적으로 포함할 수 있다. 생략하면 기능을 추정하지 않는다. `--stdin --preview`를 함께 사용할 수 있다. 생성 후 `python3 -I -B /path/to/guard/scripts/review.py`로 확인한다.
+
+### 검사 준비 확인
+
+Codex는 `$guard:init 준비`, Claude Code는 `/guard:init 준비`를 실행한다. 터미널에서는 프로젝트 폴더에서 아래 명령을 사용한다. `--json`을 붙이면 전체 목록을 다른 도구에서 읽을 수 있다.
+
+```sh
+python3 -I -B /path/to/guard/scripts/initialize.py --check-inputs
+```
+
+먼저 **다음 행동**을 읽는다. 자료가 바뀌면 다시 실행한다. 예를 들어 기능 목록에서 회원·관리자를 사용하고 승인 기준만 제출했다면 아래와 같이 안내한다.
+
+```text
+다음 행동 · security-reports/ · 인증 담당자와 이번 빌드의 검사 기록을 준비하세요 · account-checks.json 또는 account-junit.xml
+```
+
+- `security-reports/` 안에서 `project-scope.json`과 `deployment.json` 본문만 읽는다. 정해진 증빙 파일명은 종류·크기까지 확인한다. **파일명 확인**만으로 유효한 검사 기록인지 알 수 없다. 설정을 쓰거나 증빙을 생성하지 않는다.
+- 기능 목록 하나는 최상위에, 앱별 기능 목록과 자료는 `apps/번호/`에 둔다. 웹 자료는 항상 최상위에 둔다. 배포 대상이 여러 개라도 한 대상의 기능 목록만 최상위에 둘 수 있다. 프로젝트·앱·환경·빌드·산출물이 모두 일치할 때만 연결한다. 빈 배포 파일 목록은 미확정이다. 키가 관찰됐다면 용도와 권한 자료도 준비한다.
+- 사용 기능에 맞는 승인 기준과 시험 결과를 한 쌍씩 확인한다. 공개 입력·파일·외부 연동은 같은 `sharing` 쌍을 사용한다. 계정 결과는 전용 JUnit과 JSON 중 하나만 사용한다. 운영 관련 선택 검사는 한쪽 파일을 제출했을 때 짝을 안내한다. 기능 미확인과 미사용 근거 누락은 별도로 남긴다.
+- **종료 0**은 목록에서 추가 요청 없음, **1**은 자료·기능 확인 필요, **2**는 설정 오류나 처리 한도 초과다. 0이어도 담당자의 수동 확인과 `review`가 필요하다. 보안 통과나 배포 승인에 이 코드를 사용하지 않는다.
+- 텍스트는 확인 항목과 안내, 파일명 목록을 각각 최대 20건 표시한다. JSON의 `issues`, `notes`, `observed`에는 확인한 전체 목록이 담긴다. 대상과 앱 폴더는 각각 최대 100개, 파일당 4 MiB, 읽는 설정은 합계 16 MiB까지 지원한다. 링크와 빈 파일은 입력 오류로 표시한다. 다른 프로젝트 경로를 자동으로 탐색하지 않는다.
 
 ## 입력 폴더
 
