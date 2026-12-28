@@ -4,7 +4,7 @@ from collections import Counter
 from dataclasses import dataclass
 
 from guard_ci import JUNIT
-from guard_evidence import checks_label
+from guard_evidence import ALERT_AREAS, checks_label
 from guard_inputs import choice, identifier, positive_number, require
 from guard_scope import APPS, ENVIRONMENTS
 from guard_sharing import TESTS as SHARING_TESTS
@@ -107,7 +107,8 @@ class Task:
     note: str
 
     def describe(self):
-        return f"{FEATURES[self.feature][0]} · {self.note}"
+        label = "모의 경보" if self.feature == "alerts" else FEATURES[self.feature][0]
+        return f"{label} · {self.note}"
 
 
 @dataclass
@@ -266,9 +267,15 @@ def plan_project(inventory, policies, checks, reports, deployment, coverage, key
             return Task(key, "excluded", explanation)
         return Task(key, status, note)
 
+    alerts = reports.get("alerts")
+    drills = {number: (key, label) for key, (number, label) in ALERT_AREAS.items()}
     areas = {}
     for number, (name, parts) in AREAS.items():
         tasks = [task(number, key, part) for key, part in parts.items()]
+        if alerts and number in drills:
+            key, label = drills[number]
+            status, note = feature_result("alerts", key, alerts, policies["alerts"])
+            tasks.append(Task("alerts", status, f"{label} · {note}"))
         statuses = {item.status for item in tasks}
         status = next(item for item in LABELS if item in statuses)
         areas[number] = ProjectArea(name, status, tasks)

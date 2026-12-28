@@ -40,6 +40,18 @@ class ProjectTests(ReviewCase):
         row["drill"].update(seconds=300, followup="pass")
         return row
 
+    def test_generic_pdf_drill_does_not_clear_an_incomplete_audit_gap_test(self):
+        self.operating_release()
+        self.assertEqual(self.states("review")["12"], "verified")
+        alerts = samples("alerts")
+        for record in (alerts["alerts-policy.json"], alerts["alerts-checks.json"]["results"][0]):
+            record.update(environment="production", artifact="demo-web-42")
+        alerts["alerts-policy.json"]["project"] = alerts["alerts-checks.json"]["project"] = "demo-fix"
+        self.files.update(alerts)
+        states = self.states("action")
+        self.assertEqual(states["03"], "fix")
+        self.assertEqual(states["12"], "missing")
+
     def test_demo_splits_the_same_records_by_area(self):
         self.assertEqual(
             list(self.states("action").values()),

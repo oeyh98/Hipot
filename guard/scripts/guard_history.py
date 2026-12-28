@@ -7,6 +7,7 @@ import json
 import re
 
 from guard_access import FIELDS, SESSION_FIELDS
+from guard_evidence import ALERT_AREAS
 from guard_inputs import identifier, load, parse_json, positive_number, read_bytes, require
 from guard_scope import APPS, ENVIRONMENTS
 
@@ -21,6 +22,7 @@ EVENTS = {
     "resolved": "해결",
 }
 TOPICS = {
+    **{f"alerts.{key}": label + " 모의 경보" for key, (_, label) in ALERT_AREAS.items()},
     "web": "공개 배포 후보의 서버 전용 값",
     "account.authentication": "가입·로그인과 소속·역할",
     "account.own": "소속 회사 자료 조회 차단",
@@ -52,6 +54,7 @@ REASONS = {
     "older": "이전보다 낮은 빌드 번호",
     "artifact": "같은 빌드 번호에 서로 다른 산출물",
     "run": "판정 변경에 필요한 새 실행 증빙 없음",
+    "drill": "이전 모의 사건 또는 수신 증빙 번호 재사용",
     "review": "재검증 결과와 독립 확인 기록 대조 필요",
 }
 INVALID = "이전 원장의 history 형식과 중복 항목을 확인하세요."
@@ -98,9 +101,10 @@ def read_previous(directory, path):
     )
     seen = set()
     for row in history["items"]:
+        require(isinstance(row, dict) and isinstance(row.get("topic"), str), INVALID)
+        drill = row["topic"].startswith("alerts.")
         require(
-            isinstance(row, dict)
-            and row.keys()
+            row.keys()
             == {
                 "id",
                 "topic",
@@ -115,9 +119,17 @@ def read_previous(directory, path):
                 "event",
                 "before",
                 "reason",
-            },
+            }
+            | ({"event_ref", "receipt_ref"} if drill else set()),
             INVALID,
         )
+        if drill:
+            require(valid_token(row["event_ref"]), INVALID)
+            require(
+                valid_token(row["receipt_ref"])
+                or (row["receipt_ref"] is None and row["state"] == "open"),
+                INVALID,
+            )
         key, topic = row["id"], row["topic"]
         require(
             valid_token(key) and key not in seen and isinstance(topic, str) and topic in TOPICS, INVALID
@@ -268,6 +280,11 @@ def transition(old, current, *, baseline=False):
             return pending("artifact")
     if was_open != is_open and (not current["run"] or old["run"] == current["run"]):
         return pending("run")
+    if was_open != is_open and current["topic"].startswith("alerts."):
+        if old["event_ref"] == current["event_ref"] or (
+            old["receipt_ref"] and old["receipt_ref"] == current["receipt_ref"]
+        ):
+            return pending("drill")
     if is_open:
         event = {"open": "ongoing", "resolved": "reopened", "clean": "new"}[old["state"]]
         if not current["run"]:
@@ -315,6 +332,7 @@ class Tracker:
             run=token(policy["run"]),
             state="clean" if status == "verified" else "open",
         )
+        return self.observations[key]
 
     def web(self, deployment, keys):
         if deployment is None:
@@ -333,7 +351,7 @@ class Tracker:
                 continue
             self.add("web", status, dict(target, project=deployment["project"]), n)
 
-    def features(self, inventory, policies, reports):
+    def features(self, inventory, policies, checks, reports):
         self.bind((inventory or {}).get("project"))
         for name, policy in policies.items():
             if not policy:
@@ -358,9 +376,16 @@ class Tracker:
                     "operations": "pdf",
                     "ai": "ai",
                 }.get(name, part)
-                if status == "verified" and inventory and inventory["features"].get(feature) != "used":
+                if name == "alerts":
+                    # Each drill gets a new ID. Changing its acceptance criteria cannot close an old finding.
+                    setup = {
+                        k: v for k, v in policy.get("drills", {}).get(part, {}).items() if k != "id"
+                    }
+                elif (
+                    status == "verified" and inventory and inventory["features"].get(feature) != "used"
+                ):
                     return
-                self.add(
+                observation = self.add(
                     f"{name}.{part}",
                     status,
                     policy,
@@ -368,6 +393,15 @@ class Tracker:
                     slot=slot,
                     identity=(question, setup),
                 )
+                if observation and name == "alerts":
+                    drill = checks[name]["results"][report.evidence - 1]["drills"][part]
+                    receipt = drill.get("delivery", {}).get("receipt")
+                    observation["event_ref"] = token(
+                        observation["id"], "event", policy["drills"][part]["id"]
+                    )
+                    observation["receipt_ref"] = (
+                        token(observation["id"], "receipt", receipt) if receipt else None
+                    )
 
             if name != "account":
                 for part, status in record["areas"].items():

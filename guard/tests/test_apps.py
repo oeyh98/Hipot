@@ -79,6 +79,21 @@ class AppsTests(unittest.TestCase):
                             self.assertIn(line, text)
             return apps, ledger, result.stdout
 
+    def test_alerts_belong_only_to_the_bound_app(self):
+        files = samples("alerts")
+        for entry in (files["alerts-policy.json"], files["alerts-checks.json"]["results"][0]):
+            entry.update(environment="production", artifact="customer-42")
+        self.files.update({"apps/10/" + key: value for key, value in files.items()})
+        apps, ledger, out = self.review(explicit=True)
+        customer = next(item for item in apps["targets"] if item["folder"] == 10)
+        self.assertNotIn("alerts", ledger)
+        self.assertIn("담당자 수신 94초", out)
+        self.assertEqual(customer["reports"]["alerts"]["status"], "fix")
+        self.assertEqual(customer["project"]["areas"]["03"]["tasks"][-1]["status"], "fix")
+        for item in apps["targets"]:
+            if item is not customer:
+                self.assertNotIn("alerts", item["reports"])
+
     def test_priority_order_and_independent_key_results(self):
         apps, ledger, out = self.review()
         self.assertEqual((apps["status"], apps["checked"], apps["matched"]), ("block", 2, 2))

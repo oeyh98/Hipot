@@ -84,6 +84,18 @@ class ParallelTests(unittest.TestCase):
             ),
         )
 
+    def test_alerts_preserve_both_a_late_delivery_and_an_incomplete_drill(self):
+        self.load("alerts")
+        self.assertEqual(self.cli(0, "--preview")["checks"]["alerts"]["status"], "planned")
+        data = self.cli(2)
+        self.assertEqual(data["decision"], "action")
+        self.assertEqual(data["incomplete"], ["alerts"])
+        self.assertEqual(
+            data["checks"]["alerts"]["areas"],
+            {"unusual_login": "verified", "role_change": "fix", "audit_gap": "missing"},
+        )
+        self.assertIn("감사 로그 수집 중단 증빙 부족", self.cli(2, text=True))
+
     def test_independent_workers_overlap_and_remain_bounded(self):
         barrier = Barrier(3, timeout=4)
         lock = Lock()

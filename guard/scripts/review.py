@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # Isolated Python (-I) omits the script directory. Only import our bundled modules.
 sys.path.insert(0, str(ROOT / "scripts"))
 from guard_accounts import account_lab  # noqa: E402
+from guard_alerts import drill_rows  # noqa: E402
 from guard_apps import AppsReview, STATES, WEB, assess_apps, review_features  # noqa: E402
 from guard_ci import AccountGate, account_gate  # noqa: E402
 from guard_documents import DocumentReview  # noqa: E402
@@ -223,6 +224,7 @@ class Review:
     sharing: Optional[FeatureReview]
     operations: Optional[FeatureReview]
     ai: Optional[FeatureReview]
+    alerts: Optional[FeatureReview]
     project: Optional[ProjectPlan]
     apps: Optional[AppsReview]
     issues: list
@@ -259,7 +261,7 @@ class Review:
     def release_summary(self):
         features = [
             section
-            for section in (self.accounts, self.documents, self.sharing, self.operations, self.ai)
+            for section in (self.accounts, self.documents, self.sharing, self.operations, self.ai, self.alerts)
             if section
         ]
         features.sort(key=lambda section: list(OUTCOMES).index(section.status))
@@ -269,7 +271,8 @@ class Review:
         if features and not self.followup:
             return (
                 feature_lines,
-                "제출한 견적서 관련 기록만 검토했습니다. 웹 키는 미검사입니다.",
+                "제출한 기능별 기록만 검토했습니다. 웹 키는 미검사입니다."
+                if self.alerts else "제출한 견적서 관련 기록만 검토했습니다. 웹 키는 미검사입니다.",
             )
         if self.keys is None:
             lines, note = self.scope.summary(), SCOPE_NOTE
@@ -340,7 +343,7 @@ def review(directory, *, apps_mode=False, previous=None):
             groups[obs.key].append(obs)
     require(
         sources or has_scope_input or has_feature_input,
-        "검토할 파일이 없습니다. security-reports/에 project-scope.json, 웹 배포 자료, 계정·견적서·공유·운영·AI 검사 자료"
+        "검토할 파일이 없습니다. security-reports/에 project-scope.json, 웹 배포 자료, 계정·견적서·공유·운영·AI·경보 검사 자료"
         " 또는 기존 지적 보고서를 넣으세요.",
     )
     revision, results = read_checks(load(directory / "recheck.json"), groups)
@@ -388,6 +391,7 @@ def review(directory, *, apps_mode=False, previous=None):
         reports.get("sharing"),
         reports.get("operations"),
         reports.get("ai"),
+        reports.get("alerts"),
         project,
         apps,
         issues,
@@ -539,9 +543,36 @@ def history_html(history):
     )
 
 
+def alerts_html(record):
+    badges = {
+        "verified": ("done", "기한 내 수신"),
+        "fix": ("urgent", "조치 필요"),
+        "missing": ("pending", "미확인"),
+        "conflict": ("pending", "기록 충돌"),
+    }
+    rows = []
+    for code, label, status, notes in drill_rows(record):
+        tone, badge = badges[status]
+        rows.append(
+            f'<li class="drill area {tone}"><span><small>{code}</small> {label}</span>'
+            f'<strong>{badge}</strong><ul><li>{escape(" · ".join(notes))}</li></ul></li>'
+        )
+    return (
+        '<h2>모의 사건별 경보 전달</h2>'
+        '<small>시간은 모의 사건 발생 또는 수집 중단 시작부터 계산합니다.</small>'
+        '<ol class="matrix">' + "".join(rows) + "</ol>"
+    )
+
+
 def html_report(report, lines, demo):
     template = Template((ROOT / "scripts" / "report.html").read_text(encoding="utf-8"))
     headline, details, records, note = report.presentation()
+    alerts = ""
+    if report.alerts and report.alerts.evidence:
+        drill = report.alerts.records[report.alerts.evidence - 1]
+        alerts = alerts_html(drill)
+        details = [line for line in details if line not in drill["details"]]
+        records = [line for line in records if line not in drill["details"]]
     if report.gate:
         details = [report.gate.describe(), *details]
     cards = []
@@ -596,6 +627,7 @@ def html_report(report, lines, demo):
                 report.sharing,
                 report.operations,
                 report.ai,
+                report.alerts,
                 report.sources,
                 report.gate,
             )
@@ -617,6 +649,7 @@ def html_report(report, lines, demo):
         details=detail_list,
         scope_note=note,
         history=history_html(report.history),
+        alerts=alerts,
         impacts=guard_impact.render(report.keys.impacts) if report.keys else "",
         project=apps_html(report.apps, records)
         if report.apps
@@ -672,6 +705,7 @@ def ledger_data(report, demo, now):
                 report.sharing,
                 report.operations,
                 report.ai,
+                report.alerts,
                 report.project,
             )
         )
@@ -690,6 +724,7 @@ def ledger_data(report, demo, now):
         "sharing": asdict(report.sharing) if report.sharing else None,
         "operations": asdict(report.operations) if report.operations else None,
         "ai": asdict(report.ai) if report.ai else None,
+        **({"alerts": asdict(report.alerts)} if report.alerts else {}),
         "project": asdict(report.project) if report.project else None,
         "apps": asdict(report.apps) if report.apps else None,
         "recommendation": report.presentation()[0],
@@ -784,6 +819,7 @@ def main():
         "invite": "팀 초대 거절 뒤 저장과 승인 뒤 복수 생성",
         "sharing": "공개 입력·파일 공유·외부 연동",
         "operations": "PDF 배포·공급망·사용량·보안 알림",
+        "alerts": "비정상 로그인·권한 변경·감사 로그 수집 중단 모의 경보",
         "ai": "AI 견적서 요약과 외부 발송 승인",
         "project": "프로젝트 기능별 검사 범위와 누락 자료",
         "apps": "여러 앱의 검사 범위와 조치 우선순위",

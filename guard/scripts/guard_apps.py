@@ -7,6 +7,7 @@ from typing import Optional
 
 from guard_accounts import assess_accounts
 from guard_ai import assess_ai
+from guard_alerts import assess_alerts
 from guard_ci import JUNIT, read_junit
 from guard_documents import assess_documents
 from guard_inputs import load, require
@@ -14,7 +15,7 @@ from guard_operations import assess_operations
 from guard_project import FILENAME, LABELS, ProjectPlan, plan_project, read_inventory
 from guard_sharing import assess_sharing
 
-NAMES = ("document", "account", "sharing", "operations", "ai")
+NAMES = ("account", "document", "sharing", "operations", "ai", "alerts")
 APP_FILES = {FILENAME, JUNIT} | {
     f"{name}-{kind}.json" for name in NAMES for kind in ("policy", "checks")
 }
@@ -34,7 +35,12 @@ def assess_feature(name, policy, checks, deployment, rollout, junit):
         return assess_accounts(policy, checks, deployment, junit)
     if name == "operations":
         return assess_operations(policy, checks, deployment, rollout)
-    check = {"document": assess_documents, "sharing": assess_sharing, "ai": assess_ai}[name]
+    check = {
+        "document": assess_documents,
+        "sharing": assess_sharing,
+        "ai": assess_ai,
+        "alerts": assess_alerts,
+    }[name]
     return check(policy, checks, deployment)
 
 
@@ -47,18 +53,18 @@ def review_features(directory, inventory, deployment, coverage, rollout, key_dec
         checks["account"] = xml
     reports = {
         name: assess_feature(name, policies[name], checks[name], deployment, rollout, junit)
-        for name in ("account", "document", "sharing", "operations", "ai")
+        for name in NAMES
     }
     for key in ("project", "app", "environment", "build", "artifact"):
         targets = {policy[key] for policy in policies.values() if policy and key in policy}
-        require(len(targets) <= 1, f"견적서 승인 기준의 {key} 불일치. 대상별로 폴더를 분리하세요.")
+        require(len(targets) <= 1, f"기능별 승인 기준의 {key} 불일치. 대상별로 폴더를 분리하세요.")
         if inventory and targets:
             require(
                 inventory[key] in targets,
                 f"project-scope.json과 승인 기준의 {key} 불일치. 대상별로 폴더를 분리하세요.",
             )
     plan = plan_project(inventory, policies, checks, reports, deployment, coverage, key_decision)
-    tracker.features(inventory, policies, reports)
+    tracker.features(inventory, policies, checks, reports)
     return plan, reports
 
 

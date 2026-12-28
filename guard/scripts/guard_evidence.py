@@ -9,7 +9,13 @@ from guard_scope import APPS, ENVIRONMENTS, MATCH_FIELDS, binding_gaps
 
 BINDING = {"app", "environment", *MATCH_FIELDS}
 STATUS = {"pass": "통과", "fail": "실패", "skip": "미실시", "missing": "미제출"}
+ALERT_AREAS = {
+    "unusual_login": ("02", "비정상 로그인"),
+    "role_change": ("03", "권한 변경"),
+    "audit_gap": ("12", "감사 로그 수집 중단"),
+}
 AREA_LABELS = {
+    **{key: label for key, (_, label) in ALERT_AREAS.items()},
     "authentication": "인증·세션",
     "isolation": "고객사 격리",
     "data": "데이터 노출",
@@ -108,13 +114,14 @@ def select_evidence(policy, project, rows, deployment, filename, version, evalua
     """Keep historical outcomes but only accept a uniquely matching CI record."""
     target, gaps, records = None, [], []
     if policy:
+        subject = "경보" if filename == "alerts-policy.json" else "견적서"
         target = {
             "app": APPS.get(policy["app"], "웹"),
             "environment": ENVIRONMENTS[policy["environment"]],
             "build": policy.get("build"),
         }
         if policy.get("rule_version") != version:
-            gaps.append(f"지원하는 견적서 검사 기준은 {version}판입니다.")
+            gaps.append(f"지원하는 {subject} 검사 기준은 {version}판입니다.")
         if deployment is not None and (
             deployment["project"] != policy["project"]
             or not any(
@@ -125,7 +132,7 @@ def select_evidence(policy, project, rows, deployment, filename, version, evalua
                 for row in deployment["targets"]
             )
         ):
-            gaps.append("배포 목록과 견적서 검토 대상 불일치")
+            gaps.append(f"배포 목록과 {subject} 검토 대상 불일치")
     else:
         gaps.append(f"승인 기준 {filename} 미제출")
     if not rows:

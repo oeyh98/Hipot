@@ -103,6 +103,47 @@ class HistoryTests(unittest.TestCase):
                     self.assertIn(f"{label} {n}건", content)
         return ledger
 
+    def test_drill_repair_requires_new_run_event_and_receipt_with_unchanged_criteria(self):
+        files = samples("alerts")
+        policy = files["alerts-policy.json"]
+        row = files["alerts-checks.json"]["results"][0]
+        prior = self.review(files)
+        test = policy["drills"]["role_change"]
+        drill = row["drills"]["role_change"]
+        drill["delivery"]["seconds"] = 60
+        self.assertEqual(changes(self.review(files, prior), "pending")[0]["reason"], "run")
+        row["run"] = policy["run"] = "new-run"
+        self.assertEqual(changes(self.review(files, prior), "pending")[0]["reason"], "drill")
+        test["id"] = 902
+        for stage in drill.values():
+            stage["id"] = 902
+        self.assertEqual(changes(self.review(files, prior), "pending")[0]["reason"], "drill")
+        drill["delivery"]["receipt"] = 998
+        test["max_seconds"] = 300
+        self.assertFalse(changes(self.review(files, prior), "resolved"))
+        test["max_seconds"] = 60
+        repaired = self.review(files, prior)
+        self.assertEqual(changes(repaired, "resolved")[0]["topic"], "alerts.role_change")
+        drill["delivery"]["seconds"] = 61
+        row["run"] = policy["run"] = "next-run"
+        self.assertEqual(changes(self.review(files, repaired), "pending")[0]["reason"], "drill")
+        test["id"] = 903
+        for stage in drill.values():
+            stage["id"] = 903
+        drill["delivery"]["receipt"] = 999
+        self.assertEqual(
+            changes(self.review(files, repaired), "reopened")[0]["topic"], "alerts.role_change"
+        )
+
+    def test_drill_history_never_substitutes_for_account_ci(self):
+        files = dict(samples("alerts"), **account())
+        ledger = self.review(files, flags=("--ci-accounts",))
+        self.assertEqual(ledger["account_gate"]["code"], 0)
+        self.assertEqual(ledger["alerts"]["status"], "fix")
+        self.assertEqual(
+            self.review(samples("alerts"), flags=("--ci-accounts",), code=3)["account_gate"]["code"], 3
+        )
+
     def test_permission_change_is_not_proof_of_repair(self):
         def expanded(build, invite, *, allow_member=False):
             files = account(build)

@@ -33,6 +33,7 @@ LABELS = {
     "document": "문서 조회",
     "sharing": "입력·파일·연동",
     "operations": "배포·공급망·운영",
+    "alerts": "모의 경보 전달",
     "ai": "AI 열람·발송",
 }
 FEATURES = {
@@ -40,6 +41,7 @@ FEATURES = {
     "document": ("documents",),
     "sharing": ("input", "files", "integration"),
     "operations": ("pdf",),
+    "alerts": (),
     "ai": ("ai",),
     "web": ("web",),
 }
