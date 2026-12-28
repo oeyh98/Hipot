@@ -40,6 +40,7 @@ LABELS = {
     "admin": "관리자 인증 정책",
     "exports": "개인정보 내보내기 권한과 한도",
     "volume": "대량 조회 경보",
+    "downloads": "비정상 다운로드 경보",
     "ai": "AI 열람·발송",
 }
 FEATURES = {
@@ -53,6 +54,7 @@ FEATURES = {
     "admin": (),
     "exports": (),
     "volume": (),
+    "downloads": (),
     "ai": ("ai",),
     "web": ("web",),
 }
@@ -249,8 +251,11 @@ def submitted(fd, names, deployment, inventory, name):
             data["grant_counts"] = row["grant_counts"]
         if name == "sessions":
             data["session_counts"] = row["session_counts"]
-        if name in ("admin", "exports", "volume"):
+        if name in ("admin", "exports", "volume", "downloads"):
             data["notes"] = row["notes"]
+        if name == "downloads":
+            data["windows"] = row["windows"]
+            data["timing"] = row["timing"]
         if name == "volume":
             data["window"] = row["window"]
             data["timing"] = row["timing"]
@@ -259,6 +264,12 @@ def submitted(fd, names, deployment, inventory, name):
         if name == "admin":
             data["blocked"] = row["blocked"]
     if inventory and not decision:
+        if name == "downloads" and policy:
+            state = inventory["features"].get("files", "unknown")
+            if state == "unused":
+                status = "conflict"
+            elif state == "unknown" and status == "verified":
+                status = "unverified"
         for key in FEATURES[name]:
             state = inventory["features"].get(key, "unknown")
             usage = declared_usage(key, {name: policy}, {name: checks}, inventory)
@@ -427,6 +438,9 @@ def summary(report, source_summary):
         if name in ("admin", "exports", "volume"):
             for notes in row.get("notes", {}).values():
                 yield "  " + " · ".join(notes)
+        if name == "downloads":
+            for part, notes in row.get("notes", {}).items():
+                yield "  " + " · ".join([AREA_LABELS[part], *notes])
         if "exposure" in row:
             for notes in row["exposure"]["notes"].values():
                 yield "  " + " · ".join(notes)

@@ -146,7 +146,7 @@ class HostTests(unittest.TestCase):
                 timeout=10,
             )
             (previous,) = baseline.glob("review-*/ledger.json")
-            for name, count in (("lab", 1), ("review", 60)):
+            for name, count in (("lab", 1), ("review", 62)):
                 doc = (ROOT / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
                 commands = re.findall(r"^python3 .+$", doc, re.MULTILINE)
                 self.assertEqual(len(commands), count)
@@ -202,6 +202,12 @@ class HostTests(unittest.TestCase):
                             self.assertIn("공유 철회 시 미리보기의 공유 권한도 회수하세요.", output)
                             self.assertIn("OAuth 해제 후 접근 차단 실패", output)
                             self.assertNotIn("배포 보류", output)
+                        elif "--demo-downloads" in args:
+                            self.assertIn("[가상 예시]", output)
+                            self.assertIn("시험 시작 65초 후 최초 초과 · 전송 3회 · 파일 1개", output)
+                            self.assertIn("시험 시작 70초 후 최초 초과 · 전송 4회 · 파일 3개", output)
+                            self.assertIn("경보 5초 · 담당자 수신 42초 · 담당자 수신 기한 초과", output)
+                            self.assertIn("웹 키는 미검사", output)
                         elif "--demo-purposes" in args:
                             self.assertIn("[가상 예시]", output)
                             self.assertIn("이메일 · 승인 번호 미확인 · 전달 확인", output)
@@ -343,7 +349,7 @@ class HostTests(unittest.TestCase):
                             self.assertIn("외부 감사 0건", output)
                             self.assertIn("전체 범위 미확정", output)
             for file in ("report.html", "ledger.json"):
-                self.assertEqual(len(list((work / "data").glob("review-*/" + file))), 28)
+                self.assertEqual(len(list((work / "data").glob("review-*/" + file))), 29)
             for file in ("evaluation.html", "evaluation.json"):
                 self.assertEqual(len(list((work / "data").glob("evaluation-*/" + file))), 1)
             for file in ("benchmark.html", "benchmark.json"):

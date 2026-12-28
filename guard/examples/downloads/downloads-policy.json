@@ -1,0 +1,21 @@
+{
+  "project": "demo-quotes",
+  "app": "customer",
+  "environment": "staging",
+  "build": 42,
+  "artifact": "quote-build-42",
+  "rule_version": 1,
+  "source": "test-ci",
+  "run": "downloads-42",
+  "question": {"id": 29, "version": 1},
+  "drills": {
+    "download_repeat": {
+      "id": 111, "tenant": "A", "subject": 41, "request_count": 7,
+      "file": 1, "window_seconds": 60, "max_downloads": 2, "recipient": 4, "max_seconds": 30
+    },
+    "download_distinct": {
+      "id": 112, "tenant": "A", "subject": 41, "request_count": 8,
+      "window_seconds": 60, "max_files": 2, "recipient": 4, "max_seconds": 30
+    }
+  }
+}

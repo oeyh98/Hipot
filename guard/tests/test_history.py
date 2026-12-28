@@ -248,6 +248,51 @@ class HistoryTests(unittest.TestCase):
             changes(self.review(files, fixed), "reopened")[0]["topic"], "volume.mixed_tenants"
         )
 
+    def test_downloads_require_the_same_workload_and_fresh_evidence_per_drill(self):
+        files = samples("downloads")
+        policy = files["downloads-policy.json"]
+        row = files["downloads-checks.json"]["results"][0]
+        case = policy["drills"]["download_distinct"]
+        drill = row["drills"]["download_distinct"]
+        previous = self.review(files)
+        topic = "downloads.download_distinct"
+        self.assertEqual([x["topic"] for x in changes(previous, "baseline")], [topic])
+        drill["delivery"]["seconds"] = 100
+        self.assertEqual(changes(self.review(files, previous), "pending")[0]["reason"], "run")
+        policy["run"] = row["run"] = "again"
+        self.assertEqual(changes(self.review(files, previous), "pending")[0]["reason"], "drill")
+        for item in (case, drill["event"], drill["alarm"], drill["delivery"]):
+            item["id"] += 1
+        self.assertEqual(changes(self.review(files, previous), "pending")[0]["reason"], "drill")
+        drill["delivery"]["receipt"] += 1
+        requests = drill["event"]["requests"]
+        for item, field in ((case, "max_seconds"), (requests[-1], "file"), (requests[2], "seconds")):
+            item[field] += 1
+            changed = self.review(files, previous)
+            self.assertEqual(changed["downloads"]["status"], "verified")
+            self.assertEqual(changes(changed, "pending")[0]["topic"], topic)
+            item[field] -= 1
+        requests.reverse()
+        fixed = self.review(files, previous)
+        self.assertEqual([x["topic"] for x in changes(fixed, "resolved")], [topic])
+        policy["run"] = row["run"] = "later"
+        for item in (case, drill["event"], drill["alarm"], drill["delivery"]):
+            item["id"] += 1
+        drill["delivery"].pop("receipt")
+        drill["delivery"]["status"] = "absent"
+        reopened = self.review(files, fixed)
+        self.assertEqual([x["topic"] for x in changes(reopened, "reopened")], [topic])
+
+    def test_downloads_do_not_change_account_ci_or_resolve_missing_evidence(self):
+        files = {**account(), **samples("downloads")}
+        ledger = self.review(files, flags=("--ci-accounts",))
+        self.assertEqual(ledger["account_gate"]["code"], 0)
+        self.assertEqual(ledger["downloads"]["status"], "fix")
+        self.assertEqual(
+            changes(self.review(account(), ledger), "pending")[0]["topic"],
+            "downloads.download_distinct",
+        )
+
     def test_volume_requires_fresh_run_event_and_delivery_for_the_same_policy(self):
         files = samples("volume")
         policy = files["volume-policy.json"]

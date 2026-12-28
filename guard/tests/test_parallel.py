@@ -138,6 +138,23 @@ class ParallelTests(unittest.TestCase):
         self.write("volume-checks.json", data)
         self.assertFalse(self.cli(1)["incomplete"])
 
+    def test_downloads_are_independent_and_partial_evidence_stays_visible(self):
+        self.load("downloads")
+        self.assertEqual(self.cli(0, "--preview")["checks"]["downloads"]["status"], "planned")
+        report = self.cli(1)
+        self.assertEqual(list(report["checks"]), ["downloads"])
+        job = report["checks"]["downloads"]
+        self.assertEqual(job["areas"], dict(download_repeat="verified", download_distinct="fix"))
+        self.assertEqual(job["windows"]["download_distinct"]["files"], 3)
+        self.assertEqual(job["timing"]["download_repeat"]["delivery"]["seconds"], 25)
+        self.assertIn("여러 파일 연속 다운로드 · 최근 60초", self.cli(1, text=True))
+        data = samples("downloads")["downloads-checks.json"]
+        data["results"][0]["drills"].pop("download_repeat")
+        self.write("downloads-checks.json", data)
+        report = self.cli(2)
+        self.assertEqual(report["decision"], "action")
+        self.assertEqual(report["incomplete"], ["downloads"])
+
     def test_volume_uses_a_separate_job_and_counts_elapsed_from_the_crossing(self):
         self.load("volume")
         self.assertEqual(self.cli(0, "--preview")["checks"]["volume"]["status"], "planned")

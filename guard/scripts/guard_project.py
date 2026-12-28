@@ -7,6 +7,7 @@ from guard_ci import JUNIT
 from guard_evidence import (
     ADMIN_AREAS,
     ALERT_AREAS,
+    DOWNLOAD_AREAS,
     EXPORT_AREAS,
     PURPOSE_AREAS,
     RECOVERY_AREAS,
@@ -118,7 +119,9 @@ class Task:
     note: str
 
     def describe(self):
-        if self.feature == "volume":
+        if self.feature == "downloads":
+            label = "다운로드 경보"
+        elif self.feature == "volume":
             label = "누적 조회량"
         elif self.feature == "exports":
             label = "개인정보 내보내기"
@@ -263,6 +266,9 @@ def plan_project(inventory, policies, checks, reports, deployment, coverage, key
         for key in SOURCES.keys() | SHARING_TESTS.keys()
     }
     usage["web"] = "used" if deployment is not None or coverage is not None or key_decision else None
+    downloads = reports.get("downloads")
+    if downloads and policies["downloads"]:
+        usage["files"] = "used"
 
     def task(number, key, part):
         state = inventory["features"].get(key, "unknown")
@@ -332,6 +338,7 @@ def plan_project(inventory, policies, checks, reports, deployment, coverage, key
             ("03", "revocation", REVOCATION_AREAS),
             ("05", "exports", EXPORT_AREAS),
             ("05", "volume", volume_areas),
+            ("06", "downloads", DOWNLOAD_AREAS),
         ):
             if number == code and reports.get(section):
                 for key, label in labels.items():

@@ -112,6 +112,17 @@ class AppsTests(unittest.TestCase):
         for app in apps["targets"]:
             self.assertEqual("volume" in app["reports"], app["folder"] == 10)
 
+    def test_downloads_are_scoped_to_the_approved_app(self):
+        files = samples("downloads")
+        for entry in (files["downloads-policy.json"], files["downloads-checks.json"]["results"][0]):
+            entry.update(environment="production", artifact="customer-42")
+        self.files.update({"apps/10/" + key: value for key, value in files.items()})
+        apps, ledger, out = self.review()
+        self.assertNotIn("downloads", ledger)
+        self.assertEqual(out.count("전송 4회 · 파일 3개"), 1)
+        for app in apps["targets"]:
+            self.assertEqual("downloads" in app["reports"], app["folder"] == 10)
+
     def test_volume_does_not_mix_activity_between_apps(self):
         files = samples("volume")
         for entry in (files["volume-policy.json"], files["volume-checks.json"]["results"][0]):

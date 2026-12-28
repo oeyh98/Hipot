@@ -1,0 +1,49 @@
+{
+  "project": "demo-quotes",
+  "results": [
+    {
+      "app": "customer",
+      "environment": "staging",
+      "build": 42,
+      "artifact": "quote-build-42",
+      "rule_version": 1,
+      "source": "test-ci",
+      "run": "downloads-42",
+      "drills": {
+        "download_repeat": {
+          "event": {
+            "id": 111, "status": "observed",
+            "requests": [
+              {"id": 1, "tenant": "A", "subject": 41, "seconds": 0, "file": 1, "result": "delivered"},
+              {"id": 2, "tenant": "B", "subject": 41, "seconds": 10, "file": 1, "result": "delivered"},
+              {"id": 3, "tenant": "A", "subject": 41, "seconds": 18, "file": 1, "result": "delivered"},
+              {"id": 4, "tenant": "A", "subject": 41, "seconds": 20, "file": 2, "result": "delivered"},
+              {"id": 5, "tenant": "A", "subject": 41, "seconds": 25, "file": 1, "result": "denied"},
+              {"id": 6, "tenant": "A", "subject": 41, "seconds": 60, "file": 1, "result": "delivered"},
+              {"id": 7, "tenant": "A", "subject": 41, "seconds": 65, "file": 1, "result": "delivered"}
+            ]
+          },
+          "alarm": {"id": 111, "status": "raised", "seconds": 69},
+          "delivery": {"id": 111, "status": "received", "recipient": 4, "seconds": 90, "receipt": 811}
+        },
+        "download_distinct": {
+          "event": {
+            "id": 112, "status": "observed",
+            "requests": [
+              {"id": 1, "tenant": "A", "subject": 41, "seconds": 0, "file": 1, "result": "delivered"},
+              {"id": 2, "tenant": "A", "subject": 41, "seconds": 10, "file": 2, "result": "delivered"},
+              {"id": 3, "tenant": "A", "subject": 41, "seconds": 25, "file": 2, "result": "delivered"},
+              {"id": 4, "tenant": "A", "subject": 42, "seconds": 35, "file": 3, "result": "delivered"},
+              {"id": 5, "tenant": "B", "subject": 41, "seconds": 45, "file": 4, "result": "delivered"},
+              {"id": 6, "tenant": "A", "subject": 41, "seconds": 60, "file": 3, "result": "delivered"},
+              {"id": 7, "tenant": "A", "subject": 41, "seconds": 66, "file": 3, "result": "delivered"},
+              {"id": 8, "tenant": "A", "subject": 41, "seconds": 70, "file": 4, "result": "delivered"}
+            ]
+          },
+          "alarm": {"id": 112, "status": "raised", "seconds": 75},
+          "delivery": {"id": 112, "status": "received", "recipient": 4, "seconds": 112, "receipt": 812}
+        }
+      }
+    }
+  ]
+}

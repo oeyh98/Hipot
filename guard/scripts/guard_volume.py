@@ -4,7 +4,7 @@ from collections import Counter, deque
 from itertools import groupby
 from operator import itemgetter
 
-from guard_alerts import STAGES, UNAVAILABLE, compare_timing, measure, timing_conflict, validate_timing
+from guard_alerts import STAGES, compare_timing, measure, timing_conflict
 from guard_evidence import (
     AREA_LABELS,
     OUTCOMES,
@@ -17,6 +17,7 @@ from guard_evidence import (
     worst_status,
 )
 from guard_inputs import choice, positive_number, require
+from guard_requests import complete_sequence, validate_sequence
 from guard_scope import binding_gaps
 
 POLICY = "volume-policy.json"
@@ -47,31 +48,7 @@ def approved_case(policy):
 
 
 def validate_row(row, where):
-    require("checks" not in row, f"{where} 모의 사건과 경보 기록이 필요합니다.")
-    validate_timing(row, where)
-    event = row.get("event", {})
-    require(
-        isinstance(event, dict) and event.keys() <= {"id", "status", "requests"},
-        f"{where} 모의 사건 필드를 확인하세요.",
-    )
-    if "id" in event:
-        positive_number(event["id"], where)
-    if "status" in event:
-        choice(event["status"], ("observed", "error", "skip"), where)
-    requests = event.get("requests", [])
-    require(isinstance(requests, list), f"{where} requests 배열을 확인하세요.")
-    for item in requests:
-        require(isinstance(item, dict) and item.keys() <= REQUEST, f"{where} 요청 필드를 확인하세요.")
-        for key, value in item.items():
-            if key == "tenant":
-                choice(value, ("A", "B"), where)
-            elif key in ("seconds", "rows"):
-                require(
-                    type(value) is int and 0 <= value <= 999999999,
-                    f"{where} 경과 초와 행 수를 확인하세요.",
-                )
-            else:
-                positive_number(value, where)
+    validate_sequence(row, where, REQUEST)
 
 
 def windows(requests, case):
@@ -105,27 +82,14 @@ def complete_requests(area, case, event):
         area.issue("missing", "누적 조회 승인 기준 미제출")
         return None
     area.notes.append(f"최근 {case['window_seconds']}초 동안 {case['max_rows']}행 초과 기준")
-    if event.get("status") in UNAVAILABLE:
-        area.issue("missing", "모의 조회 " + UNAVAILABLE[event.get("status")])
-        return None
-    if "id" not in event:
-        area.issue("missing", "모의 사건 번호 미확인")
-        return None
-    if event["id"] != case["id"]:
-        area.issue("conflict", "승인한 모의 사건 번호 불일치")
-        return None
-    requests = event.get("requests", [])
-    if any(item.keys() != REQUEST for item in requests):
-        area.issue("missing", "요청 번호·대상·시각 또는 전달 행 수 미확인")
-        return None
-    ids = {item["id"] for item in requests}
-    if len(ids) != len(requests) or any(n > case["request_count"] for n in ids):
-        area.issue("conflict", "요청 번호 중복 또는 승인 범위 밖의 번호")
-        return None
-    if len(ids) < case["request_count"]:
-        area.issue("missing", f"요청 기록 {len(ids)}/{case['request_count']}건 · 누락된 시점 확인 필요")
-        return None
-    return requests
+    return complete_sequence(
+        area,
+        case,
+        event,
+        REQUEST,
+        label="모의 조회",
+        missing="요청 번호·대상·시각 또는 전달 행 수 미확인",
+    )
 
 
 def threshold(area, case, event):

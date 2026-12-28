@@ -10,6 +10,7 @@ from guard_access import FIELDS, SESSION_FIELDS
 from guard_evidence import (
     ADMIN_AREAS,
     ALERT_AREAS,
+    DOWNLOAD_AREAS,
     EXPORT_AREAS,
     PURPOSE_AREAS,
     RECOVERY_AREAS,
@@ -22,7 +23,7 @@ from guard_inputs import identifier, load, parse_json, positive_number, read_byt
 from guard_scope import APPS, ENVIRONMENTS
 
 VERSION = 13
-DRILLS = ("alerts", "volume")
+DRILLS = ("alerts", "volume", "downloads")
 DRILL_PREFIXES = tuple(name + "." for name in DRILLS)
 SINGLE_RECEIPT = ("sessions", "admin", "exports")
 RECEIPT_PREFIXES = tuple(name + "." for name in SINGLE_RECEIPT)
@@ -38,6 +39,7 @@ EVENTS = {
     "resolved": "해결",
 }
 TOPICS = {
+    **{f"downloads.{key}": label for key, label in DOWNLOAD_AREAS.items()},
     **PURPOSE_TOPICS,
     **{f"volume.{key}": label for key, label in VOLUME_AREAS.items()},
     **{f"volume.{key}": label for key, label in VOLUME_CONTROLS.items()},
@@ -378,7 +380,14 @@ def alert_evidence(policy, row, part):
     if part not in RECOVERY_AREAS:
         drill = policy["drills"][part]
         setup = {k: v for k, v in drill.items() if k != "id"}
-        return setup, drill["id"], row["drills"][part].get("delivery", {}).get("receipt")
+        submitted = row["drills"][part]
+        if part in DOWNLOAD_AREAS:
+            # Retain the original workload across reruns, independent of request order.
+            setup["profile"] = sorted(
+                (r["tenant"], r["subject"], r["seconds"], r["file"], r["result"])
+                for r in submitted["event"]["requests"]
+            )
+        return setup, drill["id"], submitted.get("delivery", {}).get("receipt")
     # An unrelated drill or a changed list of expected events cannot repair a past gap.
     gap = policy["drills"]["audit_gap"]
     criteria = policy["recovery"]
@@ -526,6 +535,13 @@ class Tracker:
                 }.get(name, part)
                 if name in DRILLS:
                     if status not in ("verified", "restore", "fix"):
+                        return
+                    if (
+                        name == "downloads"
+                        and status == "verified"
+                        and inventory
+                        and inventory["features"].get("files") != "used"
+                    ):
                         return
                     setup, event, receipt = alert_evidence(
                         policy, checks[name]["results"][report.evidence - 1], part

@@ -1,6 +1,6 @@
 ---
 name: review
-description: 솔빛 가상 프로젝트에서 12개 영역의 탐지 품질을 측정하거나 Guard의 판정과 이력을 자체 평가한다. 이전 검사 원장과 비교해 신규 발견·지속·해결·재발·확인 필요를 구분한다. 여러 앱의 배포 차단 사유와 앱별 조치 우선순위를 비교한다. 프로젝트 기능 목록으로 12개 보안 영역의 적용 여부와 검사 누락을 확인한다. JUnit XML 또는 JSON으로 제출된 회원 가입·로그인, 고객사별 관리자와 회원의 초대·쓰기와 세션 회수, 관리자 인증 정책과 조건별 권한 차단, 여러 기기의 세션 일괄 회수와 로그인 복구, 초대 취소와 파생 권한 회수, 개인정보 누적 조회 경보·오탐과 내보내기 권한·한도, 경로별 필드 사용 목적과 승인 근거, 개인정보 노출 후 영향 집계와 수정본 재검사, 견적서 조회와 파일 공유, AI 문서 접근과 외부 발송 승인, 공개 입력, 웹훅·OAuth 연동, Gitleaks 변환 결과, 여러 앱이 공유하는 키의 발견 위치·권한·영향과 사고 조치, 배포 환경과 공급망, 사용량 한도와 비정상 로그인·권한 변경·감사 로그 수집 중단 모의 경보와 로그 복구 증빙을 검토한다. 보안 보고서 정리와 재점검에 사용한다.
+description: 솔빛 가상 프로젝트에서 12개 영역의 탐지 품질을 측정하거나 Guard의 판정과 이력을 자체 평가한다. 이전 검사 원장과 비교해 신규 발견·지속·해결·재발·확인 필요를 구분한다. 여러 앱의 배포 차단 사유와 앱별 조치 우선순위를 비교한다. 프로젝트 기능 목록으로 12개 보안 영역의 적용 여부와 검사 누락을 확인한다. JUnit XML 또는 JSON으로 제출된 회원 가입·로그인, 고객사별 관리자와 회원의 초대·쓰기와 세션 회수, 관리자 인증 정책과 조건별 권한 차단, 여러 기기의 세션 일괄 회수와 로그인 복구, 초대 취소와 파생 권한 회수, 개인정보 누적 조회 경보·오탐과 내보내기 권한·한도, 경로별 필드 사용 목적과 승인 근거, 개인정보 노출 후 영향 집계와 수정본 재검사, 견적서 조회와 파일 공유, 같은 파일 반복·여러 파일 연속 다운로드 경보, AI 문서 접근과 외부 발송 승인, 공개 입력, 웹훅·OAuth 연동, Gitleaks 변환 결과, 여러 앱이 공유하는 키의 발견 위치·권한·영향과 사고 조치, 배포 환경과 공급망, 사용량 한도와 비정상 로그인·권한 변경·감사 로그 수집 중단 모의 경보와 로그 복구 증빙을 검토한다. 보안 보고서 정리와 재점검에 사용한다.
 ---
 
 # 보안 조치 검토
@@ -16,7 +16,7 @@ description: 솔빛 가상 프로젝트에서 12개 영역의 탐지 품질을 �
 
 설치 경로를 확인할 수 없으면 중단한다. 작업 폴더에서 동명의 스크립트를 찾지 않는다. 저장 권한이 없을 때 임의로 고객 저장소에 쓰지 않는다.
 
-1. 현재 작업 폴더에서 아래 명령 중 하나만 실행한다. 기본은 첫 번째다. 여러 앱의 통합 검토를 요청하면 `--apps`를 사용한다. 계정 CI 판정을 요청하면 `ci accounts`에 해당하는 `--ci-accounts`를 사용한다. 가상 예시는 `demo`(웹 키), `demo impact`(공유 키의 영향과 조치), `demo fix`(수정 배포), `demo document`(조회), `demo purposes`(경로별 필드 사용 목적과 승인 근거), `demo exposure`(개인정보 노출 후 복구), `demo exports`(개인정보 내보내기 한도), `demo volume`(대량 조회 경보), `demo noise`(정상 조회와 고객사·사용자별 오탐 검증), `demo history`(세 차례의 검사 비교), `demo ci`(JUnit 계정 검사), `demo invite`(팀 초대 생성 검증), `demo revocation`(초대 취소와 부여 권한 회수), `demo admin`(관리자 인증 정책), `demo sessions`(다중 기기 세션 회수와 로그인 복구), `demo accounts`(가입·로그인 및 관리자), `demo sharing`(입력·파일·연동), `demo operations`(배포·공급망·한도·알림), `demo alerts`(모의 사건별 경보 전달), `demo recovery`(로그 수집 재개와 중단 구간 복구), `demo ai`(AI 요약·발송 승인), `demo project`(프로젝트 기능별 검사 범위), `demo apps`(여러 앱 비교), `demo gitleaks`(소스·빌드 발견 기록)에 맞는 플래그를 고른다. 저장을 명시적으로 요청한 경우에만 `--save-to`가 있는 명령을 고른다. 보고서 원문을 모델로 가져오거나 네트워크 요청, 코드 검색, 외부 테스트 실행, 고객 파일 수정은 하지 않는다.
+1. 현재 작업 폴더에서 아래 명령 중 하나만 실행한다. 기본은 첫 번째다. 여러 앱의 통합 검토를 요청하면 `--apps`를 사용한다. 계정 CI 판정을 요청하면 `ci accounts`에 해당하는 `--ci-accounts`를 사용한다. 가상 예시는 `demo`(웹 키), `demo impact`(공유 키의 영향과 조치), `demo fix`(수정 배포), `demo document`(조회), `demo purposes`(경로별 필드 사용 목적과 승인 근거), `demo exposure`(개인정보 노출 후 복구), `demo exports`(개인정보 내보내기 한도), `demo volume`(대량 조회 경보), `demo noise`(정상 조회와 고객사·사용자별 오탐 검증), `demo history`(세 차례의 검사 비교), `demo ci`(JUnit 계정 검사), `demo invite`(팀 초대 생성 검증), `demo revocation`(초대 취소와 부여 권한 회수), `demo admin`(관리자 인증 정책), `demo sessions`(다중 기기 세션 회수와 로그인 복구), `demo accounts`(가입·로그인 및 관리자), `demo sharing`(입력·파일·연동), `demo downloads`(반복·연속 다운로드 경보), `demo operations`(배포·공급망·한도·알림), `demo alerts`(모의 사건별 경보 전달), `demo recovery`(로그 수집 재개와 중단 구간 복구), `demo ai`(AI 요약·발송 승인), `demo project`(프로젝트 기능별 검사 범위), `demo apps`(여러 앱 비교), `demo gitleaks`(소스·빌드 발견 기록)에 맞는 플래그를 고른다. 저장을 명시적으로 요청한 경우에만 `--save-to`가 있는 명령을 고른다. 보고서 원문을 모델로 가져오거나 네트워크 요청, 코드 검색, 외부 테스트 실행, 고객 파일 수정은 하지 않는다.
 
 ```sh
 python3 -I -B "<GUARD>/scripts/review.py"
@@ -30,6 +30,7 @@ python3 -I -B "<GUARD>/scripts/review.py" --demo-purposes
 python3 -I -B "<GUARD>/scripts/review.py" --demo-exposure
 python3 -I -B "<GUARD>/scripts/review.py" --demo-accounts
 python3 -I -B "<GUARD>/scripts/review.py" --demo-sharing
+python3 -I -B "<GUARD>/scripts/review.py" --demo-downloads
 python3 -I -B "<GUARD>/scripts/review.py" --demo-operations
 python3 -I -B "<GUARD>/scripts/review.py" --demo-alerts
 python3 -I -B "<GUARD>/scripts/review.py" --demo-recovery
@@ -60,6 +61,7 @@ python3 -I -B "<GUARD>/scripts/review.py" --demo-purposes --save-to "<DATA>"
 python3 -I -B "<GUARD>/scripts/review.py" --demo-exposure --save-to "<DATA>"
 python3 -I -B "<GUARD>/scripts/review.py" --demo-accounts --save-to "<DATA>"
 python3 -I -B "<GUARD>/scripts/review.py" --demo-sharing --save-to "<DATA>"
+python3 -I -B "<GUARD>/scripts/review.py" --demo-downloads --save-to "<DATA>"
 python3 -I -B "<GUARD>/scripts/review.py" --demo-operations --save-to "<DATA>"
 python3 -I -B "<GUARD>/scripts/review.py" --demo-alerts --save-to "<DATA>"
 python3 -I -B "<GUARD>/scripts/review.py" --demo-recovery --save-to "<DATA>"
@@ -95,6 +97,7 @@ python3 -I -B "<GUARD>/scripts/review.py" --apps --save-to "<DATA>"
    개인정보 내보내기는 `exports-policy.json`과 `exports-checks.json`에서 역할별 승인 한도, 적용 설정, 정상 요청과 거부 대상 요청의 파일 발급·전달 행 수를 구분한다. 거부로 기록돼도 파일 발급이나 일부 행 전달이 있으면 알린다. 오류나 누락을 차단으로 보지 않는다. 1회 요청의 시험 결과에 한정하며 원본 파일·개인정보를 요청하거나 다운로드하지 않는다.
 
    대량 조회 경보는 `volume-policy.json`과 `volume-checks.json`에서 같은 고객사·사용자의 누적 조회량과 최초 기준 초과 시점, 이후 경보와 담당자 수신까지 걸린 시간을 구분한다. 관찰이 일찍 끝났거나 기준 초과를 확인하지 못했으면 미확인으로 안내한다. 실제 유출 여부를 추정하지 않는다. 원문·고객 정보를 요청하거나 직접 조회하거나 알림을 보내지 않는다.
+   다운로드 경보는 `downloads-policy.json`과 `downloads-checks.json`에서 같은 고객사·사용자의 지정 파일 전송 횟수와 서로 다른 파일 수를 별도 시험으로 검토한다. 각 시험의 최초 초과 시점부터 경보 발생과 담당자 수신까지 걸린 시간을 구분한다. 전송 기록이 불완전하거나 기준을 넘기지 못하면 미확인이다. 파일명·주소·내용을 요청하거나 파일을 내려받지 않는다. 실제 유출 여부를 단정하지 않는다.
    `controls`가 있으면 기준과 같은 조회량, 다른 고객사, 같은 고객사의 다른 사용자를 따로 설명한다. 기준 초과 시험에서 경보가 제때 전달되고 대조 시험의 두 관찰이 모두 기한을 채운 경우에만 오경보가 없었다고 안내한다. 오경보가 발생한 원인이나 운영 환경의 오탐률을 단정하지 않는다.
 4. 계정 준비는 `account-policy.json`만 있으면 된다. A·B사 회원과 관리자별로 테스트 번호, 가입 여부와 미지정 역할을 안내하고 검사 결과는 보류한다. `account-junit.xml`과 `account-checks.json` 중 하나가 있으면 가입·로그인 결과, 소속과 역할, 자기 회사와 타사 조회를 각각 설명한다. 추가 권한 검사가 있으면 초대·고객사별 쓰기와 로그아웃·계정 회수 뒤 조회를 역할별로 비교한다. 판정 가능 건수에는 확인된 실패도 들어간다. 기존 조회 자료만으로 추가 검사를 통과했다고 설명하지 않는다. 시험 오류·미실시를 차단 성공에 포함하지 않는다. `--ci-accounts`에서는 종료 코드 0은 계정 기준 충족, 1은 조치 필요, 2는 입력·저장 오류, 3은 확인 필요로 안내한다. 코드 1과 3의 검토 결과도 전달한다. 배포 권고는 별도로 설명한다. 실제 로그인 정보와 시험 로그 원문은 요청하지 않는다.
 
