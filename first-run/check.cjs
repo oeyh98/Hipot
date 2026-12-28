@@ -5,7 +5,7 @@ const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { chromium } = require("../moa/browser/node_modules/playwright-core");
 
-const file = pathToFileURL(path.resolve(__dirname, "../outputs/guard-first-run.html")).href;
+const file = pathToFileURL(path.resolve(__dirname, "../outputs/hipot-first-run.html")).href;
 
 async function exercise(browser, width) {
   const page = await browser.newPage({ viewport: { width, height: 780 }, offline: true });

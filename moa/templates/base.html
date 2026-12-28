@@ -40,4 +40,4 @@ input[type=file]{font-size:13px;flex:1;min-width:146px}input::file-selector-butt
 <nav><a class="logo" href="/"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#096357"/><path d="M8 12h8l3 3h9v10H8z" fill="#b5f1cc"/><path d="M8 18h20v8H8z" fill="white"/></svg>모아 <small>견적 보관함</small></a>
 <div class="row"><span class="tag">로컬 실습</span>{% if user.is_authenticated %}<form action="/logout/" method="post">{% csrf_token %}<button class="plain">로그아웃</button></form>{% endif %}</div></nav>
 <main>{% for msg in messages %}<div class="info">{{ msg }}</div>{% endfor %}{% block body %}{% endblock %}</main>
-<footer>Guard 실습용 앱 · 가상 회사와 테스트 파일만 사용하세요. 데이터는 이 컴퓨터의 실습 폴더에 저장돼요.</footer></body></html>
+<footer>hipot 실습용 앱 · 가상 회사와 테스트 파일만 사용하세요. 데이터는 이 컴퓨터의 실습 폴더에 저장돼요.</footer></body></html>

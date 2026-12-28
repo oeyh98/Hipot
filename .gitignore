@@ -9,7 +9,7 @@ runtime/
 *.zip
 report.csv
 report.html
-!guard/scripts/report.html
+!hipot/scripts/report.html
 ledger.json
 evaluation.csv
 benchmark.csv

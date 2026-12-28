@@ -1,4 +1,4 @@
-"""Guard account evidence comes from actual session and response objects."""
+"""hipot account evidence comes from actual session and response objects."""
 
 import secrets
 import pytest
@@ -8,14 +8,14 @@ from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 from account_check import change, read_quote
-from guard_access import classify_change
+from hipot_access import classify_change
 from workspace.models import Attachment, Invitation, Membership
 
 
 @pytest.fixture(scope="session", autouse=True)
 def suite(record_testsuite_property, run_info):
     for name, value in run_info("account").items():
-        record_testsuite_property("guard." + name, value)
+        record_testsuite_property("hipot." + name, value)
     return {}
 
 
@@ -25,7 +25,7 @@ def suite(record_testsuite_property, run_info):
 )
 def test_membership(account, tenant, role, directory, browser, record_property, suite):
     def record(key, value):
-        record_property("guard." + key, value)
+        record_property("hipot." + key, value)
 
     def record_change(key, measurement):
         for part, value in measurement.items():

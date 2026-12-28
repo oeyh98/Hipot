@@ -1,7 +1,7 @@
 """Measure only the local exercise's own, isolated Django test database and responses."""
 
 from django.urls import reverse
-from guard_access import observe_read
+from hipot_access import observe_read
 
 
 def change(browser, actor, model, route, match, *, data=None, **kwargs):

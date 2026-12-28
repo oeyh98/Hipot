@@ -1,6 +1,6 @@
-# Guard 로컬 설치본 만들기
+# hipot 로컬 설치본 만들기
 
-[설치하고 사용하기](../START-HERE.md) · [플러그인 사용법](../guard/README.md) · [모아 실습](../moa/README.md)
+[설치하고 사용하기](../START-HERE.md) · [플러그인 사용법](../hipot/README.md) · [모아 실습](../moa/README.md)
 
 ## 원본에서 만들기
 
@@ -11,7 +11,7 @@ python3 -I -B release/package.py
 python3 -I -B release/package.py --check
 ```
 
-[생성기](package.py)는 [명시된 파일](files.txt)만 담는다. 기본 설치본에는 Codex 마켓플레이스와 두 호스트의 플러그인, 시작 안내가 들어간다. 모아 포함본은 여기에 `Makefile`과 `moa/`를 추가하고 모두 `Moa-Guard/` 아래에 둔다. 두 호스트의 이름·버전·설명이 일치해야 한다.
+[생성기](package.py)는 [명시된 파일](files.txt)만 담는다. 기본 설치본에는 Codex 마켓플레이스와 두 호스트의 플러그인, 시작 안내가 들어간다. 모아 포함본은 여기에 `Makefile`과 `moa/`를 추가하고 모두 `Moa-hipot/` 아래에 둔다. 두 호스트의 이름·버전·설명이 일치해야 한다.
 
 - `--output`으로 저장할 폴더를 따로 지정할 수 있다. 기존 ZIP이 원본과 일치하면 유지한다. 내용이 다르면 덮어쓰지 않고 중단한다.
 - `--check`는 파일을 만들지 않고 두 ZIP의 항목 이름과 내용을 대조한다.
@@ -28,4 +28,4 @@ python3 -I -B -m unittest discover -s release
 python3 -I -B -m unittest discover -s first-run
 ```
 
-모아 포함 ZIP을 새 폴더에 풀고 [모아 실행 환경](../moa/README.md)을 준비하면 `Moa-Guard/`에서 `make check`와 `make browser`로 전체 회귀 시험을 실행할 수 있다. 브라우저 시험은 설치한 Chromium을 사용한다. 가상 환경의 Python 경로는 `make check PYTHON=/path/to/python`처럼 지정한다.
+모아 포함 ZIP을 새 폴더에 풀고 [모아 실행 환경](../moa/README.md)을 준비하면 `Moa-hipot/`에서 `make check`와 `make browser`로 전체 회귀 시험을 실행할 수 있다. 브라우저 시험은 설치한 Chromium을 사용한다. 가상 환경의 Python 경로는 `make check PYTHON=/path/to/python`처럼 지정한다.

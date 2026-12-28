@@ -9,7 +9,7 @@ from tempfile import mkdtemp
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
-from probe_build import GUARD, PY, prepare, write  # noqa: E402
+from probe_build import HIPOT, PY, prepare, write  # noqa: E402
 
 CASES = {
     "clean": ("clear", 0, 7),
@@ -32,14 +32,14 @@ TRAFFIC = {
 def check_traffic(case, variant):
     for mode in ("--egress", "--parallel"):
         result = subprocess.run(
-            PY + [str(GUARD / "scan.py"), mode, "--json"],
+            PY + [str(HIPOT / "scan.py"), mode, "--json"],
             cwd=case,
             capture_output=True,
             text=True,
             timeout=15,
         )
         if result.stderr or any(
-            s in result.stdout for s in ("GUARD_PROBE_", "probe-", "__guard", "127.0.0.1")
+            s in result.stdout for s in ("HIPOT_PROBE_", "probe-", "__hipot", "127.0.0.1")
         ):
             raise SystemExit("전송 결과 비공개 처리 실패")
         data = json.loads(result.stdout)
@@ -85,7 +85,7 @@ def main():
     ):
         preview = work / (name + ".html")
         subprocess.run(
-            PY + [str(GUARD / "review.py"), "--demo-" + name, "--html", str(preview)],
+            PY + [str(HIPOT / "review.py"), "--demo-" + name, "--html", str(preview)],
             cwd=work,
             check=True,
             capture_output=True,
@@ -112,7 +112,7 @@ def main():
         capture_output=True,
         timeout=90,
     )
-    if proc.returncode or proc.stderr or "GUARD_PROBE_" in proc.stdout:
+    if proc.returncode or proc.stderr or "HIPOT_PROBE_" in proc.stdout:
         raise SystemExit("모아 테스트 빌드 브라우저 검사 중단")
     records = json.loads(proc.stdout)
     if records.keys() != CASES.keys():
@@ -136,7 +136,7 @@ def main():
             stream.write(records[variant]["browser"].encode())
         write(evidence / "egress-probe.json", records[variant]["egress"])
         result = subprocess.run(
-            PY + [str(GUARD / "scan.py"), "--browser", "--json"],
+            PY + [str(HIPOT / "scan.py"), "--browser", "--json"],
             cwd=case,
             capture_output=True,
             text=True,
@@ -147,7 +147,7 @@ def main():
             (data["decision"], result.returncode, data["checked"]) != (decision, code, checked)
             or data["build"]["decision"] != "clear"
             or result.stderr
-            or "GUARD_PROBE_" in result.stdout
+            or "HIPOT_PROBE_" in result.stdout
         ):
             raise SystemExit("브라우저 판정 불일치 · " + variant)
         surfaces = data["surfaces"]

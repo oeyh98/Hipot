@@ -1,0 +1,6 @@
+interface:
+  display_name: "hipot · 로컬 소스 검사"
+  short_description: "소스의 키 후보와 웹 산출물 개수를 확인하고 다음 행동을 안내합니다."
+
+policy:
+  allow_implicit_invocation: false

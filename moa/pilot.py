@@ -1,4 +1,4 @@
-"""Bridge only the bundled demo's declared routes and its own independent QA outputs to Guard."""
+"""Bridge only the bundled demo's declared routes and its own independent QA outputs to hipot."""
 
 import hashlib
 from html import escape
@@ -16,7 +16,7 @@ from frontend import render
 from web_check import emit, inspect_build
 
 ROOT = settings.BASE
-GUARD = ROOT.parent / "guard" / "scripts"
+HIPOT = ROOT.parent / "hipot" / "scripts"
 PY = [sys.executable, "-I", "-B"]
 
 
@@ -64,7 +64,7 @@ def prepare(work, approved, batch, assets):
     )
     config = dict(project=approved["project"], targets=[release])
     subprocess.run(
-        PY + [str(GUARD / "initialize.py"), "--stdin"],
+        PY + [str(HIPOT / "initialize.py"), "--stdin"],
         cwd=work,
         input=json.dumps(config),
         text=True,
@@ -120,7 +120,7 @@ def web_summary(work):
 def review(previous, *, browser=False):
     from browser_check import baseline, measure, summary
     from check_reports import verify
-    from guard_parallel import execute
+    from hipot_parallel import execute
 
     work = Path(tempfile.mkdtemp(prefix="pilot-", dir=ROOT / "runtime"))
     reports = work / "security-reports"
@@ -194,7 +194,7 @@ def review(previous, *, browser=False):
             codes[name] = process.returncode
     accounts, other, web = codes["계정"], codes["앱"], codes["웹 빌드"]
     browser_code = codes.get("브라우저", int(browser))
-    command = PY + [str(GUARD / "review.py"), "--ci-accounts", "--save-to", str(work / "saved")]
+    command = PY + [str(HIPOT / "review.py"), "--ci-accounts", "--save-to", str(work / "saved")]
     if previous:
         command.extend(["--previous", str(previous)])
     outcome = subprocess.run(command, cwd=work, text=True, capture_output=True)
@@ -202,7 +202,7 @@ def review(previous, *, browser=False):
     print(outcome.stderr, end="", file=sys.stderr)
     print(
         f"종료 코드 · 계정 {accounts} · 앱 {other} · 웹 빌드 {web} · "
-        f"브라우저 {browser_code if browser else '미실시'} · Guard 계정 판정 {outcome.returncode}"
+        f"브라우저 {browser_code if browser else '미실시'} · hipot 계정 판정 {outcome.returncode}"
     )
     status = accounts or other or web or browser_code or outcome.returncode
     saved = list(work.glob("saved/review-*/report.html"))
@@ -213,7 +213,7 @@ def review(previous, *, browser=False):
         return status or 1
     file = saved[0]
     labelled = file.read_text().replace(
-        "GUARD &nbsp; / &nbsp; 제출 자료 검토", "GUARD &nbsp; / &nbsp; 모아 · 로컬 실습 결과"
+        "HIPOT &nbsp; / &nbsp; 제출 자료 검토", "HIPOT &nbsp; / &nbsp; 모아 · 로컬 실습 결과"
     )
     if not web:
         labelled = labelled.replace("</section>", "</section>" + web_summary(work), 1)
@@ -234,4 +234,4 @@ def review(previous, *, browser=False):
     print("비교용 원장", file.with_name("ledger.json"), flush=True)
     if status:
         return status
-    return 0 if verify(GUARD, reports, write_to, browser=browser) else 1
+    return 0 if verify(HIPOT, reports, write_to, browser=browser) else 1

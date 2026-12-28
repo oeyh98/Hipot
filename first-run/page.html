@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-@@HASH@@'; base-uri 'none'; form-action 'none'">
-<title>Guard · 첫 화면 5분 실습</title>
+<title>hipot · 첫 화면 5분 실습</title>
 <style>
 :root { color-scheme:light; --ink:#102d29; --muted:#536863; --line:#cddad5; --green:#126249; --paper:#f5f7f3; --mint:#baffcf }
 * { box-sizing:border-box }
@@ -97,7 +97,7 @@ label { cursor:pointer }
 </head>
 <body>
 <header>
-  <div class="brand"><svg viewBox="0 0 32 36" aria-hidden="true"><path fill-rule="evenodd" d="M16 1 30 6v11q0 11-14 18Q2 28 2 17V6zm0 6L8 10v7q0 6 8 11a17 17 0 0 0 8-12h-9v5h3l-2 1-3-4v-5l8-3z"/></svg>Guard</div>
+  <div class="brand"><svg viewBox="0 0 32 36" aria-hidden="true"><path fill-rule="evenodd" d="M16 1 30 6v11q0 11-14 18Q2 28 2 17V6zm0 6L8 10v7q0 6 8 11a17 17 0 0 0 8-12h-9v5h3l-2 1-3-4v-5l8-3z"/></svg>hipot</div>
   <small>첫 화면 5분 실습</small>
 </header>
 <main>
@@ -105,7 +105,7 @@ label { cursor:pointer }
     <div>
       <div class="eyebrow">가상 프로젝트 &nbsp; / &nbsp; 3문항</div>
       <h1>이 결과를 보고<br>팀에 뭐라고 할까?</h1>
-      <p>쇼핑몰 배포를 준비하는 동료가 Guard 실행 결과를 보내 왔어요. 어디까지 확인했고 다음에 뭘 해야 할지 동료에게 한두 문장으로 설명해 보세요.</p>
+      <p>쇼핑몰 배포를 준비하는 동료가 hipot 실행 결과를 보내 왔어요. 어디까지 확인했고 다음에 뭘 해야 할지 동료에게 한두 문장으로 설명해 보세요.</p>
       <button id="start" disabled>실습 시작 <span aria-hidden="true">→</span></button>
       <noscript>이 파일은 브라우저에서 자바스크립트를 켜고 열어 주세요.</noscript>
     </div>
@@ -152,7 +152,7 @@ label { cursor:pointer }
     <button class="secondary" id="reset">처음으로 돌아가기</button>
   </section>
 </main>
-<footer><span>Guard @@VERSION@@ 결과 발췌</span><span>오프라인 실습 · 응답 저장 및 전송 없음</span></footer>
+<footer><span>hipot @@VERSION@@ 결과 발췌</span><span>오프라인 실습 · 응답 저장 및 전송 없음</span></footer>
 <script>
 "use strict";
 const byId = id => document.getElementById(id);
@@ -182,7 +182,7 @@ function showCase() {
 function summarize() {
   const skipped = answers.some(a => !a.done);
   const lines = [
-    "Guard 첫 화면 실습 · 호스트 해당 없음 · 자기 평가",
+    "hipot 첫 화면 실습 · 호스트 해당 없음 · 자기 평가",
     "첫 행동 " + (mark ? time(mark.ms) + " (" + mark.number + "번)" : "미기록"),
     "실습 종료 " + byId("duration").textContent + (skipped ? " · 미답변 있음" : " · 모두 답변"),
     byId("timing").textContent

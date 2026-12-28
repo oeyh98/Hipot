@@ -2,11 +2,11 @@
 "use strict";
 const { chromium } = require("./node_modules/playwright-core");
 const { readFileSync } = require("node:fs");
-const { collect } = require("../../guard/browser/probe.cjs");
+const { collect } = require("../../hipot/browser/probe.cjs");
 
 function fixture(data, variant, { control, failure }) {
   const build = JSON.parse(data.receipt);
-  const marker = number => "GUARD_PROBE_V1_" + build.run.slice(6) + "_0" + number + "_END";
+  const marker = number => "HIPOT_PROBE_V1_" + build.run.slice(6) + "_0" + number + "_END";
   const guide = marker(0);
   const mix = !control && variant === "mixed";
   const blocked = !control && failure && variant === "blocked";
@@ -37,7 +37,7 @@ function fixture(data, variant, { control, failure }) {
         await page.evaluate(({ failure, detail }) => {
           const key = failure ? "errors" : "analytics";
           document.addEventListener("moa:" + key, event => {
-            window.__delivery = fetch("/__guard/" + key, {
+            window.__delivery = fetch("/__hipot/" + key, {
               method: "POST", credentials: "omit", headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ event: event.detail.event, detail }),
             }).then(() => true, () => false);

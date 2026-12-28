@@ -13,7 +13,7 @@ import package  # noqa: E402
 
 class Packages(unittest.TestCase):
     def setUp(self):
-        temp = TemporaryDirectory(prefix="Guard 임시 ")
+        temp = TemporaryDirectory(prefix="hipot 임시 ")
         self.addCleanup(temp.cleanup)
         self.temp = Path(temp.name).resolve()
         self.files = package.read_files(package.ROOT, package.LIST)
@@ -28,15 +28,15 @@ class Packages(unittest.TestCase):
             path = source / name
             path.parent.mkdir(exist_ok=True)
             path.write_bytes((package.ROOT / name).read_bytes())
-        (source / "guard/.env").write_bytes(b"excluded")
+        (source / "hipot/.env").write_bytes(b"excluded")
         args = [sys.executable, "-I", "-B", str(source / "release/package.py")]
         subprocess.run(args, cwd=self.temp, check=True, capture_output=True)
         subprocess.run(args + ["--check"], cwd=self.temp, check=True, capture_output=True)
         plugin, full = package.packages(self.files).values()
         self.assertIn(".agents/plugins/marketplace.json", plugin)
-        self.assertIn("guard/.claude-plugin/plugin.json", plugin)
+        self.assertIn("hipot/.claude-plugin/plugin.json", plugin)
         self.assertFalse(any(p.startswith("moa/") for p in plugin))
-        self.assertTrue(all(full["Moa-Guard/" + p] == data for p, data in plugin.items()))
+        self.assertTrue(all(full["Moa-hipot/" + p] == data for p, data in plugin.items()))
         for filename, data in package.packages(self.files).items():
             result = source / "outputs" / filename
             self.assertEqual(result.read_bytes(), package.archive(data))
@@ -55,14 +55,14 @@ class Packages(unittest.TestCase):
             self.assertEqual((dest / second).read_bytes(), b"keep")
 
     def test_no_extra_missing_or_changed_entry(self):
-        expected = {"guard/plugin.json": b"ok"}
-        for entries in ({}, {**expected, "extra": b""}, {"guard/plugin.json": b"other"}):
+        expected = {"hipot/plugin.json": b"ok"}
+        for entries in ({}, {**expected, "extra": b""}, {"hipot/plugin.json": b"other"}):
             with self.assertRaises(ValueError):
                 package.verify(package.archive(entries), expected)
 
     def test_different_host_versions_are_rejected(self):
         files = dict(self.files)
-        files["guard/.claude-plugin/plugin.json"] = b'{"name":"guard","version":"invalid"}'
+        files["hipot/.claude-plugin/plugin.json"] = b'{"name":"hipot","version":"invalid"}'
         with self.assertRaises(ValueError):
             package.packages(files)
 
@@ -71,9 +71,9 @@ class Packages(unittest.TestCase):
             path = self.temp / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(b"")
-        (self.temp / "guard/link").symlink_to(self.temp / "Makefile")
+        (self.temp / "hipot/link").symlink_to(self.temp / "Makefile")
         manifest = self.temp / "files.txt"
-        for invalid in ("guard/../tmp", "moa/runtime/output", "guard/.env", "guard/link"):
+        for invalid in ("hipot/../tmp", "moa/runtime/output", "hipot/.env", "hipot/link"):
             manifest.write_text("\n".join(sorted(package.REQUIRED | {invalid})))
             with self.assertRaises(ValueError):
                 package.read_files(self.temp, manifest)

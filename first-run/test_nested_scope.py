@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "guard/scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "hipot/scripts"))
 import scan  # noqa: E402
 
 PUBLIC = b"export const support = import.meta.env.VITE_SUPPORT_URL;\n"
@@ -27,7 +27,7 @@ def package(folder, web, other):
 
 class NestedScope(unittest.TestCase):
     def setUp(self):
-        tmp = TemporaryDirectory(prefix="guard-scope-")
+        tmp = TemporaryDirectory(prefix="hipot-scope-")
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
         self.app = self.root / "sample-app"
@@ -54,7 +54,7 @@ class NestedScope(unittest.TestCase):
         return {folder / p for p in paths}
 
     def test_scope_overlap_without_source_reads(self):
-        with patch.object(scan.guard_source, "read_regular", side_effect=AssertionError):
+        with patch.object(scan.hipot_source, "read_regular", side_effect=AssertionError):
             parent = self.check_scope(self.root)
             nested = self.check_scope(self.app)
         self.assertTrue(nested < parent)

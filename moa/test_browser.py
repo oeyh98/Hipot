@@ -1,4 +1,4 @@
-"""Judge fresh browser observations using the same Guard command as the build tests."""
+"""Judge fresh browser observations using the same hipot command as the build tests."""
 
 import json
 import os
@@ -7,7 +7,7 @@ import pytest
 from browser_check import PROBES, SURFACES, VARIANTS
 from frontend import render
 from pilot import ROOT, artifact, prepare, write
-from test_frontend import run_guard
+from test_frontend import run_hipot
 
 
 @pytest.fixture(scope="module")
@@ -43,7 +43,7 @@ def test_isolated_observations(tmp_path, runs, labels, name):
     approved = json.loads((ROOT / "policy.json").read_text())
     prepare(tmp_path, approved, "browser-test", assets)
     observed = runs[name]
-    report, _ = run_guard(tmp_path, approved, assets, web=observed, batch="browser-test")
+    report, _ = run_hipot(tmp_path, approved, assets, web=observed, batch="browser-test")
     keys = report["keys"]
     gaps = " ".join(keys["gaps"])
     (surface,) = keys["surfaces"]

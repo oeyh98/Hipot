@@ -9,11 +9,11 @@ import sys
 from tempfile import TemporaryDirectory, mkdtemp
 
 ROOT = Path(__file__).resolve().parent
-GUARD = ROOT.parent / "guard" / "scripts"
+HIPOT = ROOT.parent / "hipot" / "scripts"
 PY = [sys.executable, "-I", "-B"]
-sys.path[:0] = [str(GUARD), str(ROOT)]
+sys.path[:0] = [str(HIPOT), str(ROOT)]
 from frontend import FILES, _modules  # noqa: E402
-from guard_build import new_probe, probe_for_run  # noqa: E402
+from hipot_build import new_probe, probe_for_run  # noqa: E402
 from web_check import emit  # noqa: E402
 
 FIELDS = ("MOA_GUIDE", "MOA_SIGNING", "MOA_PRIVATE")
@@ -94,7 +94,7 @@ def verify(case, root):
     label, expected = CASES[case]
     prepare(root, case)
     proc = subprocess.run(
-        PY + [str(GUARD / "scan.py"), "--build", "--json"],
+        PY + [str(HIPOT / "scan.py"), "--build", "--json"],
         cwd=root,
         capture_output=True,
         text=True,
@@ -111,7 +111,7 @@ def verify(case, root):
         or report["decision"] != ("block" if expected_code else "clear")
         or server != expected
         or [f["public"] for f in report["files"]] != [True, False, False]
-        or "GUARD_PROBE_" in proc.stdout
+        or "HIPOT_PROBE_" in proc.stdout
         or "probe-" in proc.stdout
     ):
         raise ValueError("빌드 전달 경로 검증 실패")

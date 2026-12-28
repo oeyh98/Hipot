@@ -1,6 +1,0 @@
-interface:
-  display_name: "Guard · 프로젝트 초기 설정"
-  short_description: "검사 범위를 설정하거나 기존 설정에서 앱별로 빠진 자료와 제출 위치를 확인합니다."
-
-policy:
-  allow_implicit_invocation: false

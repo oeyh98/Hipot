@@ -1,10 +1,10 @@
 {
-  "name": "guard-local",
-  "interface": {"displayName": "Guard"},
+  "name": "hipot-local",
+  "interface": {"displayName": "hipot"},
   "plugins": [
     {
-      "name": "guard",
-      "source": {"source": "local", "path": "./guard"},
+      "name": "hipot",
+      "source": {"source": "local", "path": "./hipot"},
       "policy": {"installation": "AVAILABLE", "authentication": "ON_INSTALL"},
       "category": "Developer Tools"
     }

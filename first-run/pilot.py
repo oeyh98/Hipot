@@ -12,15 +12,15 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 HERE = Path(__file__).resolve().parent
 OUTPUT = HERE.parent / "outputs"
-VERSION = json.loads((HERE.parent / "guard/plugin.json").read_bytes())["version"]
-PILOT = OUTPUT / f"guard-pilot-{VERSION}.zip"
+VERSION = json.loads((HERE.parent / "hipot/plugin.json").read_bytes())["version"]
+PILOT = OUTPUT / f"hipot-pilot-{VERSION}.zip"
 GUIDE = (HERE / "PILOT.md").read_bytes()
-sys.path.insert(0, str(HERE.parent / "guard/scripts"))
+sys.path.insert(0, str(HERE.parent / "hipot/scripts"))
 from initialize import prepare  # noqa: E402
 
 
 def release_files():
-    with ZipFile(OUTPUT / f"guard-{VERSION}.zip") as release:
+    with ZipFile(OUTPUT / f"hipot-{VERSION}.zip") as release:
         for entry in release.namelist():
             if entry.endswith("/"):
                 continue
@@ -35,7 +35,7 @@ def release_files():
 
 def contents():
     files = {"README.md": GUIDE}
-    files.update((f"Guard/{name}", data) for name, data in release_files())
+    files.update((f"hipot/{name}", data) for name, data in release_files())
     title = b'export const title = "Paper Shop";\n'
     for folder in ("before", "after"):
         files[f"{folder}/package.json"] = b'{"name":"paper-shop","private":true}\n'
@@ -58,7 +58,7 @@ def contents():
 
 
 def check(data, files):
-    with TemporaryDirectory(prefix="Guard 실습 ") as tmp, ZipFile(BytesIO(data)) as bundle:
+    with TemporaryDirectory(prefix="hipot 실습 ") as tmp, ZipFile(BytesIO(data)) as bundle:
         if sorted(bundle.namelist()) != sorted(files):
             raise ValueError("Unexpected pilot contents")
         for name, content in files.items():
@@ -74,7 +74,7 @@ def check(data, files):
         ]
         printed = re.findall(r"```sh\n(.*?)\n```", GUIDE.decode(), re.S)
         if printed != [
-            f"(cd {folder} && python3 -I -B ../Guard/guard/scripts/{script}.py{option})"
+            f"(cd {folder} && python3 -I -B ../hipot/hipot/scripts/{script}.py{option})"
             for folder, script, option in commands
         ]:
             raise ValueError("Check the participant commands")
@@ -84,7 +84,7 @@ def check(data, files):
                     sys.executable,
                     "-I",
                     "-B",
-                    f"../Guard/guard/scripts/{script}.py",
+                    f"../hipot/hipot/scripts/{script}.py",
                     *option.split(),
                 ],
                 cwd=Path(tmp) / folder,

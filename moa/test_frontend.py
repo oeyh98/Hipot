@@ -1,4 +1,4 @@
-"""Exercise actual Moa builds, then judge the original Guard ledger, never the HTML labels."""
+"""Exercise actual Moa builds, then judge the original hipot ledger, never the HTML labels."""
 
 import json
 import os
@@ -8,7 +8,7 @@ import subprocess
 import pytest
 
 from frontend import render
-from pilot import GUARD, PY, ROOT, artifact, collect_web, prepare, write
+from pilot import HIPOT, PY, ROOT, artifact, collect_web, prepare, write
 from web_check import emit, inspect_build
 
 
@@ -19,9 +19,9 @@ def results(report_folder):
     write(report_folder.parent, "web-cases.json", rows)
 
 
-def run_guard(work, approved, assets, *, batch="test", previous=None, web=None):
+def run_hipot(work, approved, assets, *, batch="test", previous=None, web=None):
     collect_web(work, approved, batch, assets, web=web)
-    args = PY + [str(GUARD / "review.py"), "--save-to", str(work / "saved")]
+    args = PY + [str(HIPOT / "review.py"), "--save-to", str(work / "saved")]
     if previous:
         args += ["--previous", str(previous)]
     proc = subprocess.run(args, cwd=work, text=True, capture_output=True, timeout=20)
@@ -72,7 +72,7 @@ def test_build_decisions(tmp_path, approved, results, case, label, options, expe
     elif case in ("missing", "mixed"):
         (dist / "main.js").rename(tmp_path / "not-shipped.js")
 
-    report, _ = run_guard(tmp_path, approved, assets)
+    report, _ = run_hipot(tmp_path, approved, assets)
     keys = report["keys"]
     issues = keys["findings"]
     partial = case in ("missing", "linked", "changed", "mixed")
@@ -114,11 +114,11 @@ def test_unlisted_file_stops_before_open(tmp_path, monkeypatch, results):
     extra.write_bytes(b"out of scope")
     real_open = os.open
 
-    def guard_open(path, *args, **kwargs):
+    def hipot_open(path, *args, **kwargs):
         assert Path(path).name != extra.name, "검사 목록 밖의 파일을 열 수 없습니다."
         return real_open(path, *args, **kwargs)
 
-    monkeypatch.setattr(os, "open", guard_open)
+    monkeypatch.setattr(os, "open", hipot_open)
     with pytest.raises(ValueError, match="배포 목록에 없는"):
         inspect_build(tmp_path, assets)
     results.append(("배포 목록에 없는 파일 추가", "stop"))
@@ -130,11 +130,11 @@ def test_removing_marker_does_not_close_without_missing_checks(tmp_path, approve
     after.mkdir()
     exposed = render(source_note=2)
     prepare(before, approved, "before", exposed)
-    old, previous = run_guard(before, approved, exposed, batch="before")
+    old, previous = run_hipot(before, approved, exposed, batch="before")
     assert old["keys"]["decision"] == "block"
     clean = render()
     prepare(after, approved, "after", clean)
-    new, _ = run_guard(after, approved, clean, batch="after", previous=previous)
+    new, _ = run_hipot(after, approved, clean, batch="after", previous=previous)
     assert new["keys"]["decision"] == "hold"
     assert new["history"]["counts"]["resolved"] == 0
     (item,) = [row for row in new["history"]["items"] if row["topic"] == "web"]

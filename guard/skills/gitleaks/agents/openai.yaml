@@ -1,6 +1,0 @@
-interface:
-  display_name: "Guard · Gitleaks 보고서 연결"
-  short_description: "가린 소스·빌드 검사 결과를 키 소유자 자료와 배포 목록에 연결합니다."
-
-policy:
-  allow_implicit_invocation: false

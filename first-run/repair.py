@@ -1,4 +1,4 @@
-"""Build or verify the offline Paper Shop repair exercise from the current Guard ZIP."""
+"""Build or verify the offline Paper Shop repair exercise from the current hipot ZIP."""
 
 import argparse
 from io import BytesIO
@@ -11,7 +11,7 @@ sys.path.insert(0, str(HERE))
 import pilot  # noqa: E402
 import practice  # noqa: E402
 
-TARGET = pilot.OUTPUT / f"guard-repair-{pilot.VERSION}.zip"
+TARGET = pilot.OUTPUT / f"hipot-repair-{pilot.VERSION}.zip"
 
 
 def contents():
@@ -21,10 +21,10 @@ def contents():
     }
     files.update((f"shop/{name}", data) for name, data in practice.SHOP.items())
     for name, data in pilot.release_files():
-        if name == "guard/plugin.json" or name.startswith("guard/scripts/"):
+        if name == "hipot/plugin.json" or name.startswith("hipot/scripts/"):
             files[name] = data
-    if "guard/scripts/scan.py" not in files or "guard/plugin.json" not in files:
-        raise ValueError("Guard source scanner missing")
+    if "hipot/scripts/scan.py" not in files or "hipot/plugin.json" not in files:
+        raise ValueError("hipot source scanner missing")
     return files
 
 

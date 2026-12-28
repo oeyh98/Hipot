@@ -40,7 +40,7 @@ RUBRIC = (
 
 @contextmanager
 def working_in(directory):
-    with scan.guard_build.folder(".") as previous:
+    with scan.hipot_build.folder(".") as previous:
         os.fchdir(directory)
         try:
             yield
@@ -59,10 +59,10 @@ def snapshot(fd, *, metadata):
     result = {}
     for name in SHOP:
         info = os.stat(name, dir_fd=fd, follow_symlinks=False)
-        if not scan.guard_source.regular(info) or info.st_size > LIMIT:
+        if not scan.hipot_source.regular(info) or info.st_size > LIMIT:
             raise ValueError
         if not metadata:
-            result[name] = scan.guard_source.read_regular(fd, name, info, LIMIT)
+            result[name] = scan.hipot_source.read_regular(fd, name, info, LIMIT)
     return result
 
 
@@ -84,7 +84,7 @@ def allowed(files):
 
 def run_scan(*, metadata=False, initial=False):
     """Only pass an isolated snapshot of the three expected files to the source scanner."""
-    with scan.guard_build.folder(HERE / "shop") as folder:
+    with scan.hipot_build.folder(HERE / "shop") as folder:
         files = snapshot(folder, metadata=metadata)
         if metadata:
             with working_in(folder):
@@ -94,10 +94,10 @@ def run_scan(*, metadata=False, initial=False):
                 raise ValueError
             if not allowed(files):
                 raise UnexpectedEdit
-            with TemporaryDirectory(prefix="guard-practice-") as temp:
+            with TemporaryDirectory(prefix="hipot-practice-") as temp:
                 for name, data in files.items():
                     (Path(temp) / name).write_bytes(data)
-                with scan.guard_build.folder(temp) as copy, working_in(copy):
+                with scan.hipot_build.folder(temp) as copy, working_in(copy):
                     report, paths = scan.scan()
     if (
         {str(path) for path in paths} != SHOP.keys()
@@ -224,14 +224,14 @@ class Practice:
         print("실제 서비스라면 해당 값의 사용 여부와 권한도 별도로 확인해야 해요.")
 
     def run(self):
-        print("Guard · Paper Shop 실습  |  답은 말로 설명하고 선택지만 입력하세요.")
+        print("hipot · Paper Shop 실습  |  답은 말로 설명하고 선택지만 입력하세요.")
         print(
             "범위 집계 화면부터 시간을 재요. 5분이 지나도 계속할 수 있어요. 응답을 저장하거나 보내지 않아요."
         )
         self.attempt = ATTEMPTS[choose("1 첫 사용  2 재참여·해설을 봄  3 모의 실행", ATTEMPTS)]
         print("팀 메모 · 주문 서명은 서버가 맡아요. 화면은 상점 이름과 고객센터 주소를 보여줘요.")
         report, _, _ = run_scan(metadata=True)
-        self.version = report["guard_version"]
+        self.version = report["hipot_version"]
         self.start = monotonic()
         print("실습 중에는 명령을 직접 입력할 필요가 없어요. 설명을 마친 뒤 Enter로 진행하세요.")
         self.explain(
@@ -286,7 +286,7 @@ class Practice:
         return "5분 이내" if self.times["수정 전"] <= 300 else "5분 초과"
 
     def summary(self):
-        print(f"\n[실습 요약] Guard {self.version} · 터미널 · {self.attempt}")
+        print(f"\n[실습 요약] hipot {self.version} · 터미널 · {self.attempt}")
         if self.stopped:
             print(f"중단 · {self.stage} · {self.stopped}")
         print("누적 시간 · " + " · ".join(f"{s} {elapsed(self.times.get(s))}" for s in STEPS))
@@ -328,7 +328,7 @@ def main():
 if __name__ == "__main__":
     if len(sys.argv) != 1 or os.name != "posix":
         sys.exit("macOS 또는 Linux에서 python3 -I -B practice.py 로 실행해 주세요.")
-    sys.path.insert(0, str(HERE / "guard/scripts"))
+    sys.path.insert(0, str(HERE / "hipot/scripts"))
     try:
         import scan
     except ImportError:

@@ -4,7 +4,7 @@ const { chromium } = require("playwright-core");
 const { readFileSync } = require("node:fs");
 const { createHash } = require("node:crypto");
 
-const { observe } = require("../../guard/browser/probe.cjs");
+const { observe } = require("../../hipot/browser/probe.cjs");
 const server = "MOA_FIXTURE_ONLY_002_END";
 const unknown = "MOA_FIXTURE_ONLY_003_END";
 let progress = "start";

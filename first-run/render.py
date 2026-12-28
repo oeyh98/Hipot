@@ -9,7 +9,7 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 PROJECT = HERE.parent
-OUTPUT = PROJECT / "outputs" / "guard-first-run.html"
+OUTPUT = PROJECT / "outputs" / "hipot-first-run.html"
 
 
 def inline(text):
@@ -67,7 +67,7 @@ if __name__ == "__main__":
     data = render()
     if sys.argv[1:] == ["--check"]:
         if not OUTPUT.is_file() or OUTPUT.read_bytes() != data:
-            sys.exit("Rebuild outputs/guard-first-run.html")
+            sys.exit("Rebuild outputs/hipot-first-run.html")
     elif not sys.argv[1:]:
         OUTPUT.write_bytes(data)
     else:

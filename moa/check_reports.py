@@ -1,4 +1,4 @@
-"""Exercise Guard's CLI with copies of evidence produced by this run of the local demo."""
+"""Exercise hipot's CLI with copies of evidence produced by this run of the local demo."""
 
 import csv
 import json
@@ -11,13 +11,13 @@ import unittest
 from xml.etree import ElementTree as ET
 
 
-def verify(guard, reports, html, *, browser=False):
+def verify(hipot, reports, html, *, browser=False):
     original = html.with_name("ledger.json")
     ledger = json.loads(original.read_text(encoding="utf-8"))
 
-    class GuardReportTests(unittest.TestCase):
+    class HipotReportTests(unittest.TestCase):
         def setUp(self):
-            scratch = TemporaryDirectory(prefix="moa-guard-")
+            scratch = TemporaryDirectory(prefix="moa-hipot-")
             self.addCleanup(scratch.cleanup)
             self.work = Path(scratch.name)
             self.inputs = self.work / "security-reports"
@@ -29,7 +29,7 @@ def verify(guard, reports, html, *, browser=False):
                 sys.executable,
                 "-I",
                 "-B",
-                str(guard / "review.py"),
+                str(hipot / "review.py"),
                 "--ci-accounts",
                 "--save-to",
                 str(saved),
@@ -134,7 +134,7 @@ def verify(guard, reports, html, *, browser=False):
             for private in (
                 "demo-admin-",
                 "sample attachment",
-                "guard.subject",
+                "hipot.subject",
                 "csrfmiddlewaretoken",
             ):
                 self.assertNotIn(private, outputs)
@@ -145,7 +145,7 @@ def verify(guard, reports, html, *, browser=False):
             self.assertFalse(any(replay["history"]["counts"].values()))
 
         def test_parallel_decisions_match_review_even_when_another_file_breaks(self):
-            args = [sys.executable, "-I", "-B", str(guard / "scan.py"), "--parallel", "--json"]
+            args = [sys.executable, "-I", "-B", str(hipot / "scan.py"), "--parallel", "--json"]
             for invalid in (False, True):
                 if invalid:
                     (self.inputs / "sharing-checks.json").write_text("{")
@@ -167,12 +167,12 @@ def verify(guard, reports, html, *, browser=False):
             path = self.inputs / "account-junit.xml"
             tree = ET.parse(path)
             case = tree.findall("testsuite/testcase")[slot]
-            property_node = case.find(f"properties/property[@name='guard.{key}']")
+            property_node = case.find(f"properties/property[@name='hipot.{key}']")
             if property_node is None:
                 props = case.find("properties")
                 for part in ("response", "created", "matched"):
-                    props.remove(props.find(f"property[@name='guard.{key}_{part}']"))
-                property_node = ET.SubElement(props, "property", name=f"guard.{key}")
+                    props.remove(props.find(f"property[@name='hipot.{key}_{part}']"))
+                property_node = ET.SubElement(props, "property", name=f"hipot.{key}")
             property_node.set("value", value)
             tree.write(path, encoding="utf-8")
 
@@ -254,6 +254,6 @@ def verify(guard, reports, html, *, browser=False):
             self.assertEqual(replay["project"]["areas"]["01"]["status"], "fix")
             self.assertIn("배포 차단", replay["recommendation"])
 
-    tests = unittest.defaultTestLoader.loadTestsFromTestCase(GuardReportTests)
-    print("모아와 Guard 연동 검증 · 검사 결과와 별도 복사본 사용", flush=True)
+    tests = unittest.defaultTestLoader.loadTestsFromTestCase(HipotReportTests)
+    print("모아와 hipot 연동 검증 · 검사 결과와 별도 복사본 사용", flush=True)
     return unittest.TextTestRunner().run(tests).wasSuccessful()

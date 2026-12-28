@@ -1,15 +1,15 @@
-# Guard 첫 실행 · 쇼핑몰 수정 전후 비교
+# hipot 첫 실행 · 쇼핑몰 수정 전후 비교
 
 쇼핑몰 팀에서 화면 설정 한 줄을 정리했어요. 두 버전을 직접 검사하고 **동료에게 어떤 변화가 있었고 무엇을 더 확인해야 할지** 설명해 보세요. 가상 파일만 들어 있고 실제 키와 계정은 필요 없어요.
 
 ## 준비
 
-macOS 또는 Linux에서 Python 3.9 이상을 사용해요. ZIP을 새 폴더에 풀고 `before`, `after`, `planning`, `Guard`가 함께 보이는 곳에서 터미널을 열어요. 모든 명령은 그 자리에서 한 줄씩 실행하세요. 프로젝트 실행, 패키지 설치, 플러그인 등록은 필요 없어요.
+macOS 또는 Linux에서 Python 3.9 이상을 사용해요. ZIP을 새 폴더에 풀고 `before`, `after`, `planning`, `hipot`가 함께 보이는 곳에서 터미널을 열어요. 모든 명령은 그 자리에서 한 줄씩 실행하세요. 프로젝트 실행, 패키지 설치, 플러그인 등록은 필요 없어요.
 
 ## 1. 어디까지 확인했나요?
 
 ```sh
-(cd before && python3 -I -B ../Guard/guard/scripts/scan.py --metadata-only)
+(cd before && python3 -I -B ../hipot/hipot/scripts/scan.py --metadata-only)
 ```
 
 결과가 나오면 시간을 재기 시작하세요. 화면을 보고 지금 알 수 있는 사실과 다음에 할 일을 한 문장으로 말해 보세요. 처음 말하기까지 걸린 시간을 적어 주세요.
@@ -17,19 +17,19 @@ macOS 또는 Linux에서 Python 3.9 이상을 사용해요. ZIP을 새 폴더에
 ## 2. 수정 전에는 무엇이 보이나요?
 
 ```sh
-(cd before && python3 -I -B ../Guard/guard/scripts/scan.py)
+(cd before && python3 -I -B ../hipot/hipot/scripts/scan.py)
 ```
 
 화면 첫 줄과 맨 아래를 함께 읽어 보세요. 어떤 근거를 찾았고, 아직 무엇을 알 수 없나요? 위치를 확인하려면 아래 명령을 터미널에서만 사용하세요.
 
 ```sh
-(cd before && python3 -I -B ../Guard/guard/scripts/scan.py --locations)
+(cd before && python3 -I -B ../hipot/hipot/scripts/scan.py --locations)
 ```
 
 ## 3. 수정 후에 팀에 뭐라고 할까요?
 
 ```sh
-(cd after && python3 -I -B ../Guard/guard/scripts/scan.py)
+(cd after && python3 -I -B ../hipot/hipot/scripts/scan.py)
 ```
 
 같은 쇼핑몰의 수정 전후를 비교하세요. 무엇이 달라졌고, 배포 판단을 위해 어떤 자료를 더 보고 싶나요? 두 문장으로 말한 뒤 시간을 확인하세요.
@@ -39,7 +39,7 @@ macOS 또는 Linux에서 Python 3.9 이상을 사용해요. ZIP을 새 폴더에
 위의 시간 측정을 마친 후에 진행하세요. 이 실습만 따로 해도 돼요. 쇼핑몰의 고객용 웹과 관리자 웹에서 빌드 42의 검사 준비를 시작했어요. 두 앱의 기능 목록은 이미 등록되어 있어요.
 
 ```sh
-(cd planning && python3 -I -B ../Guard/guard/scripts/initialize.py --check-inputs)
+(cd planning && python3 -I -B ../hipot/hipot/scripts/initialize.py --check-inputs)
 ```
 
 가장 먼저 채워야 할 자료는 무엇인가요? 문서 조회 검사 기록과 파일 공유 검사 기록은 각각 어디에 두면 될까요? 누락된 자료가 있어서 종료 코드가 1이에요. 실제 서비스 자료를 추가할 필요는 없어요.
@@ -48,7 +48,7 @@ macOS 또는 Linux에서 Python 3.9 이상을 사용해요. ZIP을 새 폴더에
 
 - 폴더를 찾지 못하면 압축을 푼 위치에서 네 폴더가 모두 보이는지 확인하세요.
 - 종료 코드 1은 확인할 후보가 있다는 뜻이에요. 2가 나오면 미완료 사유를 확인하세요. Gitleaks가 없다는 안내가 나와도 이름 검사 결과는 비교할 수 있어요. 설치 없이 계속해도 돼요.
-- Codex 또는 Claude Code로도 해 보려면 이미 Guard가 준비된 환경에서 각 폴더를 따로 여세요. Codex는 `$guard:scan 범위만`과 `$guard:scan`, Claude Code는 `/guard:scan 범위만`과 `/guard:scan`을 사용해요. 설치 안내는 `Guard/START-HERE.md`에 있어요. 두 번째 체험은 첫 사용 시간과 구분해 주세요.
+- Codex 또는 Claude Code로도 해 보려면 이미 hipot이 준비된 환경에서 각 폴더를 따로 여세요. Codex는 `$hipot:scan 범위만`과 `$hipot:scan`, Claude Code는 `/hipot:scan 범위만`과 `/hipot:scan`을 사용해요. 설치 안내는 `hipot/START-HERE.md`에 있어요. 두 번째 체험은 첫 사용 시간과 구분해 주세요.
 
 ## 실습 기록
 

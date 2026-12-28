@@ -12,7 +12,7 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 HERE = Path(__file__).resolve().parent
-sys.path[:0] = [str(HERE), str(HERE.parent / "guard/scripts")]
+sys.path[:0] = [str(HERE), str(HERE.parent / "hipot/scripts")]
 import practice as app  # noqa: E402
 import repair  # noqa: E402
 import scan  # noqa: E402
@@ -138,7 +138,7 @@ class Exercise(unittest.TestCase):
         self.assertIn("설명에 도움 받음", result)
 
     def test_no_source_read_before_first_action(self):
-        with patch.object(scan.guard_source, "read_regular", side_effect=AssertionError):
+        with patch.object(scan.hipot_source, "read_regular", side_effect=AssertionError):
             screen, result = self.session("1", "q", "2", status=2)
         self.assertIn("보안 검사 미실시", screen)
         self.assertNotIn("후보", screen)

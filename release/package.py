@@ -1,4 +1,4 @@
-"""Rebuild Guard and Moa ZIPs from an explicit source list, without Git or previous ZIPs."""
+"""Rebuild hipot and Moa ZIPs from an explicit source list, without Git or previous ZIPs."""
 
 import argparse
 from io import BytesIO
@@ -14,10 +14,10 @@ LIST = ROOT / "release/files.txt"
 REQUIRED = {
     "START-HERE.md",
     ".agents/plugins/marketplace.json",
-    "guard/plugin.json",
-    "guard/.claude-plugin/plugin.json",
-    "guard/scripts/scan.py",
-    "guard/scripts/review.py",
+    "hipot/plugin.json",
+    "hipot/.claude-plugin/plugin.json",
+    "hipot/scripts/scan.py",
+    "hipot/scripts/review.py",
     "Makefile",
     "moa/run.py",
 }
@@ -31,7 +31,7 @@ def read_files(root, manifest):
     for name in names:
         path = Path(name)
         if (
-            (not name.startswith(("guard/", "moa/")) and name not in REQUIRED)
+            (not name.startswith(("hipot/", "moa/")) and name not in REQUIRED)
             or not re.fullmatch(r"[A-Za-z0-9._/-]+", name)
             or path.as_posix() != name
             or {"..", "node_modules", "runtime", "__pycache__", "outputs", ".git"} & set(path.parts)
@@ -51,20 +51,20 @@ def read_files(root, manifest):
 
 
 def packages(files):
-    codex = json.loads(files["guard/plugin.json"])
-    claude = json.loads(files["guard/.claude-plugin/plugin.json"])
+    codex = json.loads(files["hipot/plugin.json"])
+    claude = json.loads(files["hipot/.claude-plugin/plugin.json"])
     version = codex["version"]
     if (
         not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version)
-        or codex["name"] != "guard"
+        or codex["name"] != "hipot"
         or any(codex[k] != claude[k] for k in ("name", "version", "description"))
     ):
         raise ValueError("Check Codex and Claude Code metadata")
     return {
-        f"guard-{version}.zip": {
+        f"hipot-{version}.zip": {
             k: v for k, v in files.items() if k != "Makefile" and not k.startswith("moa/")
         },
-        f"moa-guard-{version}.zip": {"Moa-Guard/" + k: v for k, v in files.items()},
+        f"moa-hipot-{version}.zip": {"Moa-hipot/" + k: v for k, v in files.items()},
     }
 
 
@@ -124,4 +124,4 @@ if __name__ == "__main__":
     try:
         main()
     except (ValueError, OSError, BadZipFile, KeyError, TypeError) as exc:
-        raise SystemExit(f"Guard packaging failed: {exc}")
+        raise SystemExit(f"hipot packaging failed: {exc}")

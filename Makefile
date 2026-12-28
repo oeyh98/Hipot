@@ -1,17 +1,19 @@
 PYTHON ?= python3
 
-.PHONY: check test-guard evaluate benchmark moa probe browser serve-moa
+.PHONY: check test-hipot test-guard evaluate benchmark moa probe browser serve-moa
 
-check: test-guard probe moa
+check: test-hipot probe moa
 
-test-guard:
-	"$(PYTHON)" -I -B -m unittest discover -s guard/tests
+test-guard: test-hipot
+
+test-hipot:
+	"$(PYTHON)" -I -B -m unittest discover -s hipot/tests
 
 evaluate:
-	"$(PYTHON)" -I -B guard/scripts/review.py --evaluate
+	"$(PYTHON)" -I -B hipot/scripts/review.py --evaluate
 
 benchmark:
-	"$(PYTHON)" -I -B guard/scripts/review.py --benchmark
+	"$(PYTHON)" -I -B hipot/scripts/review.py --benchmark
 
 moa:
 	"$(PYTHON)" -I -B moa/run.py check

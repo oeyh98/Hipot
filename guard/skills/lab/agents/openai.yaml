@@ -1,6 +1,0 @@
-interface:
-  display_name: "Guard · 고객사별 자료 분리 실습"
-  short_description: "가상 회원·관리자의 고객사별 조회와 쓰기, 초대, 세션 회수를 비교합니다."
-
-policy:
-  allow_implicit_invocation: false

@@ -1,1 +1,1 @@
-"""Standalone local workspace for the Guard pilot."""
+"""Standalone local workspace for the hipot pilot."""
