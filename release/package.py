@@ -14,6 +14,7 @@ LIST = ROOT / "release/files.txt"
 REQUIRED = {
     "START-HERE.md",
     ".agents/plugins/marketplace.json",
+    ".claude-plugin/marketplace.json",
     "hipot/plugin.json",
     "hipot/.claude-plugin/plugin.json",
     "hipot/scripts/scan.py",

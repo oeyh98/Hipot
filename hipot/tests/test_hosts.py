@@ -13,6 +13,18 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def review_commands():
+    """Exercise the documented options with both storage modes."""
+    skill = ROOT / "skills" / "review"
+    doc = (skill / "SKILL.md").read_text(encoding="utf-8")
+    demos = (skill / "references" / "demos.md").read_text(encoding="utf-8")
+    base, = re.findall(r"^python3 .+$", doc, re.MULTILINE)
+    options = re.findall(r"^\| [^|]+ \| `(--[^`]+)` \|", doc + demos, re.MULTILINE)
+    yield base
+    for option in options:
+        yield f"{base} {option}"
+
+
 class HostTests(unittest.TestCase):
     def test_host_metadata(self):
         codex = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
@@ -148,10 +160,10 @@ class HostTests(unittest.TestCase):
             self.assertIn("배포 차단", run(review))
 
     def test_review_completion_and_account_ci_status_are_distinct(self):
-        doc = (ROOT / "skills/review/SKILL.md").read_text(encoding="utf-8")
+        commands = list(review_commands())
         for flag in ("", " --ci-accounts"):
             command = f'python3 -I -B "<HIPOT>/scripts/review.py"{flag}'
-            self.assertIn(command, doc.splitlines())
+            self.assertIn(command, commands)
             args = shlex.split(command.replace("<HIPOT>", str(ROOT)))[1:]
             for case, code, decision in (
                 ("project", 0, "프로젝트 검사 범위 · 조치 필요"),
@@ -205,10 +217,22 @@ class HostTests(unittest.TestCase):
                 cwd=work, text=True, timeout=10,
             )
             (benchmark,) = baseline.glob("benchmark-*/benchmark.json")
-            for name, count in (("lab", 1), ("review", 70)):
-                doc = (ROOT / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
-                commands = re.findall(r"^python3 .+$", doc, re.MULTILINE)
-                self.assertEqual(len(commands), count)
+            lab = (ROOT / "skills/lab/SKILL.md").read_text(encoding="utf-8")
+            lab_commands = re.findall(r"^python3 .+$", lab, re.MULTILINE)
+            self.assertEqual(len(lab_commands), 1)
+            base_commands = list(review_commands())
+            self.assertEqual(len(base_commands), len(set(base_commands)))
+            flags = {shlex.split(c)[4] for c in base_commands if " --demo" in c}
+            help_text = subprocess.check_output(
+                [sys.executable, "-I", "-B", ROOT / "scripts/review.py", "--help"], text=True
+            )
+            self.assertEqual(flags, set(re.findall(r"--demo(?:-[a-z]+)?\b", help_text)))
+            for required in (
+                "--previous", "--ci-accounts", "--apps", "--benchmark-baseline", "--evaluate"
+            ):
+                self.assertTrue(any(required in shlex.split(c) for c in base_commands), required)
+            review = base_commands + [c + ' --save-to "<DATA>"' for c in base_commands]
+            for name, commands in (("lab", lab_commands), ("review", review)):
                 for command in commands:
                     with self.subTest(command=command):
                         parts = shlex.split(command)

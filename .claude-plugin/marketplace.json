@@ -1,0 +1,8 @@
+{
+  "name": "hipot",
+  "description": "Hipot 프로젝트 보안 점검 플러그인",
+  "owner": {"name": "oeyh98"},
+  "plugins": [
+    {"name": "hipot", "source": "./hipot"}
+  ]
+}

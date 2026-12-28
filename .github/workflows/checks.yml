@@ -1,0 +1,40 @@
+name: Hipot checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  plugin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+      - name: Run plugin tests
+        run: make test-hipot
+
+  packaging:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+      - name: Check distribution files and links
+        run: python3 -I -B -m unittest discover -s release
+      - name: Build and verify ZIPs
+        run: |
+          python3 -I -B release/package.py
+          python3 -I -B release/package.py --check

@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # hipot 초기 설정
 
-현재 작업 폴더에서만 실행한다. `<HIPOT>`는 Codex에서 이 파일 경로의 `/skills/init/SKILL.md` 앞부분, Claude Code에서 `${CLAUDE_PLUGIN_ROOT}`다. 경로가 불명확하면 중단한다. 작업 폴더의 스크립트는 실행하지 않는다.
+현재 작업 폴더에서만 실행한다. Codex에서는 로드한 이 `SKILL.md`의 절대 경로에서 끝의 `/skills/init/SKILL.md`를 뗀 경로를 `<HIPOT>`로 사용한다. Claude Code에서는 `${CLAUDE_PLUGIN_ROOT}`를 사용한다. 설치 경로를 확인할 수 없으면 중단한다. 작업 폴더의 동명 스크립트는 실행하지 않는다.
 
 ## 기존 설정에서 검사 준비 확인
 

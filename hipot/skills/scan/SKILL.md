@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # 로컬 소스 검사
 
-현재 작업 폴더에서만 실행한다. Codex의 `<HIPOT>`는 이 파일의 절대 경로 끝에서 `/skills/scan/SKILL.md`를 제외한 경로다. Claude Code에서는 `${CLAUDE_PLUGIN_ROOT}`를 사용한다. 설치 경로가 확인되지 않으면 중단한다.
+현재 작업 폴더에서만 실행한다. Codex에서는 로드한 이 `SKILL.md`의 절대 경로에서 끝의 `/skills/scan/SKILL.md`를 뗀 경로를 `<HIPOT>`로 사용한다. Claude Code에서는 `${CLAUDE_PLUGIN_ROOT}`를 사용한다. 설치 경로를 확인할 수 없으면 중단한다. 작업 폴더의 동명 스크립트는 실행하지 않는다.
 
 요청한 모드 하나만 고른다. `범위만`, 파일 수만 확인하거나 프로젝트 파일 내용을 읽지 말라는 요청에는 `--metadata-only` 한 번으로 끝낸다. 선택 수와 제외·미집계 사유, 다음 행동 한 가지를 전달한다. 검사나 추가 탐색을 이어서 실행하지 않는다.
 
