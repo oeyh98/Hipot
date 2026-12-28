@@ -74,6 +74,9 @@ class AppsTests(unittest.TestCase):
                     self.assertIn(label, text)
                     for gap in item["gaps"]:
                         self.assertIn(gap, text)
+                    for report in item["reports"].values():
+                        for line in report["actions"] + report["gaps"]:
+                            self.assertIn(line, text)
             return apps, ledger, result.stdout
 
     def test_priority_order_and_independent_key_results(self):
@@ -90,6 +93,22 @@ class AppsTests(unittest.TestCase):
         self.assertIsNone(widget["project"])
         self.assertIn("빌드 불일치 (제출 빌드 41)", out)
         self.assertIn("account-checks.json 준비", out)
+
+    def test_console_includes_each_apps_setup_and_selected_record_details(self):
+        account = samples("accounts")["account-policy.json"]
+        account.update(environment="production", artifact="customer-42", run=PRIVATE)
+        self.files["apps/10/account-policy.json"] = account
+        apps, _, out = self.review()
+        customer = apps["targets"][1]
+        for line in customer["reports"]["account"]["actions"]:
+            self.assertIn(line, out)
+        self.assertIn("고객 요구서 문항 17번", out)
+        self.assertIn("document-checks.json 1번", out)
+        self.assertIn("계정 회수 후 기존 세션 차단 실패", out)
+        self.assertIn("분석 이벤트 · 미승인 필드", out)
+        self.assertIn("대상 1번 · apps/10", out)
+        self.assertEqual(out.count("계정 준비 · "), 4)
+        self.assertLess(out.index("위젯 · 운영"), out.index("고객 요구서 문항 17번"))
 
     def test_input_order_and_folder_numbers_do_not_bind_an_app(self):
         self.results.reverse()

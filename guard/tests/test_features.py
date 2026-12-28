@@ -58,6 +58,11 @@ class ReviewCase(unittest.TestCase):
             self.assertEqual(ledger["recommendation"], run.stdout.splitlines()[1])
             self.assertIn(ledger["recommendation"], html)
             result = ledger[self.section]
+            for section in ("accounts", "documents", "sharing", "operations", "ai"):
+                if ledger[section]:
+                    for gap in ledger[section]["gaps"]:
+                        self.assertIn(gap, html)
+                        self.assertIn(gap, run.stdout)
             if self.section == "project":
                 self.assertEqual(html.count('<li class="area '), 12)
                 for number, area in result["areas"].items():
@@ -158,6 +163,24 @@ class AccountTests(ReviewCase):
             self.sessions[0][key] = value
             self.assertIn("로그인 소속·역할 불일치", self.review("fix")[1])
             self.sessions[0][key] = original
+
+    def test_partial_identity_does_not_hide_observed_role_or_tenant_mismatch(self):
+        original = self.sessions[0]
+        for missing, label, changes in (
+            ("subject", "주체", {"role": "admin"}),
+            ("tenant", "소속", {"role": "admin"}),
+            ("role", "역할", {"tenant": "B"}),
+        ):
+            with self.subTest(missing=missing):
+                self.sessions[0] = dict(original, **changes)
+                self.sessions[0].pop(missing)
+                result, out, _ = self.review("fix")
+                self.assertIn("로그인 소속·역할 불일치", out)
+                self.assertIn(f"로그인 {label} 미확인", out)
+                row = result["records"][0]
+                self.assertEqual(row["areas"], {"authentication": "fix", "isolation": "missing"})
+                self.assertFalse(row["accounts"][0]["assessed"])
+                self.assertEqual(row["accounts"][0]["reads"], {})
 
     def test_same_login_subject_cannot_prove_separation(self):
         self.sessions[2]["subject"] = self.sessions[0]["subject"]

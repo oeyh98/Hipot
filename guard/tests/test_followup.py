@@ -213,6 +213,23 @@ class FollowupTests(unittest.TestCase):
         self.case["before"]["source"] = "other"
         self.assertIn("배포 보류", self.run_review()[0])
 
+    def test_confirmed_abuse_overrides_linked_history_but_not_a_delivery_block(self):
+        self.checks["revoked"] = "pass"
+        self.case["ref"] = MARKER
+        self.coverage["web"]["history"] = [MARKER]
+        self.files["key-policy.json"] = {
+            "project": "demo-fix",
+            "keys": [{"ref": MARKER, "purpose": "server", "usage": "confirmed_abuse"}],
+        }
+        out, result = self.run_review()
+        self.assertIn("배포 보류", out)
+        self.assertIn("악용 확인", out)
+        self.assertIn("저장소 이력에서만 발견", out)
+        self.assertNotIn("수정 배포 가능", out)
+        self.assertEqual(result["incidents"][0]["state"], "open")
+        self.coverage["web"]["ssr"] = [MARKER]
+        self.assertIn("배포 차단", self.run_review()[0])
+
     def test_private_references_and_invalid_receipts(self):
         self.receipt["evidence"] = MARKER
         self.after["evidence"] = MARKER

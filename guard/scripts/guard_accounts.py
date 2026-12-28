@@ -8,6 +8,7 @@ TENANTS = ("A", "B")
 ROLES = {"member": "회원", "admin": "관리자"}
 READS = {"allowed": "허용", "denied": "차단", "error": "시험 오류", "skip": "미실시"}
 STEPS = ("pass", "fail", "skip")
+IDENTITY = {"subject": "주체", "tenant": "소속", "role": "역할"}
 SLOTS = {(tenant, role) for tenant in TENANTS for role in ROLES}
 
 
@@ -102,19 +103,19 @@ def compare_accounts(accounts, sessions):
         elif any(observed.get(step) != "pass" for step in steps):
             problems.append("missing")
         if not problems:
-            if any(name not in observed for name in ("subject", "tenant", "role")):
+            missing = [label for key, label in IDENTITY.items() if key not in observed]
+            if missing:
                 problems.append("missing")
-                parts.append("로그인 주체·소속·역할 미확인")
-            else:
-                if subjects[observed["subject"]] > 1:
-                    problems.append("conflict")
-                    parts.append("다른 계정과 동일한 로그인 주체")
-                if (observed["tenant"], observed["role"]) != (tenant, role):
-                    problems.append("fix")
-                    parts.append("로그인 소속·역할 불일치")
-                    actions.append(
-                        "가입 및 로그인 후 실제 소속과 역할이 승인된 계정과 일치하도록 수정하세요."
-                    )
+                parts.append(f"로그인 {'·'.join(missing)} 미확인")
+            if "subject" in observed and subjects[observed["subject"]] > 1:
+                problems.append("conflict")
+                parts.append("다른 계정과 동일한 로그인 주체")
+            if any(key in observed and observed[key] != expected[key] for key in ("tenant", "role")):
+                problems.append("fix")
+                parts.append("로그인 소속·역할 불일치")
+                actions.append(
+                    "가입 및 로그인 후 실제 소속과 역할이 승인된 계정과 일치하도록 수정하세요."
+                )
         reads = observed.get("reads", {})
         eligible = not problems
         authentication.append(worst_status(problems) if problems else "verified")

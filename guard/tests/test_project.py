@@ -131,6 +131,44 @@ class ProjectTests(ReviewCase):
         self.files["document-checks.json"]["results"].append(deepcopy(row))
         self.assertEqual(self.states("review")["05"], "conflict")
 
+    def test_contradiction_is_per_area_even_if_another_check_needs_attention(self):
+        rows = self.files["document-checks.json"]["results"]
+        selected = rows[0]
+        selected["observed"]["analytics"] = ["event"]
+        other = deepcopy(selected)
+        other["run"] = PRIVATE
+        other["checks"].update(revoked="pass", isolated="fail")
+        rows.insert(0, other)
+        for revoked, auth, overall, document in (
+            ("fail", "fix", "action", "fix"),
+            ("skip", "missing", "review", "conflict"),
+            ("pass", "verified", "review", "conflict"),
+        ):
+            with self.subTest(revoked=revoked):
+                selected["checks"]["revoked"] = revoked
+                project, out, ledger = self.review(overall)
+                areas = project["areas"]
+                self.assertEqual(areas["02"]["status"], auth)
+                self.assertEqual(areas["03"]["status"], "conflict")
+                self.assertEqual(areas["05"]["status"], "verified")
+                evidence = ledger["documents"]
+                self.assertEqual((evidence["evidence"], evidence["status"]), (2, document))
+                self.assertEqual(evidence["records"][1]["conflicts"], {"isolation": [1]})
+                self.assertEqual(evidence["records"][1]["areas"]["isolation"], "verified")
+                self.assertIn("고객사 격리 · 검사 기록 1번", out)
+        other["artifact"] = "another-artifact"
+        self.assertEqual(self.states("review")["03"], "verified")
+
+    def test_conflicts_preserve_other_failures_and_exclusions_in_shared_checks(self):
+        rows = self.files["sharing-checks.json"]["results"]
+        rows[0]["copies"]["preview"]["revoked"] = "fail"
+        other = deepcopy(rows[0])
+        other["source"] = PRIVATE
+        other["checks"]["bound"] = "fail"
+        rows.append(other)
+        states = self.states("action")
+        self.assertEqual((states["04"], states["06"], states["07"]), ("conflict", "fix", "excluded"))
+
     def test_web_scope_needs_a_matching_release_and_key_checks(self):
         self.operating_release()
         self.assertEqual(self.states("review")["01"], "verified")

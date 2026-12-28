@@ -89,7 +89,7 @@ def assess_key(target, app_label, number, observation, policy, prior_targets):
         elif observation.history_only and (target.app, target.environment) in (prior_targets or ()):
             decision = "history"
             reasons.append("저장소 이력에서만 발견 · 기존 노출 사고의 조치 상태를 확인하세요.")
-        else:
+        elif not observation.unlisted:
             reasons.append("변경 검토에서만 발견 · 공개 설정과 유입 경로를 확인하세요.")
     elif purpose == "public":
         if prior_targets is not None:
@@ -99,7 +99,11 @@ def assess_key(target, app_label, number, observation, policy, prior_targets):
         reasons.extend(grant_problems(target, policy))
     else:
         reasons.append("소유자가 키 참조 번호와 발급 용도를 확인하세요.")
+    if observation.unlisted:
+        reasons.append("배포 목록 밖에서 발견 · 실제 배포 포함 여부와 파일 목록을 대조하세요.")
     if usage == "confirmed_abuse":
+        if decision != "block":
+            decision = "hold"
         reasons.append("사고 담당자가 해당 키의 사용 중단과 영향 범위를 확인하세요.")
     return KeyFinding(
         target.number,

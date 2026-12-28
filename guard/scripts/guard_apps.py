@@ -122,14 +122,9 @@ class AppsReview:
             yield from item.highlights()
         for item in self.targets:
             if item.project:
-                yield f"대상 {item.number}번 · 보완할 자료와 담당자 질문"
-                notes = [
-                    task.describe()
-                    for area in item.project.areas.values()
-                    for task in area.tasks
-                    if task.status in ("unknown", "manual", "pending", "planned", "missing", "conflict")
-                ]
-                yield from dict.fromkeys(notes or ["추가 요청 자료 없음"])
+                yield f"대상 {item.number}번 · apps/{item.folder} · 12개 영역과 검사 기록"
+                yield from item.project.lines()
+                yield from item.records()
 
 
 def read_profiles(directory):

@@ -74,6 +74,9 @@ class KeyTests(unittest.TestCase):
             self.assertEqual(result["keys"]["decision"], expected)
             self.assertIn(run.stdout.splitlines()[1], report)
             for output in (run.stdout, report):
+                for item in result["keys"]["findings"]:
+                    for detail in item["locations"] + item["reasons"]:
+                        self.assertIn(detail, output)
                 if expected != "clear":
                     self.assertNotIn("검사 범위 내 비밀값 노출 미발견", output)
                 if expected == "block":
@@ -149,6 +152,29 @@ class KeyTests(unittest.TestCase):
         self.assertIn("권한 확인 대기", out)
         self.assertEqual(result["findings"][0]["decision"], "block")
         self.assertTrue(result["gaps"])
+
+    def test_unlisted_file_keeps_key_evidence_without_asserting_delivery(self):
+        self.add_server_ref()
+        self.customer["files"].append({"id": MARKER, "status": "checked", "refs": [MARKER]})
+        out, review = self.review("hold")
+        self.assertIn("목록 외 파일", out)
+        self.assertIn("실제 배포 포함 여부", out)
+        self.assertNotIn("변경 검토에서만 발견", out)
+        self.assertNotIn("배포 차단", out)
+        finding = review["findings"][0]
+        self.assertEqual((finding["decision"], finding["purpose"]), ("hold", "서버 전용"))
+        self.assertIn("목록 외 파일", finding["locations"])
+        self.assertEqual(review["targets"], ["hold", "clear", "clear"])
+        self.customer["web"]["ssr"] = [MARKER]
+        _, review = self.review("block")
+        self.assertCountEqual(review["findings"][0]["locations"], ["목록 외 파일", "서버 렌더링"])
+
+    def test_unlisted_observation_stays_bound_to_the_matching_artifact(self):
+        self.add_server_ref()
+        self.customer["files"].append({"id": MARKER, "status": "checked", "refs": [MARKER]})
+        self.customer["artifact"] = "another-artifact"
+        _, review = self.review("hold")
+        self.assertFalse(any(item["purpose"] == "서버 전용" for item in review["findings"]))
 
     def test_scope_mismatch_cannot_confirm_or_clear_current_release(self):
         self.add_server_ref()

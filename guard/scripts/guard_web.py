@@ -86,6 +86,7 @@ class Observation:
     locations: set = field(default_factory=set)
     delivered: bool = False
     history_only: bool = True
+    unlisted: bool = False
 
 
 @dataclass
@@ -97,12 +98,13 @@ class WebTarget:
     gaps: list = field(default_factory=list)
     matched: bool = False
 
-    def record(self, refs, label, delivered, history=False):
+    def record(self, refs, label, delivered, *, history=False, unlisted=False):
         for ref in refs:
             item = self.observations.setdefault(ref, Observation())
             item.locations.add(label)
             item.delivered |= delivered
             item.history_only &= history
+            item.unlisted |= unlisted
 
 
 def validate_refs(refs, where):
@@ -156,9 +158,12 @@ def read_web(deployment, coverage, policy_data):
         missing = Counter()
         for item in row["files"]:
             kind = kinds.get(item["id"])
-            if kind is None or item["status"] != "checked":
+            if item["status"] != "checked":
                 continue
-            if "refs" not in item:
+            if kind is None:
+                # An observed file outside the inventory is not proof of delivery.
+                target.record(item.get("refs", []), "목록 외 파일", delivered=False, unlisted=True)
+            elif "refs" not in item:
                 missing[kind] += 1
             else:
                 target.record(item["refs"], f"배포 파일({kind})", True)

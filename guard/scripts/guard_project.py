@@ -174,8 +174,7 @@ def feature_result(name, part, report, policy):
     number = report.evidence
     if number is not None and part != "assistant":
         record = report.records[number - 1]
-        if status == record["outcome"]:
-            status = record["areas"][part]
+        status = "conflict" if part in record.get("conflicts", {}) else record["areas"][part]
     if status == "excluded":
         return "excluded", "검사 기준에서 미사용으로 분류"
     reference = f"{name}-checks.json" + (f" {number}번" if number else "")

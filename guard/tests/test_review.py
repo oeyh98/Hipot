@@ -191,6 +191,33 @@ class ReviewTests(unittest.TestCase):
         self.run_cli("--demo", "--html", str(path), error=True)
         self.assertEqual(path.read_text(encoding="utf-8"), "original")
 
+    def test_rejected_public_build_still_redacts_other_saved_findings(self):
+        marker = "SYNTHETIC-PRIVATE-MARKER"
+        self.write(
+            "external.json",
+            [
+                dict(BASE, id="old-build", control="public-build", verdict="rejected"),
+                dict(BASE, id=marker, title=marker),
+            ],
+        )
+        self.write(
+            "recheck.json",
+            {
+                "revision": marker,
+                "results": [{"id": marker, "control": "tenant", "evidence": marker, "checks": {}}],
+            },
+        )
+        folder = self.root / "saved"
+        out = self.run_cli("--save-to", str(folder))
+        (run,) = folder.iterdir()
+        raw = (run / "ledger.json").read_text(encoding="utf-8")
+        html = (run / "report.html").read_text(encoding="utf-8")
+        self.assertNotIn(marker, raw + html + out)
+        ledger = json.loads(raw)
+        self.assertTrue(ledger["redacted"])
+        self.assertEqual(ledger["rejected"], 1)
+        self.assertEqual([item["id"] for item in ledger["issues"]], ["ISSUE-1"])
+
     def test_public_build_redaction_without_deployment(self):
         key = "SYNTHETIC-MARKER"
         self.write("external.json", [dict(BASE, id=key, title=key, control="public-build")])

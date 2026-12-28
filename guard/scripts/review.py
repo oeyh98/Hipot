@@ -347,9 +347,11 @@ def review(directory, *, apps_mode=False):
             item.findings[0].key,
         )
     )
-    # Scrub legacy fields before either renderer sees a release or public-build review.
+    # A rejected public-build finding still makes the entire submission sensitive.
     redacted = (
-        has_scope_input or has_feature_input or any(issue.code == "public-build" for issue in issues)
+        has_scope_input
+        or has_feature_input
+        or any(row.control == "public-build" for rows in groups.values() for row in rows)
     )
     if redacted:
         revision = "비공개" if revision else None

@@ -8,6 +8,21 @@ from guard_scope import APPS, ENVIRONMENTS, MATCH_FIELDS, binding_gaps
 
 BINDING = {"app", "environment", *MATCH_FIELDS}
 STATUS = {"pass": "통과", "fail": "실패", "skip": "미실시", "missing": "미제출"}
+AREA_LABELS = {
+    "authentication": "인증·세션",
+    "isolation": "고객사 격리",
+    "data": "데이터 노출",
+    "input": "공개 입력",
+    "files": "파일 공유",
+    "integration": "외부 연동",
+    "deployment": "배포 환경",
+    "supply": "공급망",
+    "limits": "자원·비용",
+    "detection": "탐지·대응",
+    "read": "문서 열람",
+    "send": "외부 발송",
+    "assistant": "AI 사용 여부",
+}
 
 
 def validate_binding(row, where):
@@ -65,6 +80,22 @@ def read_results(data, filename, checks_allowed, extra_fields):
         for value in checks.values():
             choice(value, ("pass", "fail", "skip"), f"{where} checks")
     return project, data["results"]
+
+
+def area_conflicts(selected, unverified):
+    """Keep original outcomes intact and flag only contradicted passes or exclusions."""
+    conflicts = {}
+    for part, status in (selected["areas"] or {"assistant": selected["outcome"]}).items():
+        if status not in ("verified", "excluded"):
+            continue
+        numbers = [
+            row["number"]
+            for row in unverified
+            if row["areas"].get(part, row["outcome"]) in ("fix", "restore", "conflict")
+        ]
+        if numbers:
+            conflicts[part] = numbers
+    return conflicts
 
 
 def select_evidence(policy, project, rows, deployment, filename, version, evaluate):
@@ -140,11 +171,15 @@ def select_evidence(policy, project, rows, deployment, filename, version, evalua
         record = matched[0]
         evidence = record["number"]
         status = record["outcome"]
-        if status in ("verified", "excluded") and any(
-            other["outcome"] in {"fix", "restore", "conflict"} for other in unverified
-        ):
-            status = "conflict"
-            gaps.append("같은 산출물에 실패 보고도 있습니다. 실행 출처와 결과를 함께 대조하세요.")
+        conflicts = area_conflicts(record, unverified)
+        if conflicts:
+            record["conflicts"] = conflicts
+            status = worst_status((status, "conflict"))
+            for part, numbers in conflicts.items():
+                refs = ", ".join(map(str, numbers))
+                gaps.append(
+                    f"{AREA_LABELS[part]} · 검사 기록 {refs}번과 충돌 · 같은 산출물에 실패 보고 또는 상충하는 기록이 있습니다. 실행 출처와 결과를 대조하세요."
+                )
     for record in matched:
         if record["number"] != evidence:
             record["gaps"].append("검토 대상 또는 실행 기록 확인 필요")
