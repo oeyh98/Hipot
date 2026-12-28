@@ -1,0 +1,7 @@
+runtime/
+*.log
+*.sqlite3
+__pycache__/
+.venv/
+.pytest_cache/
+.ruff_cache/

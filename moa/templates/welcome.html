@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block body %}<div class="box welcome">
+<section class="hero">
+<div><div class="eyebrow">MOA &nbsp; / &nbsp; DEMO</div><h1>회사마다 따로,<br>팀 안에서 함께.</h1><p>가상 회사 두 곳을 오가며 견적서와 첨부 파일이 누구에게 보이는지 확인해 보세요.</p></div>
+<form method="post" action="/demo/">{% csrf_token %}<button>데모 바로 열기 &nbsp; →</button><small>관리자와 회원 4명이 자동으로 준비돼요.</small></form>
+<svg viewBox="0 0 260 260" class="art" aria-hidden="true"><g transform="translate(130,102) rotate(-18)"><rect width="156" height="240" rx="13" fill="#1c5657" stroke="#418376"/><rect x="18" y="18" width="95" height="9" rx="4" fill="#55968c"/><rect x="18" y="36" width="60" height="5" rx="2" fill="#55968c"/></g><path d="M48 252v-90q0-12 12-12h70l27 22h123v100H48" fill="#3b827a"/><path d="M22 264l14-58q2-11 14-11h209v69z" fill="#72b9a3"/></svg>
+</section>
+<section class="sign stack">
+<h2>{% if joining %}초대받은 회사에 가입{% else %}로그인{% endif %}</h2>
+<p>{% if joining %}관리자가 발급한 초대 코드를 입력하세요.{% else %}이미 가입한 실습 계정으로 접속하세요.{% endif %}</p>
+<form class="stack" method="post" action="{% if joining %}/join/{% else %}/login/{% endif %}">
+{% csrf_token %}{{ form.non_field_errors }}
+{% if joining %}<div><label for="id_invite">초대 코드</label>{{form.invite}}{{form.invite.errors}}</div>{% endif %}
+<div><label for="id_username">아이디</label>{{form.username}}{{form.username.errors}}</div>
+{% if joining %}<div><label for="id_password1">실습용 비밀번호 · 10자 이상</label>{{form.password1}}{{form.password1.errors}}</div><div><label for="id_password2">비밀번호 확인</label>{{form.password2}}{{form.password2.errors}}</div>
+<button>회원으로 가입</button>{% else %}<div><label for="id_password">비밀번호</label>{{form.password}}{{form.password.errors}}</div><button>로그인</button>{% endif %}
+</form>
+{% if joining %}<a href="/">로그인으로 돌아가기</a>{% else %}<a href="/join/">초대 코드로 가입하기 →</a>{% endif %}
+</section></div>{% endblock %}

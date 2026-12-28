@@ -1,0 +1,66 @@
+{
+  "project": "moa-pilot",
+  "app": "customer",
+  "environment": "development",
+  "build": 1,
+  "account": {
+    "question": {
+      "id": 18,
+      "version": 1
+    },
+    "accounts": [
+      {
+        "account": 1,
+        "tenant": "A",
+        "role": "member",
+        "setup": "signup"
+      },
+      {
+        "account": 2,
+        "tenant": "A",
+        "role": "admin",
+        "setup": "existing"
+      },
+      {
+        "account": 3,
+        "tenant": "B",
+        "role": "member",
+        "setup": "signup"
+      },
+      {
+        "account": 4,
+        "tenant": "B",
+        "role": "admin",
+        "setup": "existing"
+      }
+    ]
+  },
+  "document": {
+    "question": {
+      "id": 17,
+      "version": 1
+    },
+    "allowed": {
+      "screen": [
+        "quote_id",
+        "company",
+        "amount",
+        "title"
+      ]
+    }
+  },
+  "sharing": {
+    "question": {
+      "id": 19,
+      "version": 1
+    },
+    "features": {
+      "input": "unknown",
+      "files": "used",
+      "integration": "unknown"
+    },
+    "variants": [
+      "original"
+    ]
+  }
+}

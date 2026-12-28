@@ -1,0 +1,42 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>모아 · 견적 보관함</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#142c33;--dark:#113a3e;--teal:#046659;--sub:#60747a;--line:#dae4e3;--soft:#e5f4ee}
+body{margin:0;background:#f5f7f6;color:var(--ink);font:15px/1.55 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+nav{display:flex;align-items:center;justify-content:space-between;gap:12px;background:white;border-bottom:1px solid var(--line);padding:17px max(5vw,calc((100% - 1080px)/2))}
+.logo{display:flex;align-items:center;gap:9px;font-weight:850;font-size:23px;letter-spacing:-.06em;color:var(--dark)}
+.logo svg{width:34px}.logo small{border-left:1px solid var(--line);padding-left:13px;margin-left:6px;font-size:14px;font-weight:600;letter-spacing:-.035em}
+a{text-decoration:none;color:var(--teal);font-weight:650}
+main,footer{width:min(90%,1080px);margin:45px auto}footer{font-size:13px;color:var(--sub);border-top:1px solid var(--line);padding:20px 0;margin-top:30px}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(27px,3vw,36px);letter-spacing:-.05em;line-height:1.28}h2{font-size:22px;letter-spacing:-.035em}h3{font-size:17px;letter-spacing:-.03em}
+p,small,.muted{color:var(--sub)}small{font-size:13px}
+button,.btn{background:var(--teal);color:white;font:inherit;font-size:14px;font-weight:660;line-height:1.25;border-radius:9px;padding:12px 17px;border:1px solid transparent;cursor:pointer;transition:background .15s}
+button:hover,.btn:hover{background:#16463e}.plain{background:white;color:var(--ink);border-color:var(--line)}.plain:hover{background:var(--soft)}
+input{border-radius:9px;font:inherit;padding:11px 13px;border:1px solid #cddbd8;width:100%;min-width:0;background:white;color:var(--ink)}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #20a992;outline-offset:2px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.stack{display:grid;gap:16px}
+.box{background:#fff;border:1px solid var(--line);border-radius:18px;padding:28px;min-width:0;box-shadow:0 5px 20px #1e4e4804}
+.tag{color:var(--teal);background:var(--soft);padding:5px 10px;font-size:12px;border-radius:7px;font-weight:680;display:inline-block}
+.info{background:#e3f5ee;color:#075b51;border-radius:12px;padding:14px 18px;margin-bottom:18px}.errorlist{color:#ac362e;list-style:none;padding:0;margin:4px 0;font-size:14px}
+.welcome{display:grid;grid-template-columns:1.2fr 1fr;min-height:510px;overflow:hidden;padding:0;margin:7vh auto;max-width:960px}
+.hero{position:relative;isolation:isolate;background:#103c3e;padding:clamp(28px,5vw,55px);color:white;display:flex;flex-direction:column;justify-content:space-between;gap:32px}
+.hero h1{font-size:clamp(34px,4.1vw,48px);margin:20px 0}.hero p{color:#c1dcd6;max-width:295px;font-size:16px}
+.hero button{background:#b5f1cc;color:#0f423f;font-size:16px;padding:15px 24px}.hero button:hover{background:#ddffe9}.hero small{display:block;margin-top:14px;color:#bee3d9}
+.art{position:absolute;bottom:0;right:0;width:55%;z-index:-1;overflow:hidden;opacity:.85}.eyebrow{font-size:12px;font-weight:700;letter-spacing:.14em;color:#abe2cc}
+.sign{align-self:center;padding:clamp(26px,4vw,48px)}.sign label{font-size:14px;font-weight:650;display:block;margin:6px 0}.sign button{width:100%;padding:14px}
+.split{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,6fr);gap:22px;align-items:start;margin-top:24px}
+.top{align-items:end;margin:25px 0 8px}.top h1{margin:8px 0}.roles{display:flex;gap:6px;flex-wrap:wrap;background:#e8edeb;border-radius:12px;padding:6px}.roles button{background:transparent;padding:10px 14px;color:#475e5b}
+.roles button:hover{background:#f6faf8}.roles .on{background:white;color:#036253;box-shadow:0 2px 5px #12342c10}
+.list{padding:12px}.list>h3{padding:8px 11px 15px}.quote{display:block;padding:20px 17px;border-radius:12px;color:var(--ink);font-size:16px;border:1px solid transparent}
+.quote:hover{background:#f7faf9}.quote.selected{border-color:#98cdbf;background:#eff9f5}.quote small{font-weight:500}.quote b{display:block;margin:6px 0 1px}
+.price{font-size:32px;font-weight:750;letter-spacing:-.04em;margin:8px 0 22px}.notes{border-top:1px solid var(--line);padding-top:22px}
+.note{padding:12px 0;border-bottom:1px solid var(--line)}.note button{font-size:13px;padding:8px 12px}
+.empty{text-align:center;padding:22px;background:#f7f9f8;border-radius:12px;font-size:14px}
+input[type=file]{font-size:13px;flex:1;min-width:146px}input::file-selector-button{border:0;border-right:1px solid var(--line);background:white;color:var(--teal);font-weight:bold;padding-right:13px;margin-right:12px;cursor:pointer}
+@media(max-width:730px){main,footer{margin:20px auto}.split,.welcome{grid-template-columns:1fr}.welcome{margin:0}.roles{display:grid;grid-template-columns:1fr 1fr}.hero{gap:24px}.art{width:44%}.logo small{display:none}.box:not(.list,.welcome){padding:20px}.top{align-items:start}}
+</style></head><body>
+<nav><a class="logo" href="/"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#096357"/><path d="M8 12h8l3 3h9v10H8z" fill="#b5f1cc"/><path d="M8 18h20v8H8z" fill="white"/></svg>모아 <small>견적 보관함</small></a>
+<div class="row"><span class="tag">로컬 실습</span>{% if user.is_authenticated %}<form action="/logout/" method="post">{% csrf_token %}<button class="plain">로그아웃</button></form>{% endif %}</div></nav>
+<main>{% for msg in messages %}<div class="info">{{ msg }}</div>{% endfor %}{% block body %}{% endblock %}</main>
+<footer>Guard 실습용 앱 · 가상 회사와 테스트 파일만 사용하세요. 데이터는 이 컴퓨터의 실습 폴더에 저장돼요.</footer></body></html>

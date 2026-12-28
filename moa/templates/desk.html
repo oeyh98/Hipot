@@ -1,0 +1,16 @@
+{% extends "base.html" %}{% block body %}
+{% if profiles %}<form class="roles" action="/switch/" method="post">{% csrf_token %}{% for idx,label,on in profiles %}<button {% if on %}class="on" aria-pressed="true"{% endif %} name="slot" value="{{idx}}">{{label}}</button>{% endfor %}</form>{% endif %}
+<div class="row top"><div><h1>{{m.company.name}}</h1><p>{{m.company.label}}사 · {{m.get_role_display}} 권한으로 보고 있어요.</p></div>
+{% if m.role == 'admin' %}<form method="post" action="/invite/">{% csrf_token %}<button class="plain">＋ 회원 초대</button></form>{% endif %}</div>
+{% if invitation %}<div class="info"><b>회원 초대 코드</b> &nbsp; <code>{{invitation}}</code><br>15분 동안 한 번만 쓸 수 있어요. 코드를 복사해 새 시크릿 창에서 <a href="/join/">회원 가입</a>을 열어 보세요.</div>{% endif %}
+<div class="split"><div class="box list"><h3>견적서 &nbsp; <small>{{quotes|length}}건</small></h3>
+{% for q in quotes %}<a href="{% url 'quote' q.pk %}" class="quote {% if q.pk == selected.pk %}selected{% endif %}"><div class="row"><small>{{q.number}}</small>{% if q.pk == selected.pk %}<small>선택됨</small>{% endif %}</div><b>{{q.title}}</b><span class="muted">{{q.price}}</span></a>{% endfor %}</div>
+<section class="box"><div class="row"><small>견적서 &nbsp; / &nbsp; {{selected.number}}</small><span class="tag">{{m.company.label}}사 전용</span></div><br>
+<h2>{{selected.title}}</h2><div class="price">{{selected.price}}</div>
+<div class="notes stack"><h3>첨부 파일 &nbsp; <small>{{files|length}}개</small></h3>
+{% for f in files %}<div class="row note"><div><a href="{% url 'download' f.pk %}">↓ &nbsp;{{f.name}}</a><br><small>{% if f.shared %}회사에 공유됨{% else %}나만 보기{% endif %}</small></div>
+{% if user.pk == f.owner_id %}<form method="post" action="{% url 'visibility' f.pk %}">{% csrf_token %}<button class="plain" name="share" value="{% if f.shared %}private{% else %}team{% endif %}">{% if f.shared %}공유 철회{% else %}회사에 공유{% endif %}</button></form>{% endif %}</div>
+{% empty %}<p class="empty">아직 볼 수 있는 첨부 파일이 없어요.</p>{% endfor %}
+<form class="row" action="{% url 'upload' selected.pk %}" method="post" enctype="multipart/form-data">{% csrf_token %}<input name="note" type="file" accept=".txt" aria-label="첨부할 텍스트 파일" required><button>첨부하기</button></form>
+<small>UTF-8 .txt 파일 · 최대 64 KB<br>새 파일은 나만 볼 수 있어요. 소유자만 공유하거나 철회할 수 있어요.</small></div></section></div>
+{% endblock %}
