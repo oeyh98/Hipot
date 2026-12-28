@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "guard",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "author": {"name": "Guard contributors"},
   "description": "여러 앱의 JUnit 계정 검사와 웹 키 노출 등 12개 보안 영역을 검토하고 이전 원장과 비교해 신규 발견·해결·재발을 구분합니다.",
   "extensions": {

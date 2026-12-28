@@ -1,6 +1,6 @@
 ---
 name: review
-description: 이전 검사 원장과 비교해 신규 발견·지속·해결·재발·확인 필요를 구분한다. 여러 앱의 배포 차단 사유와 앱별 조치 우선순위를 비교한다. 프로젝트 기능 목록으로 12개 보안 영역의 적용 여부와 검사 누락을 확인한다. JUnit XML 또는 JSON으로 제출된 회원 가입·로그인, 고객사별 관리자와 회원의 접근, 견적서 조회와 파일 공유, AI 문서 접근과 외부 발송 승인, 공개 입력, 웹훅·OAuth 연동, Gitleaks 변환 결과, 웹 키와 사고 조치, 배포 환경과 공급망, 사용량 한도와 보안 알림 증빙을 검토한다. 보안 보고서 정리와 재점검에 사용한다.
+description: 가상 기록으로 Guard 자체 평가를 실행해 12개 영역의 기대 판정과 비교한다. 이전 검사 원장과 비교해 신규 발견·지속·해결·재발·확인 필요를 구분한다. 여러 앱의 배포 차단 사유와 앱별 조치 우선순위를 비교한다. 프로젝트 기능 목록으로 12개 보안 영역의 적용 여부와 검사 누락을 확인한다. JUnit XML 또는 JSON으로 제출된 회원 가입·로그인, 고객사별 관리자와 회원의 접근, 견적서 조회와 파일 공유, AI 문서 접근과 외부 발송 승인, 공개 입력, 웹훅·OAuth 연동, Gitleaks 변환 결과, 웹 키와 사고 조치, 배포 환경과 공급망, 사용량 한도와 보안 알림 증빙을 검토한다. 보안 보고서 정리와 재점검에 사용한다.
 ---
 
 # 보안 조치 검토
@@ -20,6 +20,7 @@ description: 이전 검사 원장과 비교해 신규 발견·지속·해결·�
 
 ```sh
 python3 -I -B "<GUARD>/scripts/review.py"
+python3 -I -B "<GUARD>/scripts/review.py" --evaluate
 python3 -I -B "<GUARD>/scripts/review.py" --demo
 python3 -I -B "<GUARD>/scripts/review.py" --demo-fix
 python3 -I -B "<GUARD>/scripts/review.py" --demo-document
@@ -36,6 +37,7 @@ python3 -I -B "<GUARD>/scripts/review.py" --previous "<PREVIOUS>"
 python3 -I -B "<GUARD>/scripts/review.py" --ci-accounts
 python3 -I -B "<GUARD>/scripts/review.py" --apps
 python3 -I -B "<GUARD>/scripts/review.py" --save-to "<DATA>"
+python3 -I -B "<GUARD>/scripts/review.py" --evaluate --save-to "<DATA>"
 python3 -I -B "<GUARD>/scripts/review.py" --demo --save-to "<DATA>"
 python3 -I -B "<GUARD>/scripts/review.py" --demo-fix --save-to "<DATA>"
 python3 -I -B "<GUARD>/scripts/review.py" --demo-document --save-to "<DATA>"
@@ -53,7 +55,9 @@ python3 -I -B "<GUARD>/scripts/review.py" --ci-accounts --save-to "<DATA>"
 python3 -I -B "<GUARD>/scripts/review.py" --apps --save-to "<DATA>"
 ```
 
-2. 입력 오류가 나면 판정을 중단하고 필요한 파일이나 필드를 안내한다. 웹 키 검토는 `security-reports/`에 배포 목록(`deployment.json`), 검사 기록(`coverage.json`), 관찰된 키의 소유자 자료(`key-policy.json`)를 받는다. 키 원문은 요청하거나 사용하지 않는다. 기존 지적만 검토해도 된다. 형식은 `<GUARD>/README.md`를 참조한다. 데모는 사용자가 요청할 때만 실행한다.
+2. `evaluate` 또는 Guard 자체 평가를 명시적으로 요청하면 `--evaluate`를 선택한다. 이 모드는 동봉한 가상 자료만 사용한다. 일치 수와 오탐·누락 오승인, 불일치한 영역별 기대와 실제를 알린다. 종료 코드 1은 불일치, 2는 평가·저장 오류다. 실서비스 탐지율이나 배포 승인으로 해석하지 않는다. 저장한 경우 `evaluation.json`과 `evaluation.html`을 안내한다.
+
+   일반 검토에서 입력 오류가 나면 판정을 중단하고 필요한 파일이나 필드를 안내한다. 웹 키 검토는 `security-reports/`에 배포 목록(`deployment.json`), 검사 기록(`coverage.json`), 관찰된 키의 소유자 자료(`key-policy.json`)를 받는다. 키 원문은 요청하거나 사용하지 않는다. 기존 지적만 검토해도 된다. 형식은 `<GUARD>/README.md`를 참조한다. 데모는 사용자가 요청할 때만 실행한다.
 3. 예시는 첫 줄에 **가상 예시**라고 표시한다. 검토 결과와 조치, 누락 사유를 먼저 요약한다. 견적서 조회는 승인 기준(`document-policy.json`)과 검사 기록(`document-checks.json`)을 별도로 받는다. 세션 차단, 고객사 분리, 정상 조회, 채널별 미승인 필드를 구분한다. 고객 문항과 버전, 연결된 증빙 번호, 운영 담당자 질문을 보존한다. 실제 고객 데이터나 세션 값은 요청하지 않는다. 같은 산출물의 기록이 엇갈리면 해당 영역과 검사 기록 번호를 알려주고 다른 영역의 조치도 유지한다.
 4. 계정 준비는 `account-policy.json`만 있으면 된다. A·B사 회원과 관리자별로 테스트 번호, 가입 여부와 미지정 역할을 안내하고 검사 결과는 보류한다. `account-junit.xml`과 `account-checks.json` 중 하나가 있으면 가입·로그인 결과, 소속과 역할, 자기 회사와 타사 조회를 각각 설명한다. 시험 오류·미실시를 차단 성공에 포함하지 않는다. `--ci-accounts`에서는 종료 코드 0은 계정 기준 충족, 1은 조치 필요, 2는 입력·저장 오류, 3은 확인 필요로 안내한다. 코드 1과 3의 검토 결과도 전달한다. 배포 권고는 별도로 설명한다. 실제 로그인 정보와 시험 로그 원문은 요청하지 않는다.
 5. 입력·공유·연동 검토는 `sharing-policy.json`과 `sharing-checks.json`을 받는다. 미사용 근거가 없는 항목을 임의로 제외하지 않는다.

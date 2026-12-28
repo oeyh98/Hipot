@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';base-uri 'none'">
+<title>Guard · 12개 영역 판정 평가</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#182e40;--sub:#546878;--line:#dce4e9;--green:#086759;--red:#ae352b}
+body{margin:0;background:#f5f7f9;color:var(--ink);font:15px/1.55 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;word-break:keep-all;font-variant-numeric:tabular-nums}
+main{max-width:1080px;margin:auto;padding:26px 24px 50px}
+header,.hero,.intro,.metrics{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{color:var(--sub);font-size:13px;margin-bottom:22px}
+.logo{font-size:21px;font-weight:750;color:var(--ink);letter-spacing:-.5px;display:flex;align-items:center;gap:8px}
+.card,article{background:white;border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.hero{padding:28px 34px;color:white;background:#143649}
+.hero small{color:#9fdfce;font-size:13px;font-weight:600}
+h1,h2,h3,h4,p{margin:0}
+h1{font-size:29px;letter-spacing:-.8px;margin:4px 0 8px}
+.hero p{color:#c9d9e3;font-size:14px;max-width:620px}
+.score{text-align:right;white-space:nowrap;font-size:14px;color:#dce6ed}
+.score b{color:#9af4cf;font-size:48px;line-height:1.2}
+.score span{font-size:22px;color:#c1d0dc}
+.failure b,.failure small{color:#ffb99d}
+.metrics{padding:22px 0;gap:0;color:var(--sub);font-size:14px}
+.metrics div{text-align:center;flex:1}
+.metrics div+div{border-left:1px solid var(--line)}
+.metrics b{display:block;font-size:26px;color:var(--ink);margin-top:3px}
+.metrics span{font-size:15px;font-weight:400;color:var(--sub)}
+.error,.error b{color:var(--red)}
+.intro{margin:28px 0 13px;align-items:baseline}
+h2{font-size:20px}
+.intro p,footer{color:var(--sub);font-size:13px}
+.grid{display:grid;grid-template-columns:minmax(197px,2.2fr) repeat(6,minmax(76px,1fr));gap:6px;align-items:center;text-align:center;padding:10px 18px}
+.head{background:#eaf0f3;color:#486070;font-size:13px;padding:13px 18px}
+.head b{display:block;font-size:14px;color:var(--ink)}
+.head strong,summary strong{text-align:left}
+summary{list-style:none;cursor:pointer;border-top:1px solid var(--line)}
+summary::-webkit-details-marker{display:none}
+summary:hover,details[open] summary{background:#f6f9fa}
+summary:focus-visible{outline:2px solid #148673;outline-offset:-3px}
+summary strong{font-size:14px}
+summary strong:before{content:"+";margin-right:10px;color:var(--sub)}
+details[open] summary strong:before{content:"−"}
+em,i{font-style:normal;color:var(--sub);font-size:13px;margin-right:9px;font-weight:500}
+summary span{font-size:13px;font-weight:600;border-radius:6px;padding:5px 2px}
+summary small{display:none}
+.ok{color:var(--green);background:#e9f6f1}
+.bad{color:var(--red);background:#ffebe6}
+h4{font-size:15px;padding:16px 20px 0}
+.detail{padding:14px 20px 26px;display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+section{font-size:13px;border:1px solid var(--line);padding:14px;border-radius:9px}
+section p{color:var(--sub);margin:4px 0 10px}
+section b{display:block;margin-top:9px}
+footer{padding:15px 3px;line-height:1.8}
+@media(max-width:800px){
+ main{padding:18px 12px}header{margin-bottom:14px}.hero{padding:21px;align-items:start}.hero,.intro{flex-direction:column;gap:6px}
+ h1{font-size:24px}.score{display:flex;align-items:baseline;gap:14px}.score b{font-size:32px}.score span{font-size:16px}
+ .metrics{flex-wrap:wrap;row-gap:16px;padding:16px 0}.metrics div{min-width:32%}.metrics div:nth-child(4){border:0}
+ .metrics b{font-size:20px}.metrics span{font-size:13px}.grid{grid-template-columns:repeat(3,1fr);padding:14px}
+ .head{display:none}summary strong{grid-column:1/-1;padding-bottom:5px}summary small{display:block;font-size:12px;font-weight:400}
+ .detail{grid-template-columns:1fr;padding:12px 14px}h4{padding:12px 14px 0}
+}
+@media print{main{padding:0}.grid{padding:6px;grid-template-columns:2.5fr repeat(6,1fr)}.head{display:grid}summary small{display:none}summary strong{grid-column:auto}summary,section{break-inside:avoid}.hero,.hero p,.hero small,.score,.score b,.score span{color:var(--ink);background:white}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="logo"><svg width="25" height="28" viewBox="0 0 26 28" aria-hidden="true"><path d="M13 1 25 5v8q0 9-12 14Q1 22 1 13V5Z" fill="#107565"/><path d="m7 13 4 4 8-9" stroke="white" stroke-width="2.5" fill="none"/></svg>Guard</div>
+<span>v$version &nbsp; · &nbsp; 평가 기준 ${suite}판</span>
+</header>
+<div class="card">
+<div class="hero $status">
+<div><small>플러그인 자체 평가 &nbsp; / &nbsp; 가상 기록</small><h1>12개 영역 판정 평가</h1><p>$note</p></div>
+<div class="score"><div><b>$matched</b><span> / $total</span></div>기대 일치 &nbsp; · &nbsp; 불일치 $failed건</div>
+</div>
+<div class="metrics">$metrics</div>
+</div>
+<div class="intro"><h2>영역별 결과</h2><p>영역을 누르면 가상 위반 조건과 기대한 판정, 실제 판정을 비교할 수 있습니다.</p></div>
+<article><div class="grid head"><strong>검사 영역</strong>$columns</div>$rows</article>
+<footer>
+<p>상단 지표는 각 영역의 조치·승인 여부와 비공개 표식 노출 횟수를 셉니다. 표의 일치 여부는 이력과 관련 판정까지 대조합니다.</p>
+<p>영역마다 수정과 재발을 두 번에 나누어 확인해 총 ${runs}회 실행했습니다. 각 영역은 대표 조건 한 가지로 평가했습니다.</p>
+</footer>
+</main>
+</body>
+</html>

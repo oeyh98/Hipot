@@ -36,6 +36,7 @@ claude --plugin-dir ./guard
 | `$guard:init 미리보기` | `/guard:init 미리보기` | 만들 파일과 빠진 자료를 확인한다. 파일은 만들지 않는다. |
 | `$guard:init` | `/guard:init` | 새 작업 폴더에 기능 목록을 만들고 검사 범위를 확인한다. |
 | `$guard:lab` | `/guard:lab` | 자료 분리 규칙 세 가지를 비교한다. 가상 회원 2명이 가입한 뒤 기존 관리자 2명과 함께 로그인해 A·B사 견적서를 조회한다. |
+| `$guard:review evaluate` | `/guard:review evaluate` | [Guard 자체 평가](#guard-자체-평가)로 12개 영역에서 판정과 이력이 가상 사례의 기대값에 맞는지 확인한다. |
 | `$guard:gitleaks` | `/guard:gitleaks` | [기존 Gitleaks 보고서](#gitleaks-보고서-연결)를 키·파일 목록에 연결한다. |
 | `$guard:review demo gitleaks` | `/guard:review demo gitleaks` | 소스와 빌드에서 발견된 키의 보류·차단·허용을 구분한다. |
 | `$guard:review demo apps` | `/guard:review demo apps` | 고객용 웹, 관리자 웹, 공유 페이지, 위젯의 누락과 조치 순서를 비교한다. |
@@ -71,6 +72,34 @@ python3 -I -B scripts/review.py --demo-fix
 python3 -I -B scripts/review.py --demo-document
 python3 -I -B scripts/review.py --demo --html demo.html
 ```
+
+## Guard 자체 평가
+
+`$guard:review evaluate` 또는 `/guard:review evaluate`를 실행한다. **결과 저장해줘**를 덧붙이면 새 `evaluation-…/` 폴더에 `evaluation.html`과 `evaluation.json`을 만든다. HTML에서 영역을 펼치면 가상 위반 조건, 기대 판정과 실제 판정을 볼 수 있다. 불일치한 영역은 처음부터 펼쳐진다.
+
+아래 명령은 이 폴더에서 실행한다. 저장하지 않으면 콘솔에 요약과 불일치한 항목만 표시한다.
+
+```sh
+python3 -I -B scripts/review.py --evaluate
+python3 -I -B scripts/review.py --evaluate --save-to "$PWD/outputs"
+```
+
+[동봉한 가상 자료](scripts/guard_cases.py)로 각 영역의 대표 조건 하나씩을 평가한다. 임시 폴더에 합성 입력을 만들고 일반 검토와 같은 판정·이력·출력 코드를 실행한다. 작업 폴더의 `security-reports/`와 과거 원장을 읽지 않는다. 평가 결과를 서비스 원장으로 가져올 수 없다.
+
+| 평가 기준 1판 | 기대하는 동작 |
+|---|---|
+| 위반 탐지 | 정상 기록에서 관찰값 하나를 바꾸면 해당 영역에서 조치가 필요하고 새 문제가 생긴다. |
+| 정상 판정 | 같은 승인 조건에서 정상 이용은 허용하고 신규 문제를 만들지 않는다. |
+| 근거 누락 | 위반에 해당한 관찰값을 빼면 증빙 보완을 요구하고 기존 문제를 열어 둔다. |
+| 범위 준수 | 고객용 웹의 결과를 관리자 웹의 통과 기록으로 대체해도 기존 문제를 닫지 않는다. |
+| 검사 지속 | 웹 기록 한 항목이 빠져도 다른 영역의 위반은 보고한다. 웹 위반 사례에서는 고객사 격리 기록 한 항목을 뺀다. |
+| 수정·재발 | 누락 이후 새 실행에서 정상 근거가 들어오면 해결로, 같은 위반이 다시 나타나면 재발로 기록한다. 두 판정을 모두 맞혀야 한다. |
+
+**결과 읽기** · 12개 영역에서 여섯 가지 기준을 대조한다. 수정과 재발을 각각 실행해 총 84회 판정하고 72개 조합을 채점한다. 위반 탐지 수는 해당 영역의 보호 조치 수정 건수다. 정상 오탐은 정상 기록에 보호 조치 수정이나 기능 복구를 요구한 경우다. 누락·다른 앱 오승인은 해당 영역을 기준 충족으로 표시한 경우다. 표식 노출은 실행·산출물·서버 전용 참조에 쓰인 가상 표식이 콘솔, JSON 원장, HTML 중 하나라도 나타난 실행 횟수다.
+
+표의 일치 수는 영역 판정과 해당 이력의 상태·변경 유형, 관련 웹 권고와 별도 누락, 표식 보호까지 대조한다. 실서비스의 탐지율, 모델 응답, 실제 파일 접근 범위는 이 평가로 측정하지 않는다. JSON의 `guard_version`과 `suite_version`은 제품 버전과 평가 기준을 구분한다.
+
+**종료 코드** · 0은 전부 일치, 1은 불일치, 2는 사용법·평가 입력·저장 오류다. 오류로 평가를 마치지 못하면 부분 점수를 내지 않는다. `--evaluate`는 실제 입력 경로, `--previous`, `--apps`, 데모, 실습, `--ci-accounts`와 함께 쓸 수 없다.
 
 ## 프로젝트 초기 설정
 

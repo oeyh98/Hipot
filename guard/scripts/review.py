@@ -595,14 +595,16 @@ def save_file(path, content):
         stream.write(content)
 
 
-def archive(folder, report, demo, document):
+def output_folder(folder, prefix, now):
     require(
         folder.is_absolute() and not folder.is_symlink(),
         "저장 위치로 일반 폴더의 절대 경로가 필요합니다.",
     )
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-    now = datetime.now(timezone.utc)
-    run = Path(tempfile.mkdtemp(prefix=now.strftime("review-%Y%m%d-%H%M%S-"), dir=folder))
+    return Path(tempfile.mkdtemp(prefix=now.strftime(prefix + "-%Y%m%d-%H%M%S-"), dir=folder))
+
+
+def ledger_data(report, demo, now):
     rows = []
     for issue in report.issues:
         rows.append(
@@ -618,7 +620,7 @@ def archive(folder, report, demo, document):
                 "evidence": issue.evidence or None,
             }
         )
-    ledger = {
+    return {
         "version": VERSION,
         "history": asdict(report.history) if report.history else None,
         "account_gate": asdict(report.gate) if report.gate else None,
@@ -659,9 +661,46 @@ def archive(folder, report, demo, document):
         "rejected": report.rejected,
         "issues": rows,
     }
+
+
+def archive(folder, report, demo, document):
+    now = datetime.now(timezone.utc)
+    run = output_folder(folder, "review", now)
+    ledger = ledger_data(report, demo, now)
     save_file(run / "ledger.json", json.dumps(ledger, indent=2, ensure_ascii=False) + "\n")
     save_file(run / "report.html", document)
     print(f"저장 폴더 — {run.name} (ledger.json, report.html)")
+
+
+def evaluation_trial(directory, previous):
+    from contextlib import redirect_stdout
+    from io import StringIO
+
+    from guard_cases import MARKER
+
+    report = review(directory, previous=previous)
+    record = ledger_data(report, True, datetime.now(timezone.utc))
+    lines = summary(report.issues, report.sources, report.rejected)
+    with redirect_stdout(StringIO()) as out:
+        console(report, lines, True)
+    surfaces = (out.getvalue(), json.dumps(record), html_report(report, lines, True))
+    return record, any(MARKER in text for text in surfaces)
+
+
+def evaluate_plugin(args):
+    from guard_evaluation import evaluate, render, summary_lines
+
+    result = evaluate(evaluation_trial)
+    if args.save_to:
+        folder = output_folder(args.save_to, "evaluation", datetime.now(timezone.utc))
+        save_file(folder / "evaluation.json", json.dumps(result, indent=2, ensure_ascii=False) + "\n")
+        save_file(folder / "evaluation.html", render(result))
+        print(f"저장 폴더 — {folder.name} (evaluation.json, evaluation.html)")
+    elif args.html:
+        require(args.html.suffix.lower() == ".html", "출력 경로는 .html로 끝나야 합니다.")
+        save_file(args.html, render(result))
+    print(*summary_lines(result), sep="\n")
+    return 0 if result["matched"] == result["total"] else 1
 
 
 def main():
@@ -675,6 +714,9 @@ def main():
         help="비교할 이전 검사 원장 파일 (기본 입력 폴더의 previous-ledger.json)",
     )
     demos = parser.add_mutually_exclusive_group()
+    demos.add_argument(
+        "--evaluate", action="store_true", help="가상 기록으로 12개 영역의 Guard 판정 평가"
+    )
     demos.add_argument("--apps", action="store_true", help="배포 목록 전체의 앱별 자료 비교")
     for name, label in {
         "": "웹 키 검사",
@@ -698,6 +740,8 @@ def main():
     output.add_argument("--html", type=Path, help="새 HTML 파일로 저장")
     output.add_argument("--save-to", type=Path, help="지정 폴더에 이번 검토의 JSON 원장과 HTML 저장")
     args = parser.parse_args()
+    if args.evaluate and (args.directory or args.previous or args.ci_accounts or args.lab):
+        parser.error("Guard 자체 평가는 실제 자료·이전 원장·계정 CI·실습과 섞을 수 없습니다.")
     demo = args.example is not None
     if args.previous is not None and (demo or args.lab):
         parser.error("이전 원장을 예시·실습과 함께 사용할 수 없습니다.")
@@ -718,6 +762,8 @@ def main():
         folder = {"apps": "multi", "gitleaks": "scanner"}.get(args.example, args.example)
         directory = ROOT / "examples" / folder
     try:
+        if args.evaluate:
+            return evaluate_plugin(args)
         require(not directory.is_symlink(), "입력 폴더 심볼릭 링크는 지원하지 않습니다.")
         if args.example == "history":
             first = review(directory / "first")
