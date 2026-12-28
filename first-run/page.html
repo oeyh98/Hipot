@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-@@HASH@@'; base-uri 'none'; form-action 'none'">
+<title>Guard · 첫 화면 5분 실습</title>
+<style>
+:root { color-scheme:light; --ink:#102d29; --muted:#536863; --line:#cddad5; --green:#126249; --paper:#f5f7f3; --mint:#baffcf }
+* { box-sizing:border-box }
+[hidden] { display:none!important }
+body { margin:0; background:var(--paper); color:var(--ink); font:16px/1.65 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",sans-serif; word-break:keep-all; overflow-wrap:anywhere }
+header,main,footer { width:min(1020px,91%); margin:auto }
+header,footer,.actions,.assessment,.bar,.brand,.record { display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap }
+header { padding:22px 0; border-bottom:1px solid var(--line) }
+.brand { gap:10px; font:750 24px/1 system-ui; letter-spacing:-.045em }
+.brand svg { width:30px; fill:var(--green) }
+header small,footer,.note,.assessment,.record { color:var(--muted); font-size:14px }
+main { padding:clamp(24px,5vw,64px) 0 }
+footer { border-top:1px solid var(--line); padding:18px 0 30px }
+h1,h2,p,ul { margin:0 }
+h1,h2 { line-height:1.32; letter-spacing:-.04em }
+h1 { font-size:clamp(25px,3.5vw,36px); text-wrap:balance }
+h2 { font-size:20px }
+h1:focus { outline:none }
+button,select { border:1px solid transparent; border-radius:9px; background:var(--green); color:white; font:inherit; font-weight:650; cursor:pointer; padding:11px 20px; min-height:46px }
+button:hover:not(:disabled) { background:#0b4937; color:white }
+button:disabled { cursor:default; opacity:.8 }
+button.secondary,select { background:white; color:var(--ink); border-color:#9ab6a9 }
+button.plain { background:transparent; color:var(--muted) }
+select { padding:6px 10px; min-height:40px }
+:focus-visible { outline:3px solid #2469c9; outline-offset:4px }
+.eyebrow,.steps,.bar,pre,code,.stat b { font-family:ui-monospace,"SFMono-Regular",Consolas,monospace }
+.eyebrow,.bar { font-size:14px; letter-spacing:.04em; color:var(--green); font-weight:700 }
+#intro { display:grid; grid-template-columns:1.2fr 1fr; align-items:center; gap:7% }
+#intro h1 { font-size:clamp(36px,4.6vw,55px); line-height:1.21; margin:18px 0 }
+#intro p { max-width:430px; color:var(--muted); font-size:17px }
+#start { margin-top:30px; display:flex; align-items:center; gap:34px; padding:14px 26px }
+#start span { font:22px/1 system-ui }
+aside { background:var(--ink); color:white; border-radius:20px; padding:clamp(24px,4vw,36px) }
+aside .eyebrow { color:var(--mint) }
+.steps { display:flex; align-items:center; gap:6px }
+.steps i { border-radius:2px; background:var(--line); width:42px; height:5px }
+.steps i.active { background:var(--green) }
+ol { list-style:none; padding:0; margin:0 }
+aside li { display:flex; gap:20px; align-items:baseline; padding:21px 0; border-bottom:1px solid #34524a }
+aside li:last-child { padding-bottom:0; border:none }
+aside b { flex:none; color:var(--mint); font:500 14px/1.5 ui-monospace,monospace }
+aside small { display:block; color:#caddd5; font-size:14px; line-height:1.6; margin-top:3px }
+.bar { position:sticky; top:0; z-index:1; background:var(--paper); padding:8px 0; margin-bottom:16px; border-bottom:1px solid var(--line) }
+.bar:focus { outline:none }
+.bar .steps { margin-right:auto }
+article>p { margin:18px 0 8px; color:var(--muted) }
+pre { margin:12px 0 0; background:#102d29; color:#f0f7f1; padding:20px 24px; border-radius:12px; white-space:pre-wrap; line-height:1.7; font-size:14px }
+pre::first-line { color:var(--mint); font-weight:650 }
+code { font-size:.92em; font-weight:600 }
+.prompt { margin:24px 0 18px; padding-left:18px; border-left:4px solid var(--green) }
+.prompt strong { font-size:20px; letter-spacing:-.025em }
+.prompt p { margin-top:3px; color:var(--muted) }
+.actions { padding-top:16px; border-top:1px solid var(--line) }
+.record button { padding:8px 14px; font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",sans-serif }
+#marked:empty { display:none }
+input { accent-color:var(--green); width:19px; height:19px; vertical-align:middle; margin:0 7px 2px 0 }
+label { cursor:pointer }
+#result h1 { margin:12px 0 }
+.stats { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin:26px 0 14px }
+.stat { padding:18px 22px; color:#caddd5; background:var(--ink); border-radius:12px; font-size:14px }
+.stat b { display:block; margin-top:7px; color:var(--mint); font-size:26px }
+#result li { padding:24px 0; border-top:1px solid var(--line) }
+#result li p { margin:9px 0 14px }
+#result ol { margin-top:24px }
+.assessment { gap:9px }
+#summary { padding:20px; border:1px solid var(--line); border-radius:12px; background:white }
+#summary pre { margin-bottom:10px; user-select:all; background:#eff5f0; color:var(--ink); padding:14px }
+#summary pre::first-line { color:var(--ink) }
+#reset { margin-top:16px }
+@media (max-width:760px) {
+  #intro { display:flex; flex-direction:column; align-items:stretch; gap:26px }
+  header,footer { padding:16px 0; gap:6px }
+  #intro p { font-size:16px }
+  aside li { padding:15px 0 }
+  #start { margin-top:22px }
+  pre { padding:14px; font-size:13px }
+  .stats { grid-template-columns:1fr; gap:6px }
+  .stat { display:flex; justify-content:space-between; align-items:center; padding:12px 15px }
+  .stat b { font-size:19px; margin:0 }
+  .bar .steps { display:none }
+  .bar { gap:6px; font-size:13px }
+  .record button { padding:8px 10px }
+  .actions { flex-direction:column; align-items:stretch }
+  .actions div { display:flex; justify-content:flex-end; flex-wrap:wrap; gap:6px }
+  .actions button { padding:10px 13px }
+  .assessment { align-items:flex-start; flex-direction:column }
+  .assessment label { display:flex; flex-wrap:wrap; align-items:center; gap:8px }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><svg viewBox="0 0 32 36" aria-hidden="true"><path fill-rule="evenodd" d="M16 1 30 6v11q0 11-14 18Q2 28 2 17V6zm0 6L8 10v7q0 6 8 11a17 17 0 0 0 8-12h-9v5h3l-2 1-3-4v-5l8-3z"/></svg>Guard</div>
+  <small>첫 화면 5분 실습</small>
+</header>
+<main>
+  <section id="intro">
+    <div>
+      <div class="eyebrow">가상 프로젝트 &nbsp; / &nbsp; 3문항</div>
+      <h1>이 결과를 보고<br>팀에 뭐라고 할까?</h1>
+      <p>쇼핑몰 배포를 준비하는 동료가 Guard 실행 결과를 보내 왔어요. 어디까지 확인했고 다음에 뭘 해야 할지 동료에게 한두 문장으로 설명해 보세요.</p>
+      <button id="start" disabled>실습 시작 <span aria-hidden="true">→</span></button>
+      <noscript>이 파일은 브라우저에서 자바스크립트를 켜고 열어 주세요.</noscript>
+    </div>
+    <aside aria-label="진행 방법">
+      <div class="eyebrow">진행 방법</div>
+      <ol>
+        <li><b>01</b><div>결과를 읽고 직접 말해 보세요.<small>시작을 누르면 시간이 흐릅니다. 5분이 지나도 계속할 수 있어요.</small></div></li>
+        <li><b>02</b><div>다음에 할 일을 처음 말한 순간<small>화면 위의 ‘첫 행동을 말했어요’를 한 번만 누르세요. 각 문항 아래에서 도움 여부와 답변 여부를 표시하세요.</small></div></li>
+        <li><b>03</b><div>마지막에 해설과 비교하세요.<small>답변을 녹음하거나 입력하지 않아요. 결과는 새로고침하면 사라집니다.</small></div></li>
+      </ol>
+    </aside>
+  </section>
+  <section id="exercise" hidden>
+    <div class="bar" tabindex="-1" role="group" aria-labelledby="position">
+      <span id="position"></span>
+      <div class="steps" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="record">
+        <button id="mark" class="secondary">첫 행동을 말했어요</button>
+        <span id="marked" role="status"></span>
+      </div>
+    </div>
+    @@CASES@@
+    <div class="actions">
+      <label><input type="checkbox" id="help" autocomplete="off">이 문항에서 도움을 받았어요</label>
+      <div><button id="skip" class="plain">모르겠어요</button> <button id="done">답변 완료</button></div>
+    </div>
+  </section>
+  <section id="result" hidden>
+    <div class="eyebrow">실습 결과 &nbsp; / &nbsp; 자기 평가</div>
+    <h1 tabindex="-1">내 설명과 비교해 보세요</h1>
+    <p>다음 행동과 그 이유까지 설명했는지 각 문항에서 표시해 보세요.</p>
+    <div class="stats">
+      <div class="stat">첫 행동 표시까지<b id="first"></b></div>
+      <div class="stat">실습 종료까지<b id="duration"></b></div>
+      <div class="stat">5분 안에 답한 문항<b id="count"></b></div>
+    </div>
+    <p class="note" id="timing"></p>
+    <ol>@@SOLUTIONS@@</ol>
+    <div id="summary">
+      <h2>실습 기록</h2>
+      <pre id="report" tabindex="0"></pre>
+      <p class="note">필요하면 기록만 선택해 복사하세요. 헷갈린 표현은 진행자에게 따로 알려 주세요.</p>
+    </div>
+    <button class="secondary" id="reset">처음으로 돌아가기</button>
+  </section>
+</main>
+<footer><span>Guard @@VERSION@@ 결과 발췌</span><span>오프라인 실습 · 응답 저장 및 전송 없음</span></footer>
+<script>
+"use strict";
+const byId = id => document.getElementById(id);
+const cases = Array.from(document.querySelectorAll("article"));
+const rows = Array.from(document.querySelectorAll("#result li"));
+const answers = [];
+let start, mark = null;
+const elapsed = () => performance.now() - start;
+const pad = n => String(n).padStart(2, "0");
+function time(ms) {
+  const seconds = Math.ceil(ms / 1000);
+  return pad(Math.floor(seconds / 60)) + ":" + pad(seconds % 60);
+}
+function focusTitle(section) {
+  section.querySelector("h1").focus({preventScroll: true});
+  window.scrollTo(0, 0);
+}
+function showCase() {
+  const index = answers.length;
+  byId("position").textContent = "문항 " + pad(index + 1) + " / 03";
+  document.querySelectorAll(".steps i").forEach((step, n) => step.classList.toggle("active", n <= index));
+  byId("help").checked = false;
+  cases[index].hidden = false;
+  document.querySelector(".bar").focus({preventScroll: true});
+  window.scrollTo(0, 0);
+}
+function summarize() {
+  const skipped = answers.some(a => !a.done);
+  const lines = [
+    "Guard 첫 화면 실습 · 호스트 해당 없음 · 자기 평가",
+    "첫 행동 " + (mark ? time(mark.ms) + " (" + mark.number + "번)" : "미기록"),
+    "실습 종료 " + byId("duration").textContent + (skipped ? " · 미답변 있음" : " · 모두 답변"),
+    byId("timing").textContent
+  ];
+  rows.forEach((row, i) => {
+    const choice = answers[i].done ? " · " + row.querySelector("select").value : "";
+    lines.push((i + 1) + "번 · " + row.querySelector("span").textContent + choice);
+  });
+  byId("report").textContent = lines.join("\n");
+}
+function finish() {
+  byId("exercise").hidden = true;
+  byId("first").textContent = mark ? time(mark.ms) : "미기록";
+  byId("duration").textContent = time(answers[answers.length - 1].ms);
+  const missing = [];
+  answers.forEach((a, i) => {
+    if (!a.done || a.ms > 300000) missing.push((i + 1) + "번");
+    const row = rows[i], select = row.querySelector("select");
+    row.querySelector("span").textContent = (a.done ? "답변" : "미답변") +
+        (a.help ? " · 도움 받음" : " · 도움 없음") + " · " + time(a.ms) + " 경과";
+    row.querySelector("label").hidden = !a.done;
+    select.selectedIndex = 0;
+    select.onchange = summarize;
+  });
+  byId("count").textContent = (answers.length - missing.length) + " / 3";
+  byId("timing").textContent = "5분 안에 답하지 못한 문항 · " + (missing.join(", ") || "없음");
+  summarize();
+  byId("result").hidden = false;
+  focusTitle(byId("result"));
+}
+function advance(done) {
+  const ms = elapsed();
+  cases[answers.length].hidden = true;
+  answers.push({done, ms, help: byId("help").checked});
+  if (answers.length === cases.length) finish();
+  else showCase();
+}
+byId("start").onclick = () => {
+  byId("intro").hidden = true;
+  byId("exercise").hidden = false;
+  showCase();
+  start = performance.now();
+};
+byId("mark").onclick = () => {
+  mark = {ms: elapsed(), number: answers.length + 1};
+  byId("mark").hidden = true;
+  byId("marked").textContent = "첫 행동 기록 완료";
+  cases[answers.length].querySelector("h1").focus({preventScroll: true});
+};
+byId("done").onclick = () => advance(true);
+byId("skip").onclick = () => advance(false);
+byId("reset").onclick = () => location.reload();
+byId("start").disabled = false;
+</script>
+</body>
+</html>
