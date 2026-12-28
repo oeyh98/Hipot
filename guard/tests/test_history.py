@@ -86,6 +86,7 @@ class HistoryTests(unittest.TestCase):
         (saved,) = output.iterdir()
         raw = (saved / "ledger.json").read_text()
         html = (saved / "report.html").read_text()
+        self.display = (proc.stdout, html)
         self.assertNotIn(PRIVATE, raw + html)
         ledger = json.loads(raw)
         self.assertEqual(ledger["version"], 13)
@@ -108,7 +109,7 @@ class HistoryTests(unittest.TestCase):
                 "ongoing": "지속 항목부터",
                 "pending": "비교에 필요한 자료",
                 "resolved": "해결로 표시된 검사",
-                None: "비교할 변화가 없습니다",
+                None: "기록된 지적의 상태 변동은 없습니다",
             }[priority]
             for content in (html, proc.stdout):
                 self.assertIn("재검사 안내 · " + hint, content)
@@ -881,6 +882,80 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(sum(two["history"]["counts"].values()), 1)
         three = self.review(multiple(3, ["other-web"]), two)
         self.assertEqual(len(changes(three, "pending")), 1)
+
+    @staticmethod
+    def coverage_inputs():
+        examples = samples("")
+        inputs = {
+            name: examples[name] for name in ("deployment.json", "coverage.json", "key-policy.json")
+        }
+        for name, key in (("deployment.json", "targets"), ("coverage.json", "results")):
+            inputs[name][key] = inputs[name][key][:1]
+        return inputs
+
+    def test_record_counts_are_not_a_fix_or_a_change_to_the_release_decision(self):
+        files = self.coverage_inputs()
+        web = files["coverage.json"]["results"][0]["web"]
+        observed = dict(web)
+        web.clear()
+        first = self.review(files)
+        self.assertEqual(first["keys"]["decision"], "hold")
+        web.update(
+            {
+                k: v
+                for k, v in observed.items()
+                if k not in ("source", "module", "history", "public_env", "build_config")
+            }
+        )
+        second = self.review(files, first, cli=True)
+        self.assertEqual(second["keys"]["decision"], "hold")
+        self.assertEqual(sum(second["history"]["counts"].values()), 0)
+        for text in self.display:
+            self.assertIn("브라우저 기록 0/7 → 7/7 · 변경 검토 기록 0/5", text)
+            self.assertEqual(text.count("브라우저 기록"), 1)
+            self.assertIn("기록된 지적의 상태 변동은 없습니다", text)
+        web.pop("api")
+        web["source"] = []
+        self.review(files, second)
+        for text in self.display:
+            self.assertIn("브라우저 기록 7/7 → 6/7 · 변경 검토 기록 0/5 → 1/5", text)
+
+    def test_missing_or_untrusted_coverage_never_invents_prior_results(self):
+        files = self.coverage_inputs()
+        first = self.review(files)
+        files["coverage.json"]["results"][0]["web"].pop("api")
+        for change in (
+            lambda row: row["keys"].pop("surfaces"),
+            lambda row: row["keys"]["surfaces"][0]["browser"].update(api=PRIVATE),
+            lambda row: row["keys"]["surfaces"][0]["browser"].update(api=False),
+            lambda row: row["keys"]["surfaces"][0].update(status="conflict"),
+            lambda row: row["scope"]["targets"][0].update(environment=PRIVATE),
+            lambda row: row["scope"]["targets"][0].update(evidence=[]),
+            lambda row: row["scope"]["targets"][0].update(evidence=[1, 2]),
+            lambda row: row["scope"]["targets"][0].update(evidence=[PRIVATE]),
+            lambda row: row["scope"]["targets"][0].update(evidence=[True]),
+            lambda row: row["scope"]["targets"][0].update(evidence=[9]),
+            lambda row: row["scope"]["targets"][0].update(build=41),
+            lambda row: row["scope"]["targets"][0].update(rule_version=2),
+        ):
+            prev = deepcopy(first)
+            change(prev)
+            result = self.review(files, prev)
+            self.assertEqual(result["keys"]["decision"], "hold")
+            for text in self.display:
+                self.assertIn("이전 범위 비교 불가", text)
+                self.assertNotIn("브라우저 기록 7/7 →", text)
+
+    def test_coverage_matches_app_and_environment_when_target_order_changes(self):
+        files = samples("multi")
+        first = self.review(files)
+        files["deployment.json"]["targets"].reverse()
+        files["coverage.json"]["results"][0]["web"].pop("api")
+        result = self.review(files, first)
+        self.assertEqual(result["keys"]["decision"], "block")
+        for text in self.display:
+            self.assertIn("대상 4번 고객용 웹 · 운영 · 빌드 42 · 브라우저 기록 7/7 → 6/7", text)
+            self.assertNotIn("관리자 웹 · 운영 · 빌드 42 · 브라우저 기록 7/7 → 6/7", text)
 
     def test_web_block_hold_clear_block(self):
         def web(build, decision):

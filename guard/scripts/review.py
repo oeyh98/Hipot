@@ -35,7 +35,7 @@ from guard_gitleaks import read_scans  # noqa: E402
 from guard_history import EVENTS, NOTE, VERSION, History, Tracker, read_previous, read_scope  # noqa: E402
 import guard_impact  # noqa: E402
 from guard_inputs import choice, identifier, load, require  # noqa: E402
-from guard_keys import KeyReview, assess_web  # noqa: E402
+from guard_keys import HEADLINES, KeyReview, assess_web, coverage_lines  # noqa: E402
 from guard_project import LABELS, ProjectPlan, read_inventory  # noqa: E402
 from guard_revocation import result_rows as revocation_rows  # noqa: E402
 from guard_scope import Scope, compare_scope  # noqa: E402
@@ -255,6 +255,17 @@ class Review:
     redacted: bool
     history: Optional[History] = None
     gate: Optional[AccountGate] = None
+    coverage_notes: tuple = ()
+
+    def highlights(self):
+        if self.gate:
+            yield self.gate.describe()
+            if self.keys:
+                yield "웹 키 검사 · " + HEADLINES[self.keys.decision] + " (계정 CI와 별도)"
+        if self.coverage_notes:
+            yield from self.coverage_notes
+            if self.history and self.history.compared:
+                yield "기록 수는 제출 범위를 나타냅니다. 지적의 해결 여부와 산출물의 동일성은 별도 확인이 필요합니다."
 
     def presentation(self):
         lines, note = self.release_summary()
@@ -321,7 +332,7 @@ class Review:
             lines, note = self.scope.summary(), SCOPE_NOTE
         else:
             scope_lines = self.scope.summary(recommend=False)
-            lines, note = self.keys.summary(), WEB_NOTE
+            lines, note = self.keys.summary(include_surfaces=not self.coverage_notes), WEB_NOTE
             if self.keys.decision == "hold" and self.scope.state != "complete":
                 lines[0] = f"배포 보류 · {scope_lines.pop(0)}"
             lines.extend(scope_lines)
@@ -517,9 +528,9 @@ def console(report, lines, demo):
     if demo:
         print("[가상 예시]")
     headline, details, records, note = report.presentation()
-    if report.gate:
-        details = [report.gate.describe(), *details]
     print(headline)
+    for item in report.highlights():
+        print(item)
     if report.history and report.history.compared:
         print("이전 검사와 비교 · " + report.history.summary())
         print("재검사 안내 · " + report.history.next_step())
@@ -741,8 +752,7 @@ def html_report(report, lines, demo):
             )
         details = [line for line in details if line not in record["details"]]
         records = [line for line in records if line not in record["details"]]
-    if report.gate:
-        details = [report.gate.describe(), *details]
+    details = [*report.highlights(), *details]
     cards = []
     for i, issue in enumerate(report.issues, 1):
         first = issue.findings[0]
@@ -786,6 +796,7 @@ def html_report(report, lines, demo):
     if (
         report.keys
         and report.keys.impacts
+        and not report.coverage_notes
         and not any(
             (
                 report.project,
@@ -1075,12 +1086,13 @@ def main():
         if args.evaluate:
             return evaluate_plugin(args)
         require(not directory.is_symlink(), "입력 폴더 심볼릭 링크는 지원하지 않습니다.")
+        baseline = None
         if args.example == "history":
             first = review(directory / "first")
             second = review(directory / "second", previous=asdict(first.history))
             previous = asdict(second.history)
         else:
-            previous = read_previous(directory, args.previous)
+            previous, baseline = read_previous(directory, args.previous)
         junit_stream = getattr(sys.stdin, "buffer", None) if args.junit_stdin else None
         require(
             not args.junit_stdin or junit_stream is not None,
@@ -1094,6 +1106,8 @@ def main():
         )
         if args.ci_accounts:
             report.gate = account_gate(report)
+        if report.keys and (report.gate or baseline):
+            report.coverage_notes = tuple(coverage_lines(report.scope, report.keys, baseline))
         lines = summary(report.issues, report.sources, report.rejected)
         if args.save_to:
             archive(args.save_to, report, demo, html_report(report, lines, demo))

@@ -507,6 +507,10 @@ class CITests(unittest.TestCase):
         data, out = self.run_gate(0)
         self.assertEqual(data["keys"]["decision"], "block")
         self.assertIn("배포 차단", out)
+        for text in (out, self.html.split("</section>")[0]):
+            self.assertIn("종료 코드 0", text)
+            self.assertIn("웹 키 검사 · 배포 차단", text)
+            self.assertIn("계정 CI와 별도", text)
         deployment["targets"].append(customer)
         data, _ = self.run_gate(3)
         self.assertEqual(data["account_gate"]["pending"], 1)

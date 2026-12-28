@@ -112,6 +112,7 @@ def valid_token(value):
 
 
 def read_previous(directory, path):
+    """Load one ledger once. Only validated history is passed to the decision engine."""
     default = directory / PREVIOUS
     if path is not None:
         require(
@@ -121,7 +122,7 @@ def read_previous(directory, path):
     raw = read_bytes(path if path is not None else default, label=PREVIOUS)
     if raw is None:
         require(path is None, "지정한 이전 원장 파일이 없습니다.")
-        return None
+        return None, None
     data = parse_json(raw, PREVIOUS)
     require(
         isinstance(data, dict) and type(data.get("version")) is int and data["version"] == VERSION,
@@ -232,7 +233,7 @@ def read_previous(directory, path):
         require(not totals["baseline"], INVALID)
     else:
         require(not sum(history["counts"].values()), INVALID)
-    return history
+    return history, data
 
 
 def read_scope(directory):
@@ -300,7 +301,9 @@ class History:
         """Prioritize a change without treating silence or missing evidence as a fix."""
         event = next((key for key in EVENTS if self.counts[key]), None)
         if not event:
-            return "비교할 변화가 없습니다. 이번 검사 범위와 미확인 항목을 확인하세요."
+            return (
+                "기록된 지적의 상태 변동은 없습니다. 이번 검사 범위와 미확인 항목은 별도로 확인하세요."
+            )
         if event == "pending":
             return (
                 "비교에 필요한 자료를 보완하세요. 아래 사유가 해소될 때까지 마지막 판정을 유지합니다."

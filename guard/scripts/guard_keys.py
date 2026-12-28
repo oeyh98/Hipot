@@ -3,6 +3,7 @@
 from dataclasses import dataclass, field
 
 from guard_gitleaks import scan_summary
+from guard_scope import APPS, ENVIRONMENTS
 from guard_web import BROWSER, CHANGE
 
 PURPOSE = {"server": "서버 전용", "public": "공개용", "unknown": "용도 미확인"}
@@ -83,7 +84,7 @@ class KeyReview:
     surfaces: list
     impacts: list = field(default_factory=list)
 
-    def summary(self):
+    def summary(self, *, include_surfaces=True):
         lines = [HEADLINES[self.decision]]
         if self.decision == "block":
             lines.append(
@@ -93,12 +94,89 @@ class KeyReview:
         if self.scans:
             lines.extend(scan_summary(scan) for scan in self.scans)
             lines.append("Gitleaks의 발견 건수만으로 파일·브라우저 검사를 완료할 수 없습니다.")
-        lines.extend(item.describe() for item in self.surfaces)
+        if include_surfaces:
+            lines.extend(item.describe() for item in self.surfaces)
         lines.extend(self.gaps)
         if self.gaps:
             lines.append("누락된 검사 근거를 보완하세요.")
         lines.extend(item.describe() for item in self.findings if item.decision == "allowed")
         return lines
+
+
+def previous_coverage(ledger):
+    """Read optional presentation data only. Never use these counts for a release decision."""
+    if (
+        not ledger
+        or not isinstance(ledger.get("keys"), dict)
+        or not isinstance(ledger.get("scope"), dict)
+    ):
+        return {}
+    targets = ledger["scope"].get("targets")
+    surfaces = ledger["keys"].get("surfaces")
+    submitted = ledger["scope"].get("submitted")
+    if type(submitted) is not int or submitted < 1:
+        return {}
+    if not isinstance(targets, list) or not isinstance(surfaces, list) or len(targets) != len(surfaces):
+        return {}
+    found = {}
+    for number, (target, surface) in enumerate(zip(targets, surfaces), 1):
+        if not isinstance(target, dict) or not isinstance(surface, dict):
+            return {}
+        app, env = target.get("app"), target.get("environment")
+        if app not in APPS.values() or env not in ENVIRONMENTS.values():
+            continue
+        if (app, env) in found:
+            return {}
+        found[app, env] = None
+        evidence = target.get("evidence")
+        if (
+            type(target.get("number")) is not int
+            or target["number"] != number
+            or not isinstance(evidence, list)
+            or len(evidence) != 1
+            or type(evidence[0]) is not int
+            or not 1 <= evidence[0] <= submitted
+            or type(surface.get("target")) is not int
+            or surface["target"] != number
+            or surface.get("app") != app
+            or surface.get("status") != "matched"
+            or any(
+                type(target.get(key)) is not int or target[key] <= 0
+                for key in ("build", "rule_version")
+            )
+        ):
+            continue
+        counts = []
+        for name, fields in (("browser", BROWSER), ("changes", CHANGE)):
+            values = surface.get(name)
+            if not isinstance(values, dict) or values.keys() != fields.keys():
+                break
+            if any(n is not None and (type(n) is not int or n < 0) for n in values.values()):
+                break
+            counts.append(sum(n is not None for n in values.values()))
+        if len(counts) == 2:
+            found[app, env] = (target["build"], target["rule_version"], counts)
+    return found
+
+
+def coverage_lines(scope, keys, ledger):
+    previous = previous_coverage(ledger)
+    for target, surface in zip(scope.targets, keys.surfaces):
+        prior = previous.get((target.app, target.environment))
+        if surface.status != "matched":
+            yield surface.describe()
+            continue
+        if not prior or prior[:2] != (target.build, target.rule_version):
+            yield surface.describe() + (" · 이전 범위 비교 불가" if ledger else "")
+            continue
+        parts = [f"대상 {target.number}번 {target.app} · {target.environment} · 빌드 {target.build}"]
+        for label, old, fields in zip(
+            ("브라우저 기록", "변경 검토 기록"), prior[2], (surface.browser, surface.changes)
+        ):
+            count = sum(n is not None for n in fields.values())
+            change = f"{old}/{len(fields)} → " if old != count else ""
+            parts.append(f"{label} {change}{count}/{len(fields)}")
+        yield " · ".join(parts)
 
 
 def grant_problems(target, policy):

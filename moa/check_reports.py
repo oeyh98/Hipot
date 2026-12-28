@@ -43,6 +43,11 @@ def verify(guard, reports, html, *, browser=False):
             return result
 
         def test_only_measured_areas_pass(self):
+            summary = html.read_text(encoding="utf-8").split("</section>")[0]
+            self.assertIn("웹 키 검사 · 배포 보류", summary)
+            self.assertIn("계정 CI와 별도", summary)
+            self.assertIn("브라우저 기록", summary)
+            self.assertIn("변경 검토 기록", summary)
             confirmed = {
                 key for key, area in ledger["project"]["areas"].items() if area["status"] == "verified"
             }
@@ -100,7 +105,12 @@ def verify(guard, reports, html, *, browser=False):
             self.assertIn("배포 보류", document)
             self.assertIn("모아 빌드 회귀 검사", document)
             self.assertIn("추가 권한·세션 검사 · 판정 가능 20/20건", document)
-            self.assertIn(f"브라우저 기록 {7 if browser else 0}/7 · 변경 검토 기록 0/5", document)
+            previous_browser = r"(?:[0-7]/7 → )?" if ledger["history"]["compared"] else ""
+            previous_changes = r"(?:[0-5]/5 → )?" if ledger["history"]["compared"] else ""
+            self.assertRegex(
+                summary,
+                f"브라우저 기록 {previous_browser}{7 if browser else 0}/7 · 변경 검토 기록 {previous_changes}0/5",
+            )
             self.assertEqual("모아 브라우저 검사" in document, browser)
             if browser:
                 self.assertIn("7/7개 위치 확인", document)
