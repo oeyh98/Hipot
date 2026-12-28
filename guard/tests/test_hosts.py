@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -138,6 +139,30 @@ class HostTests(unittest.TestCase):
             self.assertFalse((folder / "gitleaks").exists())
             self.assertIn("변환 완료", run(convert.replace(" --preview", "")))
             self.assertIn("배포 차단", run(review))
+
+    def test_review_completion_and_account_ci_status_are_distinct(self):
+        doc = (ROOT / "skills/review/SKILL.md").read_text(encoding="utf-8")
+        for flag in ("", " --ci-accounts"):
+            command = f'python3 -I -B "<GUARD>/scripts/review.py"{flag}'
+            self.assertIn(command, doc.splitlines())
+            args = shlex.split(command.replace("<GUARD>", str(ROOT)))[1:]
+            for case, code, decision in (
+                ("project", 0, "프로젝트 검사 범위 · 조치 필요"),
+                ("ci", 1, "보호 조치 수정 필요"),
+                ("multi", 3, "배포 차단"),
+            ):
+                with self.subTest(case=case, flag=flag), TemporaryDirectory() as tmp:
+                    shutil.copytree(ROOT / "examples" / case, Path(tmp) / "security-reports")
+                    run = subprocess.run(
+                        [sys.executable, *args], cwd=tmp, capture_output=True, text=True, timeout=20
+                    )
+                    self.assertEqual(run.returncode, code if flag else 0, run.stdout[:300])
+                    self.assertFalse(run.stderr)
+                    self.assertIn(decision, run.stdout.splitlines()[0])
+                    if flag:
+                        self.assertIn(f"종료 코드 {code}", run.stdout)
+                    else:
+                        self.assertNotIn("CI 계정 회귀 검사", run.stdout)
 
     def test_shared_commands(self):
         with TemporaryDirectory(prefix="guard work ") as temp:
