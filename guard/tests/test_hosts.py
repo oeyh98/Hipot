@@ -86,7 +86,11 @@ class HostTests(unittest.TestCase):
             multiple = work / "multi" / "security-reports"
             multiple.mkdir(parents=True)
             (multiple / "deployment.json").write_bytes((ROOT / "examples/deployment.json").read_bytes())
-            for name, count in (("lab", 1), ("review", 24)):
+            ci = work / "ci" / "security-reports"
+            ci.mkdir(parents=True)
+            for file in ("account-policy.json", "account-checks.json"):
+                (ci / file).write_bytes((ROOT / "examples/project" / file).read_bytes())
+            for name, count in (("lab", 1), ("review", 28)):
                 doc = (ROOT / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
                 commands = re.findall(r"^python3 .+$", doc, re.MULTILINE)
                 self.assertEqual(len(commands), count)
@@ -98,9 +102,12 @@ class HostTests(unittest.TestCase):
                             p.replace("<GUARD>", str(ROOT)).replace("<DATA>", str(work / "data"))
                             for p in parts[1:]
                         ]
+                        cwd = multiple.parent if "--apps" in args else work
+                        if "--ci-accounts" in args:
+                            cwd = ci.parent
                         output = subprocess.check_output(
                             [sys.executable, *args],
-                            cwd=multiple.parent if "--apps" in args else work,
+                            cwd=cwd,
                             text=True,
                             timeout=10,
                         )
@@ -130,6 +137,16 @@ class HostTests(unittest.TestCase):
                         elif "--apps" in args:
                             self.assertIn("기능 목록 연결 0/3", output)
                             self.assertNotIn("[가상 예시]", output)
+                        elif "--ci-accounts" in args:
+                            self.assertIn(
+                                "CI 계정 회귀 검사 · 앱·환경 1개 · 기준 충족 · 종료 코드 0", output
+                            )
+                        elif "--demo-ci" in args:
+                            self.assertIn("[가상 예시]", output)
+                            self.assertIn("account-junit.xml · 계정 시험 4건", output)
+                            self.assertIn("JUnit 시험 오류", output)
+                            self.assertIn("JUnit 미실시", output)
+                            self.assertIn("B사 관리자의 A사 견적서 접근을 차단하세요.", output)
                         elif "--demo-gitleaks" in args:
                             self.assertIn("[가상 예시]", output)
                             self.assertIn("Gitleaks 보고서 2번", output)
@@ -178,4 +195,4 @@ class HostTests(unittest.TestCase):
                             self.assertIn("외부 감사 0건", output)
                             self.assertIn("전체 범위 미확정", output)
             for file in ("report.html", "ledger.json"):
-                self.assertEqual(len(list((work / "data").glob("review-*/" + file))), 12)
+                self.assertEqual(len(list((work / "data").glob("review-*/" + file))), 14)

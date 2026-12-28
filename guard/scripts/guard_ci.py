@@ -1,0 +1,148 @@
+"""Read one dedicated account regression suite. Never execute tests or use account credentials."""
+
+from collections import Counter
+from dataclasses import dataclass
+import re
+from xml.etree import ElementTree as ET
+
+from guard_inputs import identifier, read_bytes, require
+
+JUNIT = "account-junit.xml"
+SUITE_FIELDS = {"project", "app", "environment", "build", "artifact", "source", "run", "rule_version"}
+CASE_FIELDS = {"account", "signup", "login", "tenant", "role", "subject", "read_A", "read_B"}
+RESULTS = {"passed": "통과", "failure": "실패", "error": "시험 오류", "skipped": "미실시"}
+COUNTERS = {"failures": "failure", "errors": "error", "skipped": "skipped"}
+
+
+class SuiteTree(ET.TreeBuilder):
+    def doctype(self, name, pubid, system):
+        raise ValueError(f"{JUNIT}에서 DTD를 사용할 수 없습니다.")
+
+
+def properties(node, fields, label):
+    groups = node.findall("properties")
+    require(len(groups) <= 1, f"{label} properties 중복")
+    values = {}
+    for entry in groups[0] if groups else ():
+        name, value = entry.get("name", ""), entry.get("value")
+        require(
+            entry.tag == "property" and not len(entry) and name.startswith("guard."),
+            f"{label} 전용 property를 확인하세요.",
+        )
+        key = name[6:]
+        require(
+            key in fields and key not in values and value is not None,
+            f"{label}의 속성 이름·중복·값을 확인하세요.",
+        )
+        if key in {"account", "subject", "build", "rule_version"}:
+            require(re.fullmatch(r"[1-9][0-9]{0,8}", value), f"{label} {key}에 양의 정수가 필요합니다.")
+            value = int(value)
+        values[key] = value
+    return values
+
+
+def check_totals(node, outcomes, required):
+    counts = Counter(outcomes.values())
+    expected = {"tests": len(outcomes), **{key: counts[event] for key, event in COUNTERS.items()}}
+    for key, number in expected.items():
+        if required or key in node.attrib:
+            require(node.get(key) == str(number), f"{JUNIT} {key} 집계와 개별 결과를 대조하세요.")
+
+
+def read_junit(directory):
+    raw = read_bytes(directory / JUNIT)
+    if raw is None:
+        return None, None
+    try:
+        text = raw.decode("utf-8-sig")
+        require("\0" not in text, f"{JUNIT} UTF-8 XML을 확인하세요.")
+        root = ET.fromstring(text, parser=ET.XMLParser(target=SuiteTree()))
+    except (ET.ParseError, UnicodeError, LookupError):
+        raise ValueError(f"{JUNIT} UTF-8 XML 문법을 확인하세요.") from None
+    if root.tag == "testsuites":
+        require(len(root) == 1, f"{JUNIT}에는 계정 전용 testsuite 하나가 필요합니다.")
+        suite = root[0]
+    else:
+        suite = root
+    allowed = {"properties", "testcase", "system-out", "system-err"}
+    require(
+        suite.tag == "testsuite" and all(child.tag in allowed for child in suite),
+        f"{JUNIT} 계정 전용 testsuite를 확인하세요.",
+    )
+    # Logs and outcome markers may contain text, never another test or outcome.
+    for element in suite.iter():
+        if element.tag in {"system-out", "system-err", *COUNTERS.values()}:
+            require(not len(element), f"{JUNIT} 실행 결과의 중첩 태그를 확인하세요.")
+    row = properties(suite, SUITE_FIELDS, JUNIT)
+    project = identifier(row, "project", JUNIT)
+    del row["project"]
+    cases = suite.findall("testcase")
+    require(len(cases) <= 4, f"{JUNIT} 한 실행에 A·B사의 회원과 관리자 각 한 명만 제출하세요.")
+    sessions, outcomes = [], {}
+    for n, case in enumerate(cases, 1):
+        label = f"{JUNIT} 시험 {n}번"
+        require(
+            case.get("status", "run") == "run" and "result" not in case.attrib,
+            f"{label} 실행 상태를 확인하세요.",
+        )
+        markers = [
+            child.tag for child in case if child.tag not in ("properties", "system-out", "system-err")
+        ]
+        require(
+            not markers or (len(markers) == 1 and markers[0] in COUNTERS.values()),
+            f"{label} 실패·오류·미실시 표시를 확인하세요.",
+        )
+        outcome = markers[0] if markers else "passed"
+        session = properties(case, CASE_FIELDS, label)
+        account = session.get("account")
+        require(account and account not in outcomes, f"{label} guard.account 누락 또는 중복")
+        outcomes[account] = outcome
+        session["reads"] = {
+            tenant: session.pop("read_" + tenant) for tenant in ("A", "B") if "read_" + tenant in session
+        }
+        sessions.append(session)
+    check_totals(suite, outcomes, True)
+    if root is not suite:
+        check_totals(root, outcomes, False)
+    return {"project": project, "results": [dict(row, sessions=sessions)]}, outcomes
+
+
+@dataclass
+class AccountGate:
+    code: int
+    passed: int
+    failed: int
+    pending: int
+    excluded: int
+
+    def describe(self):
+        label = {0: "기준 충족", 1: "조치 필요", 3: "확인 필요"}[self.code]
+        total = self.passed + self.failed + self.pending + self.excluded
+        return (
+            f"CI 계정 회귀 검사 · 앱·환경 {total}개 · {label} · 종료 코드 {self.code} · "
+            f"통과 {self.passed} · 조치 {self.failed} · 미확인 {self.pending} · 제외 {self.excluded}"
+        )
+
+
+def account_gate(report):
+    """CI opt-in. Missing targets or no applicable, verified account suite must never go green."""
+    if report.apps:
+        targets = [(item.project, item.reports.get("account")) for item in report.apps.targets]
+    else:
+        targets = [(report.project, report.accounts)]
+    counts = Counter()
+    if not report.apps:
+        counts["pending"] = max(0, len(report.scope.targets) - 1)
+    for project, accounts in targets:
+        if accounts and accounts.status in ("fix", "restore"):
+            counts["failed"] += 1
+        elif project and project.features["accounts"] != "used":
+            checks = [task for task in project.areas["02"].tasks if task.feature == "accounts"]
+            excluded = not accounts and checks and checks[0].status == "excluded"
+            counts["excluded" if excluded else "pending"] += 1
+        elif accounts and accounts.status == "verified":
+            counts["passed"] += 1
+        else:
+            counts["pending"] += 1
+    code = 1 if counts["failed"] else 3 if counts["pending"] or not counts["passed"] else 0
+    return AccountGate(code, counts["passed"], counts["failed"], counts["pending"], counts["excluded"])

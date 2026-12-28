@@ -41,6 +41,8 @@ claude --plugin-dir ./guard
 | `$guard:review demo apps` | `/guard:review demo apps` | 고객용 웹, 관리자 웹, 공유 페이지, 위젯의 누락과 조치 순서를 비교한다. |
 | `$guard:review demo project` | `/guard:review demo project` | 기능 목록을 기준으로 12개 영역의 조치·검사 누락·확인 질문과 제외 근거를 확인한다. |
 | `$guard:review demo accounts` | `/guard:review demo accounts` | 8개 조회 중 B사 관리자의 A사 견적서 열람만 잘못 허용됐다. |
+| `$guard:review demo ci` | `/guard:review demo ci` | [JUnit 검사](#계정-회귀-검사와-ci)의 정상·오류·미실시·타사 접근 허용을 구분한다. |
+| `$guard:review ci accounts` | `/guard:review ci accounts` | 계정 회귀 검사만 앱·환경별로 집계하고 CI 종료 코드를 표시한다. |
 | `$guard:review demo sharing` | `/guard:review demo sharing` | 저장된 입력의 표시, 공유 철회 뒤 남은 미리보기, OAuth 연동 해제 뒤 접근에 문제가 있다. |
 | `$guard:review demo operations` | `/guard:review demo operations` | PDF 발급 서비스의 배포 권한, 이미지 버전, 고객사 한도, 알림 지연을 검토한다. |
 | `$guard:review demo ai` | `/guard:review demo ai` | 최종 답변에서 보이지 않는 타사 문서의 모델 입력과 승인 수신자 불일치를 확인한다. |
@@ -58,6 +60,7 @@ python3 -I -B scripts/review.py --demo-project
 python3 -I -B scripts/review.py --demo-apps
 python3 -I -B scripts/review.py --demo-gitleaks
 python3 -I -B scripts/review.py --demo-accounts
+python3 -I -B scripts/review.py --demo-ci
 python3 -I -B scripts/review.py --demo-sharing
 python3 -I -B scripts/review.py --demo-operations
 python3 -I -B scripts/review.py --demo-ai
@@ -101,7 +104,7 @@ python3 -I -B /path/to/guard/scripts/initialize.py --stdin < /path/to/deployment
 
 ## 입력 폴더
 
-한 프로젝트의 배포 후보마다 별도 작업 폴더를 만들고 그 안에 `security-reports/`를 준비한다. CLI에서는 `python3 -I -B scripts/review.py /path/to/reports`처럼 입력 폴더를 직접 지정할 수도 있다. 입력 파일은 UTF-8 JSON, 파일당 최대 4 MiB다. 키와 고객 정보, 실제 파일 내용은 넣지 않는다.
+한 프로젝트의 배포 후보마다 별도 작업 폴더를 만들고 그 안에 `security-reports/`를 준비한다. CLI에서는 `python3 -I -B scripts/review.py /path/to/reports`처럼 입력 폴더를 직접 지정할 수도 있다. 입력 파일은 UTF-8로 작성하고 파일당 최대 4 MiB까지 제출한다. 기본 형식은 JSON이다. [계정 회귀 검사](#계정-회귀-검사와-ci)는 전용 JUnit XML도 받는다. 키와 고객 정보, 실제 파일 내용은 넣지 않는다.
 
 ## 여러 앱 통합 검토
 
@@ -180,6 +183,69 @@ security-reports/
 - 가입이나 로그인 실패, 주체·소속·역할 미확인, 주체 중복, 소속 또는 역할 불일치가 있으면 해당 조회를 판정에서 제외한다. 가입 후 관리자 권한이 부여되는 등 승인과 다른 소속·역할은 별도 수정 대상으로 표시한다. 가입·로그인에 성공한 기록은 일부 항목이 빠져도 확인된 역할이나 소속의 불일치를 함께 표시한다.
 
 계정, 견적서 조회, 공유, 운영, AI 자료는 각각 독립적으로 검토할 수 있다. 함께 제출할 때는 각 승인 기준의 프로젝트·앱·환경·빌드·산출물이 일치해야 한다. 문항과 검사 실행 번호는 기능별로 구분한다.
+
+## 계정 회귀 검사와 CI
+
+**직접 확인하기** · `$guard:review demo ci` 또는 `/guard:review demo ci`로 [가상 JUnit 결과](examples/ci/account-junit.xml)를 검토한다. A사 회원은 정상이고 관리자는 시험 오류다. B사 회원은 미실시이고 관리자는 A사 자료까지 조회해 수정이 필요하다.
+
+**연동하기** · 검사 실행마다 비어 있는 작업 폴더를 준비한다. 단일 앱이면 `security-reports/`, 여러 앱이면 해당 `security-reports/apps/번호/`에 [승인 기준](examples/ci/account-policy.json)과 같은 실행의 `account-junit.xml`을 둔다. 기존 `account-checks.json`도 사용할 수 있다. 두 형식을 한 폴더에 함께 넣으면 중단한다. 일반 `review`도 두 형식을 자동으로 읽는다.
+
+### JUnit 기록 규칙
+
+계정 전용 `testsuite` 하나를 제출한다. 바깥에 `testsuites`를 한 겹 둘 수 있다. `tests`, `failures`, `errors`, `skipped` 집계가 개별 결과와 맞아야 한다. 각 계정은 `testcase` 한 개로 기록한다. 최대 4개까지 받는다. DTD, 중복 속성, 재시도 태그는 허용하지 않는다.
+
+각 `properties` 아래에 `<property name="guard.account" value="1"/>`처럼 기록한다. 아래 표의 모든 이름에 `guard.`를 붙인다.
+
+| 위치 | 속성 | 기록할 값 |
+|---|---|---|
+| testsuite | `project`, `app`, `environment`, `build`, `artifact`, `source`, `run`, `rule_version` | CI가 실제로 시험한 빌드와 실행 정보. 별도로 승인한 기준과 대조한다. |
+| testcase | `account` | 사전 지정한 계정 번호. 오류나 미실시에도 필요하다. |
+| testcase | `signup`, `login` | `pass`, `fail`, `skip` 중 하나. 신규 가입에만 `signup`을 넣는다. |
+| testcase | `subject`, `tenant`, `role` | 로그인 후 확인한 임시 주체 번호, 소속 `A`·`B`, 역할 `member`·`admin` |
+| testcase | `read_A`, `read_B` | 각 회사 견적서 조회 결과. `allowed`, `denied`, `error`, `skip` 중 하나 |
+
+- 테스트 이름이나 JUnit 성공 표시만으로 통과시키지 않는다. 각 계정의 실제 관찰값을 검증한다. `error`·`skipped` 태그가 있으면 해당 계정의 조회 판정을 보류한다. `failure`의 원인을 관찰 기록으로 설명할 수 없으면 기록 대조를 요청한다.
+- CI에서 로그와 실패 본문에 민감한 값이 들어가지 않도록 제한한다. Guard는 테스트 이름, 표준 출력·오류, 실패 본문과 임시 주체 번호를 요약·HTML·원장에 옮기지 않는다. 원본 XML의 보관과 접근 권한은 CI에서 관리한다.
+- 승인 기준은 검사 실행과 독립적으로 관리한다. Guard는 제출한 값의 일치 여부를 검사한다. 테스트가 실제 실행됐는지 또는 승인 기준과 결과가 함께 변경됐는지까지 판별할 수는 없다.
+
+### CI에서 종료 코드 사용하기
+
+`python3 -I -B "$GUARD/scripts/review.py" --ci-accounts`를 프로젝트 작업 폴더에서 실행한다. 보고서도 보관할 때는 `--save-to`에 절대 경로를 지정한다. **이 종료 코드는 계정 검사에만 적용한다.** 웹 키 노출 등 다른 배포 차단 사유는 별도로 확인한다.
+
+| 코드 | 의미 |
+|---|---|
+| `0` | 적용 대상이 하나 이상이고 모든 적용 대상의 가입·로그인, 주체·소속·역할, 양방향 조회가 기준을 충족했다. |
+| `1` | 보호 조치 수정 또는 정상 이용 복구가 필요하다. 미확인 대상이 함께 있어도 이 코드를 사용한다. |
+| `2` | 입력 파일·형식이나 저장 경로에 오류가 있다. |
+| `3` | 증빙 누락, 다른 빌드나 실행, 결과 충돌, 시험 오류·미실시, 적용 대상 없음 등으로 확인이 필요하다. |
+
+여러 앱은 배포 목록의 앱·환경별로 집계한다. 계정 기능을 쓰지 않는다는 근거가 있는 대상만 제외한다. 기능 목록이 빠진 앱은 미확인으로 남긴다. `--demo-ci`와 `--lab`은 CI 판정과 동시에 실행할 수 없다.
+
+### pytest로 가상 결과 만들기
+
+[pytest 예시](examples/ci/pytest_accounts.py)는 네 계정의 정상 결과를 가상으로 만든다. 실제 서비스나 계정에 접속하지 않는다. pytest가 설치된 환경에서 `guard/` 폴더를 열고 아래 명령을 실행한다. [pytest의 JUnit XML 기록 방법](https://docs.pytest.org/en/stable/how-to/output.html)을 사용한다. Guard로 기존 XML만 읽을 때는 pytest가 필요 없다.
+
+```sh
+(
+  set -eu
+  GUARD="$PWD"
+  work=$(mktemp -d)
+  cd "$work"
+  mkdir security-reports
+  cp "$GUARD/examples/ci/account-policy.json" security-reports/
+  pytest_code=0
+  PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python3 -I -B -m pytest -q -p no:cacheprovider \
+    -o junit_family=xunit1 --junitxml=security-reports/account-junit.xml \
+    "$GUARD/examples/ci/pytest_accounts.py" || pytest_code=$?
+  guard_code=0
+  python3 -I -B "$GUARD/scripts/review.py" --ci-accounts || guard_code=$?
+  echo "pytest=$pytest_code Guard=$guard_code"
+  if [ "$pytest_code" -ne 0 ]; then exit "$pytest_code"; fi
+  exit "$guard_code"
+)
+```
+
+실제 CI에서는 가상 예시와 승인 기준을 해당 프로젝트의 테스트와 승인 자료로 교체한다. 테스트가 실패해도 Guard가 결과를 검토하도록 하고, 두 작업 중 어느 하나라도 실패하면 CI에 남긴다. 예제는 pytest 실패 코드를 우선 반환한다.
 
 ## 견적서 조회와 고객 요구서 검토
 
@@ -291,7 +357,7 @@ AI를 사용하지 않는다면 `mode`를 `unused`로 두고 `exclusion`에 근�
 | `partial` 배포 보류 | 대상과 제출 기록이 다르거나, 대조할 값이 빠졌거나, 파일 목록이 비었다. 미검사·중복·실패·제외·목록 외 기록도 보류 사유다. |
 | `complete` 파일 검사 범위 확인 | 제출된 두 목록이 일치하며 필수 파일마다 `checked`가 한 번씩 있다. |
 
-**확인 한계** · `scope.state`는 파일 검사 범위만 표시한다. Guard는 제출 자료의 진위와 배포 목록 자체의 완전성, 실제 운영 배포 여부를 확인하지 않는다. CLI 종료 코드 0은 검토 처리 완료, 2는 입력·저장 오류다. 차단·보류도 정상 처리되면 0이다.
+**확인 한계** · `scope.state`는 파일 검사 범위만 표시한다. Guard는 제출 자료의 진위와 배포 목록 자체의 완전성, 실제 운영 배포 여부를 확인하지 않는다. 기본 `review`의 종료 코드 0은 검토 처리 완료, 2는 입력·저장 오류다. 차단·보류도 정상 처리되면 0이다. [계정 CI 판정](#ci에서-종료-코드-사용하기)은 별도 옵션이다.
 
 ## Gitleaks 보고서 연결
 
@@ -466,7 +532,7 @@ python3 -I -B /path/to/guard/scripts/import_gitleaks.py \
 
 저장을 요청하면 실행별 하위 폴더에 `ledger.json`과 `report.html`을 만든다. Guard의 Codex 저장 위치는 `${CODEX_HOME:-$HOME/.codex}/guard/reports`이며 쓰기 권한이 필요할 수 있다. Claude Code에서는 [플러그인 데이터 폴더](https://code.claude.com/docs/en/skills)를 사용한다. CLI의 `--save-to`는 절대 경로를 받는다.
 
-원장 형식은 11판이다. 10판에 `keys.scans`를 추가했다. 여러 앱의 통합 검토는 `apps`에, 단일 앱은 다음 항목에 기록한다. `project`에 12개 영역의 범위와 제출 현황을 담는다. `accounts`에 계정별 가입·로그인과 조회, `documents`에 견적서 조회와 전달 필드, `sharing`에 입력·공유·연동, `operations`에 PDF 운영 점검, `ai`에 AI의 문서 열람과 외부 발송 검토 결과를 기록한다. `scope`는 웹 파일 검사 범위, `keys`는 키별 판단, `followup`은 배포 후 대조와 사고 기록, `issues`는 기존 지적, `recommendation`은 첫 화면의 권고다.
+원장 형식은 12판이다. `account_gate`에 CI 종료 코드와 통과·조치·미확인·제외 대상 수를 담는다. 기본 실행에서는 `null`이다. JUnit 입력은 계정 기록의 `format`과 계정별 `junit`에 표시한다. `keys.scans`에는 Gitleaks 보고서 연결 결과를 기록한다. 여러 앱의 통합 검토는 `apps`에, 단일 앱은 다음 항목에 기록한다. `project`에 12개 영역의 범위와 제출 현황을 담는다. `accounts`에 계정별 가입·로그인과 조회, `documents`에 견적서 조회와 전달 필드, `sharing`에 입력·공유·연동, `operations`에 PDF 운영 점검, `ai`에 AI의 문서 열람과 외부 발송 검토 결과를 기록한다. `scope`는 웹 파일 검사 범위, `keys`는 키별 판단, `followup`은 배포 후 대조와 사고 기록, `issues`는 기존 지적, `recommendation`은 첫 화면의 권고다.
 
 프로젝트 기능 목록이나 계정·견적서·공유·운영·AI 자료나 웹 배포·사고 자료가 있거나 기각된 건을 포함해 `public-build` 지적이 하나라도 있으면 `redacted`가 참이다. 이때 원문 제목·문자열 식별자·증빙 문자열을 숨기고 승인된 분류와 번호만 표시한다. 그 밖의 기존 지적만 검토할 때는 원장에 실제 식별자와 증빙 번호가, HTML에는 제목도 들어간다. 저장 파일은 원본 보고서와 같은 수준으로 취급한다.
 

@@ -3,6 +3,8 @@
 from collections import Counter
 from dataclasses import dataclass
 
+from guard_ci import JUNIT
+from guard_evidence import checks_label
 from guard_inputs import choice, identifier, positive_number, require
 from guard_scope import APPS, ENVIRONMENTS
 from guard_sharing import TESTS as SHARING_TESTS
@@ -164,12 +166,13 @@ def web_result(inventory, deployment, coverage, key_decision):
 
 
 def feature_result(name, part, report, policy):
+    checks = checks_label(f"{name}-policy.json")
     if report is None:
-        return "pending", f"{name}-policy.json과 {name}-checks.json 준비"
+        return "pending", f"{name}-policy.json과 {checks} 준비"
     if not policy:
         return "missing", f"{name}-policy.json 제출"
     if not report.records:
-        return "planned", f"{name}-checks.json 제출"
+        return "planned", f"{checks} 제출"
     status = report.status
     number = report.evidence
     if number is not None and part != "assistant":
@@ -177,7 +180,9 @@ def feature_result(name, part, report, policy):
         status = "conflict" if part in record.get("conflicts", {}) else record["areas"][part]
     if status == "excluded":
         return "excluded", "검사 기준에서 미사용으로 분류"
-    reference = f"{name}-checks.json" + (f" {number}번" if number else "")
+    reference = JUNIT if report.records[0].get("format") == "junit" else f"{name}-checks.json"
+    if number and reference != JUNIT:
+        reference += f" {number}번"
     return PENDING_EVIDENCE.get(status, status), f"{reference} · {FOLLOWUP[status]}"
 
 

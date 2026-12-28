@@ -3,6 +3,7 @@
 from dataclasses import dataclass, field
 from typing import Optional
 
+from guard_ci import JUNIT
 from guard_inputs import choice, identifier, positive_number, require
 from guard_scope import APPS, ENVIRONMENTS, MATCH_FIELDS, binding_gaps
 
@@ -98,6 +99,11 @@ def area_conflicts(selected, unverified):
     return conflicts
 
 
+def checks_label(policy_file):
+    checks = policy_file.replace("-policy.json", "-checks.json")
+    return f"{checks} 또는 {JUNIT}" if policy_file == "account-policy.json" else checks
+
+
 def select_evidence(policy, project, rows, deployment, filename, version, evaluate):
     """Keep historical outcomes but only accept a uniquely matching CI record."""
     target, gaps, records = None, [], []
@@ -123,7 +129,7 @@ def select_evidence(policy, project, rows, deployment, filename, version, evalua
     else:
         gaps.append(f"승인 기준 {filename} 미제출")
     if not rows:
-        gaps.append(f"검사 기록 {filename.replace('-policy.json', '-checks.json')} 미제출")
+        gaps.append(f"검사 기록 {checks_label(filename)} 미제출")
 
     matched, unverified = [], []
     for n, row in enumerate(rows, 1):

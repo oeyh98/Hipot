@@ -63,7 +63,7 @@ class ProjectTests(ReviewCase):
         self.inventory_only()
         result, out, _ = self.review("review")
         self.assertIn("기능 목록을 기준으로", out)
-        self.assertIn("account-policy.json과 account-checks.json 준비", out)
+        self.assertIn("account-policy.json과 account-checks.json 또는 account-junit.xml 준비", out)
         self.assertIn("AI 문서 요약이나 도구 실행을 제공하나요?", out)
         self.assertEqual(result["counts"]["verified"], 0)
         self.assertEqual(result["counts"]["pending"], 9)

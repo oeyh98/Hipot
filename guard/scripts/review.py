@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 from guard_accounts import account_lab  # noqa: E402
 from guard_apps import AppsReview, STATES, WEB, assess_apps, review_features  # noqa: E402
+from guard_ci import AccountGate, account_gate  # noqa: E402
 from guard_documents import DocumentReview  # noqa: E402
 from guard_evidence import FeatureReview, OUTCOMES  # noqa: E402
 from guard_followup import Followup, assess_followup, previous_secrets, read_incidents  # noqa: E402
@@ -227,6 +228,7 @@ class Review:
     rejected: int
     revision: Optional[str]
     redacted: bool
+    gate: Optional[AccountGate] = None
 
     def presentation(self):
         lines, note = self.release_summary()
@@ -431,6 +433,8 @@ def console(report, lines, demo):
     if demo:
         print("[가상 예시]")
     headline, details, records, note = report.presentation()
+    if report.gate:
+        details = [report.gate.describe(), *details]
     print(headline, *details, sep="\n")
     if report.project:
         print(*report.project.lines(), sep="\n")
@@ -497,6 +501,8 @@ def apps_html(apps, records):
 def html_report(report, lines, demo):
     template = Template((ROOT / "scripts" / "report.html").read_text(encoding="utf-8"))
     headline, details, records, note = report.presentation()
+    if report.gate:
+        details = [report.gate.describe(), *details]
     cards = []
     for i, issue in enumerate(report.issues, 1):
         first = issue.findings[0]
@@ -577,7 +583,8 @@ def archive(folder, report, demo, document):
             }
         )
     ledger = {
-        "version": 11,
+        "version": 12,
+        "account_gate": asdict(report.gate) if report.gate else None,
         "created": now.isoformat(),
         "demo": demo,
         "revision": None if report.redacted else report.revision,
@@ -638,15 +645,21 @@ def main():
         "project": "프로젝트 기능별 검사 범위와 누락 자료",
         "apps": "여러 앱의 검사 범위와 조치 우선순위",
         "gitleaks": "Gitleaks 소스·빌드 보고서와 키별 권한 대조",
+        "ci": "JUnit 계정 회귀 검사와 시험 오류·누락",
     }.items():
         flag = f"--demo-{name}" if name else "--demo"
         demos.add_argument(flag, dest="example", action="store_const", const=name, help=f"{label} 예시")
     parser.add_argument("--lab", action="store_true", help="가상 가입·로그인과 고객사별 자료 분리 실습")
+    parser.add_argument("--ci-accounts", action="store_true", help="계정 회귀 검사 전용 종료 코드 사용")
     output = parser.add_mutually_exclusive_group()
     output.add_argument("--html", type=Path, help="새 HTML 파일로 저장")
     output.add_argument("--save-to", type=Path, help="지정 폴더에 이번 검토의 JSON 원장과 HTML 저장")
     args = parser.parse_args()
     demo = args.example is not None
+    if args.ci_accounts and (demo or args.lab):
+        parser.error(
+            "CI 판정에는 실제 제출한 계정 검사 결과가 필요합니다. 예시나 실습과 섞을 수 없습니다."
+        )
     if args.lab:
         if args.directory or demo or args.html or args.save_to:
             parser.error("가상 실습은 단독으로 실행하세요.")
@@ -662,6 +675,8 @@ def main():
     try:
         require(not directory.is_symlink(), "입력 폴더 심볼릭 링크는 지원하지 않습니다.")
         report = review(directory, apps_mode=args.apps or args.example == "apps")
+        if args.ci_accounts:
+            report.gate = account_gate(report)
         lines = summary(report.issues, report.sources, report.rejected)
         if args.save_to:
             archive(args.save_to, report, demo, html_report(report, lines, demo))
@@ -679,7 +694,7 @@ def main():
     except ValueError as error:
         print(f"검토 중단 — {error}", file=sys.stderr)
         return 2
-    return 0
+    return report.gate.code if report.gate else 0
 
 
 if __name__ == "__main__":

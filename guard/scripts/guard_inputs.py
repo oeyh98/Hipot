@@ -23,7 +23,7 @@ def unique_object(pairs):
     return result
 
 
-def load(path):
+def read_bytes(path):
     # Fixed file names only. Never follow paths supplied inside a report.
     require(not path.is_symlink(), f"{path.name} 심볼릭 링크는 지원하지 않습니다.")
     if not path.exists():
@@ -31,7 +31,13 @@ def load(path):
     require(path.is_file(), f"{path.name} 일반 파일이 필요합니다.")
     with path.open("rb") as stream:
         raw = stream.read(MAX_SIZE + 1)
-    return parse_json(raw, path.name)
+    require(len(raw) <= MAX_SIZE, f"{path.name} 크기가 4 MiB를 넘습니다.")
+    return raw
+
+
+def load(path):
+    raw = read_bytes(path)
+    return parse_json(raw, path.name) if raw is not None else None
 
 
 def parse_json(raw, label):

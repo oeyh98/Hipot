@@ -1,6 +1,7 @@
 """Evaluate synthetic account lifecycle and both directions of tenant isolation."""
 
 from collections import Counter
+from guard_ci import JUNIT, RESULTS
 from guard_evidence import STATUS, feature_review, read_policy, read_results, worst_status
 from guard_inputs import choice, positive_number, require
 
@@ -71,9 +72,13 @@ def read_sessions(rows, where):
     return sessions
 
 
-def compare_accounts(accounts, sessions):
+def compare_accounts(accounts, sessions, junit=None):
     """A login or signup failure cannot count as evidence of an access denial."""
-    subjects = Counter(row["subject"] for row in sessions.values() if "subject" in row)
+    subjects = Counter(
+        row["subject"]
+        for account, row in sessions.items()
+        if "subject" in row and (junit or {}).get(account) not in ("skipped", "error")
+    )
     details, actions, outcomes, comparisons = [], [], [], []
     if len(accounts) != len(SLOTS):
         outcomes.append("missing")
@@ -89,6 +94,12 @@ def compare_accounts(accounts, sessions):
         observed = sessions.get(account, {})
         signup = expected["setup"] == "signup"
         parts = [f"{tenant}사 {ROLES[role]} · 계정 {account}번"]
+        outcome = (junit or {}).get(account)
+        if outcome:
+            parts.append("JUnit " + RESULTS[outcome])
+        if outcome in ("skipped", "error"):
+            # A broken or skipped test cannot prove either an allowed or a denied read.
+            observed = {}
         problems = []
         if signup:
             parts.append("가입 " + STATUS[observed.get("signup", "missing")])
@@ -118,28 +129,33 @@ def compare_accounts(accounts, sessions):
                 )
         reads = observed.get("reads", {})
         eligible = not problems
-        authentication.append(worst_status(problems) if problems else "verified")
+        auth = worst_status(problems) if problems else "verified"
         if not eligible:
             parts.append("조회 결과 판정 제외")
         else:
             for owner in (tenant, other):
-                outcome = reads.get(owner)
-                parts.append(f"{owner}사 견적서 " + READS.get(outcome, "미제출"))
-                if outcome not in ("allowed", "denied"):
+                read = reads.get(owner)
+                parts.append(f"{owner}사 견적서 " + READS.get(read, "미제출"))
+                if read not in ("allowed", "denied"):
                     problems.append("missing")
-                elif owner == other and outcome == "allowed":
+                elif owner == other and read == "allowed":
                     problems.append("fix")
                     actions.append(f"{tenant}사 {ROLES[role]}의 {other}사 견적서 접근을 차단하세요.")
-                elif owner == tenant and outcome == "denied":
+                elif owner == tenant and read == "denied":
                     problems.append("restore")
                     actions.append(f"{tenant}사 {ROLES[role]}의 소속 견적서 조회를 복구하세요.")
         result = worst_status(problems) if problems else "verified"
+        if outcome == "failure" and result not in ("fix", "restore"):
+            auth = result = "conflict"
+            parts.append("JUnit 실패 원인과 관찰 기록 대조 필요")
+        authentication.append(auth)
         isolation.append(result if eligible else "missing")
         outcomes.append(result)
         details.append(" · ".join(parts))
         comparisons.append(
             {
                 "account": account,
+                **({"junit": outcome} if junit is not None else {}),
                 "tenant": tenant,
                 "role": role,
                 "setup": expected["setup"],
@@ -159,16 +175,21 @@ def compare_accounts(accounts, sessions):
     }, worst_status(outcomes)
 
 
-def assess_accounts(policy, data, deployment):
+def assess_accounts(policy, data, deployment, junit=None):
     if policy is None and data is None:
         return None
     read_policy(policy, "account-policy.json", {"accounts"})
     accounts = read_accounts((policy or {}).get("accounts", []))
-    project, rows = read_results(data, "account-checks.json", {}, {"sessions"})
+    filename = JUNIT if junit is not None else "account-checks.json"
+    project, rows = read_results(data, filename, {}, {"sessions"})
 
     def evaluate(row, number):
-        sessions = read_sessions(row.get("sessions", []), f"account-checks.json {number}번")
-        return compare_accounts(accounts, sessions)
+        sessions = read_sessions(row.get("sessions", []), f"{filename} {number}번")
+        record, status = compare_accounts(accounts, sessions, junit)
+        if junit is not None:
+            record["format"] = "junit"
+            record["details"].insert(0, f"{JUNIT} · 계정 시험 {len(junit)}건")
+        return record, status
 
     review = feature_review(
         policy,

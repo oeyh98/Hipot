@@ -7,6 +7,7 @@ from typing import Optional
 
 from guard_accounts import assess_accounts
 from guard_ai import assess_ai
+from guard_ci import JUNIT, read_junit
 from guard_documents import assess_documents
 from guard_inputs import load, require
 from guard_operations import assess_operations
@@ -14,7 +15,9 @@ from guard_project import FILENAME, LABELS, ProjectPlan, plan_project, read_inve
 from guard_sharing import assess_sharing
 
 NAMES = ("document", "account", "sharing", "operations", "ai")
-APP_FILES = {FILENAME} | {f"{name}-{kind}.json" for name in NAMES for kind in ("policy", "checks")}
+APP_FILES = {FILENAME, JUNIT} | {
+    f"{name}-{kind}.json" for name in NAMES for kind in ("policy", "checks")
+}
 STATES = {
     "block": "배포 차단",
     "action": "조치 필요",
@@ -29,8 +32,12 @@ WEB = {"block": "키 차단", "hold": "키 보류", "clear": "키 기준 충족"
 def review_features(directory, inventory, deployment, coverage, rollout, key_decision):
     policies = {name: load(directory / f"{name}-policy.json") for name in NAMES}
     checks = {name: load(directory / f"{name}-checks.json") for name in policies}
+    xml, junit = read_junit(directory)
+    if xml is not None:
+        require(checks["account"] is None, f"{JUNIT}과 account-checks.json 중 하나만 제출하세요.")
+        checks["account"] = xml
     documents = assess_documents(policies["document"], checks["document"], deployment)
-    accounts = assess_accounts(policies["account"], checks["account"], deployment)
+    accounts = assess_accounts(policies["account"], checks["account"], deployment, junit)
     sharing = assess_sharing(policies["sharing"], checks["sharing"], deployment)
     operations = assess_operations(policies["operations"], checks["operations"], deployment, rollout)
     ai = assess_ai(policies["ai"], checks["ai"], deployment)
@@ -148,7 +155,7 @@ def read_profiles(directory):
                 continue
             require(
                 child.name in APP_FILES and not child.is_symlink() and child.is_file(),
-                f"apps/{path.name}에는 기능 목록과 기능별 승인·검사 JSON만 넣으세요. 웹 자료와 기존 지적은 상위에 둡니다.",
+                f"apps/{path.name}에는 기능 목록과 기능별 승인·검사 JSON 또는 {JUNIT}만 넣으세요. 웹 자료와 기존 지적은 상위에 둡니다.",
             )
         try:
             yield path, read_inventory(load(path / FILENAME))

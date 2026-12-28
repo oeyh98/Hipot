@@ -1,6 +1,6 @@
 ---
 name: review
-description: 여러 앱의 배포 차단 사유와 앱별 조치 우선순위를 비교한다. 프로젝트 기능 목록으로 12개 보안 영역의 적용 여부와 검사 누락을 확인한다. 제출된 회원 가입·로그인, 고객사별 관리자와 회원의 접근, 견적서 조회와 파일 공유, AI 문서 접근과 외부 발송 승인, 공개 입력, 웹훅·OAuth 연동, Gitleaks 변환 결과, 웹 키와 사고 조치, 배포 환경과 공급망, 사용량 한도와 보안 알림 증빙을 검토한다. 보안 보고서 정리와 재점검에 사용한다.
+description: 여러 앱의 배포 차단 사유와 앱별 조치 우선순위를 비교한다. 프로젝트 기능 목록으로 12개 보안 영역의 적용 여부와 검사 누락을 확인한다. JUnit XML 또는 JSON으로 제출된 회원 가입·로그인, 고객사별 관리자와 회원의 접근, 견적서 조회와 파일 공유, AI 문서 접근과 외부 발송 승인, 공개 입력, 웹훅·OAuth 연동, Gitleaks 변환 결과, 웹 키와 사고 조치, 배포 환경과 공급망, 사용량 한도와 보안 알림 증빙을 검토한다. 보안 보고서 정리와 재점검에 사용한다.
 ---
 
 # 보안 조치 검토
@@ -16,7 +16,7 @@ description: 여러 앱의 배포 차단 사유와 앱별 조치 우선순위를
 
 설치 경로를 확인할 수 없으면 중단한다. 작업 폴더에서 동명의 스크립트를 찾지 않는다. 저장 권한이 없을 때 임의로 고객 저장소에 쓰지 않는다.
 
-1. 현재 작업 폴더에서 아래 명령 중 하나만 실행한다. 기본은 첫 번째다. 여러 앱의 통합 검토를 요청하면 `--apps`를 사용한다. 가상 예시는 `demo`(웹 키), `demo fix`(수정 배포), `demo document`(조회), `demo accounts`(가입·로그인 및 관리자), `demo sharing`(입력·파일·연동), `demo operations`(배포·공급망·한도·알림), `demo ai`(AI 요약·발송 승인), `demo project`(프로젝트 기능별 검사 범위), `demo apps`(여러 앱 비교), `demo gitleaks`(소스·빌드 발견 기록)에 맞는 플래그를 고른다. 저장을 명시적으로 요청한 경우에만 `--save-to`가 있는 명령을 고른다. 보고서 원문을 모델로 가져오거나 네트워크 요청, 코드 검색, 외부 테스트 실행, 고객 파일 수정은 하지 않는다.
+1. 현재 작업 폴더에서 아래 명령 중 하나만 실행한다. 기본은 첫 번째다. 여러 앱의 통합 검토를 요청하면 `--apps`를 사용한다. 계정 CI 판정을 요청하면 `ci accounts`에 해당하는 `--ci-accounts`를 사용한다. 가상 예시는 `demo`(웹 키), `demo fix`(수정 배포), `demo document`(조회), `demo ci`(JUnit 계정 검사), `demo accounts`(가입·로그인 및 관리자), `demo sharing`(입력·파일·연동), `demo operations`(배포·공급망·한도·알림), `demo ai`(AI 요약·발송 승인), `demo project`(프로젝트 기능별 검사 범위), `demo apps`(여러 앱 비교), `demo gitleaks`(소스·빌드 발견 기록)에 맞는 플래그를 고른다. 저장을 명시적으로 요청한 경우에만 `--save-to`가 있는 명령을 고른다. 보고서 원문을 모델로 가져오거나 네트워크 요청, 코드 검색, 외부 테스트 실행, 고객 파일 수정은 하지 않는다.
 
 ```sh
 python3 -I -B "<GUARD>/scripts/review.py"
@@ -30,6 +30,8 @@ python3 -I -B "<GUARD>/scripts/review.py" --demo-ai
 python3 -I -B "<GUARD>/scripts/review.py" --demo-project
 python3 -I -B "<GUARD>/scripts/review.py" --demo-apps
 python3 -I -B "<GUARD>/scripts/review.py" --demo-gitleaks
+python3 -I -B "<GUARD>/scripts/review.py" --demo-ci
+python3 -I -B "<GUARD>/scripts/review.py" --ci-accounts
 python3 -I -B "<GUARD>/scripts/review.py" --apps
 python3 -I -B "<GUARD>/scripts/review.py" --save-to "<DATA>"
 python3 -I -B "<GUARD>/scripts/review.py" --demo --save-to "<DATA>"
@@ -42,12 +44,14 @@ python3 -I -B "<GUARD>/scripts/review.py" --demo-ai --save-to "<DATA>"
 python3 -I -B "<GUARD>/scripts/review.py" --demo-project --save-to "<DATA>"
 python3 -I -B "<GUARD>/scripts/review.py" --demo-apps --save-to "<DATA>"
 python3 -I -B "<GUARD>/scripts/review.py" --demo-gitleaks --save-to "<DATA>"
+python3 -I -B "<GUARD>/scripts/review.py" --demo-ci --save-to "<DATA>"
+python3 -I -B "<GUARD>/scripts/review.py" --ci-accounts --save-to "<DATA>"
 python3 -I -B "<GUARD>/scripts/review.py" --apps --save-to "<DATA>"
 ```
 
 2. 입력 오류가 나면 판정을 중단하고 필요한 파일이나 필드를 안내한다. 웹 키 검토는 `security-reports/`에 배포 목록(`deployment.json`), 검사 기록(`coverage.json`), 관찰된 키의 소유자 자료(`key-policy.json`)를 받는다. 키 원문은 요청하거나 사용하지 않는다. 기존 지적만 검토해도 된다. 형식은 `<GUARD>/README.md`를 참조한다. 데모는 사용자가 요청할 때만 실행한다.
 3. 예시는 첫 줄에 **가상 예시**라고 표시한다. 검토 결과와 조치, 누락 사유를 먼저 요약한다. 견적서 조회는 승인 기준(`document-policy.json`)과 검사 기록(`document-checks.json`)을 별도로 받는다. 세션 차단, 고객사 분리, 정상 조회, 채널별 미승인 필드를 구분한다. 고객 문항과 버전, 연결된 증빙 번호, 운영 담당자 질문을 보존한다. 실제 고객 데이터나 세션 값은 요청하지 않는다. 같은 산출물의 기록이 엇갈리면 해당 영역과 검사 기록 번호를 알려주고 다른 영역의 조치도 유지한다.
-4. 계정 준비는 `account-policy.json`만 있으면 된다. A·B사 회원과 관리자별로 테스트 번호, 가입 여부와 미지정 역할을 안내하고 검사 결과는 보류한다. `account-checks.json`이 있으면 가입·로그인 결과, 소속과 역할, 자기 회사와 타사 조회를 각각 설명한다. 실제 로그인 정보는 요청하지 않는다.
+4. 계정 준비는 `account-policy.json`만 있으면 된다. A·B사 회원과 관리자별로 테스트 번호, 가입 여부와 미지정 역할을 안내하고 검사 결과는 보류한다. `account-junit.xml`과 `account-checks.json` 중 하나가 있으면 가입·로그인 결과, 소속과 역할, 자기 회사와 타사 조회를 각각 설명한다. 시험 오류·미실시를 차단 성공에 포함하지 않는다. `--ci-accounts`에서는 종료 코드 0은 계정 기준 충족, 1은 조치 필요, 2는 입력·저장 오류, 3은 확인 필요로 안내한다. 코드 1과 3의 검토 결과도 전달한다. 배포 권고는 별도로 설명한다. 실제 로그인 정보와 시험 로그 원문은 요청하지 않는다.
 5. 입력·공유·연동 검토는 `sharing-policy.json`과 `sharing-checks.json`을 받는다. 미사용 근거가 없는 항목을 임의로 제외하지 않는다.
 6. 운영 검토는 `operations-policy.json`과 `operations-checks.json`을 받는다. 배포본과 승인 권한, 구성요소와 패치, 한도 설정과 실제 시험 결과, 담당자 수신 및 후속 조치를 나눠 설명한다. 배포 원문이나 감사 로그 원문을 요청하지 않는다. 웹 키와 운영 검토의 결론은 각각 해당 범위에 한정한다.
 7. AI 검토는 `ai-policy.json`과 `ai-checks.json`을 받는다. 검색 결과·모델 입력·최종 답변을 구분한다. 요약 중 차단된 호출, 승인 후 실제 발송, 기록 누락을 분리하고 승인 범위와 다른 발송을 알린다. 원문, 프롬프트, 수신자 주소는 요청하지 않는다. 모델 호출이나 발송을 직접 실행하지 않는다.

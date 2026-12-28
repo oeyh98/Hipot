@@ -59,7 +59,7 @@ class AppsTests(unittest.TestCase):
             raw = (folder / "ledger.json").read_text(encoding="utf-8")
             self.assertNotIn(PRIVATE, html + raw)
             ledger = json.loads(raw)
-            self.assertEqual(ledger["version"], 11)
+            self.assertEqual(ledger["version"], 12)
             self.assertTrue(ledger["redacted"])
             self.assertIsNone(ledger["project"])
             self.assertEqual(ledger["recommendation"], result.stdout.splitlines()[1])
@@ -92,7 +92,7 @@ class AppsTests(unittest.TestCase):
         self.assertEqual(share["status"], "missing")
         self.assertIsNone(widget["project"])
         self.assertIn("빌드 불일치 (제출 빌드 41)", out)
-        self.assertIn("account-checks.json 준비", out)
+        self.assertIn("account-checks.json 또는 account-junit.xml 준비", out)
 
     def test_console_includes_each_apps_setup_and_selected_record_details(self):
         account = samples("accounts")["account-policy.json"]

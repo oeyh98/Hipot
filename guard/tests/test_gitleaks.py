@@ -108,7 +108,7 @@ class GitleaksTests(unittest.TestCase):
             self.assertNotIn(value, out + raw + html)
         data = json.loads(raw)
         self.assertTrue(data["redacted"])
-        self.assertEqual(data["version"], 11)
+        self.assertEqual(data["version"], 12)
         keys = data["keys"]
         self.assertEqual(keys["decision"], expected, out)
         for item in keys["scans"]:
