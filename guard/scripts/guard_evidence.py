@@ -14,7 +14,9 @@ ALERT_AREAS = {
     "role_change": ("03", "권한 변경"),
     "audit_gap": ("12", "감사 로그 수집 중단"),
 }
+RECOVERY_AREAS = {"collection": "감사 로그 수집 재개", "backfill": "중단 구간 로그 복구"}
 AREA_LABELS = {
+    **RECOVERY_AREAS,
     **{key: label for key, (_, label) in ALERT_AREAS.items()},
     "authentication": "인증·세션",
     "isolation": "고객사 격리",

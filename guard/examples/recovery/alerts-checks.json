@@ -1,0 +1,41 @@
+{
+  "project": "demo-quotes",
+  "results": [
+    {
+      "app": "customer",
+      "environment": "staging",
+      "build": 42,
+      "artifact": "quote-build-42",
+      "rule_version": 1,
+      "source": "test-ci",
+      "run": "recovery-42",
+      "recovery": {
+        "collection": {
+          "id": 103, "stream": 31, "probe": 401, "receipt": 504,
+          "sent_seconds": 155, "status": "received", "seconds": 158
+        },
+        "backfill": {
+          "id": 103, "stream": 31, "gap_seconds": 150, "receipt": 505,
+          "status": "complete", "before": [701, 706], "after": [701, 702, 704, 705, 706]
+        }
+      },
+      "drills": {
+        "unusual_login": {
+          "event": {"id": 101, "status": "observed"},
+          "alarm": {"id": 101, "status": "raised", "seconds": 8},
+          "delivery": {"id": 101, "recipient": 1, "status": "received", "seconds": 22, "receipt": 501}
+        },
+        "role_change": {
+          "event": {"id": 102, "status": "observed", "actor": 21, "target": 22, "result": "granted"},
+          "alarm": {"id": 102, "status": "raised", "seconds": 10},
+          "delivery": {"id": 102, "recipient": 2, "status": "received", "seconds": 42, "receipt": 502}
+        },
+        "audit_gap": {
+          "event": {"id": 103, "status": "observed", "stream": 31, "gap_seconds": 150},
+          "alarm": {"id": 103, "status": "raised", "seconds": 125},
+          "delivery": {"id": 103, "recipient": 3, "status": "received", "seconds": 136, "receipt": 503}
+        }
+      }
+    }
+  ]
+}

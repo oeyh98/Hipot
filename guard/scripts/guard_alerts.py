@@ -4,6 +4,7 @@ from collections import Counter
 
 from guard_evidence import (
     ALERT_AREAS,
+    RECOVERY_AREAS,
     OUTCOMES,
     Area,
     feature_review,
@@ -12,6 +13,8 @@ from guard_evidence import (
     worst_status,
 )
 from guard_inputs import choice, positive_number, require
+from guard_recovery import assess_recovery, read_baseline, read_receipts
+from guard_scope import binding_gaps
 
 CONTEXT = {
     "unusual_login": set(),
@@ -172,14 +175,26 @@ def assess_alerts(policy, data, deployment):
     if policy is None and data is None:
         return None
     filename = "alerts-policy.json"
-    read_policy(policy, filename, {"drills"})
+    read_policy(policy, filename, {"drills", "recovery"})
     expected = read_drills(policy or {}, filename, policy=True)
     ids = Counter(item["id"] for item in expected.values() if "id" in item)
-    project, rows = read_results(data, "alerts-checks.json", {}, {"drills"})
+    baseline = read_baseline(policy or {}, filename)
+    project, rows = read_results(data, "alerts-checks.json", {}, {"drills", "recovery"})
+    recovery = "recovery" in (policy or {})
     receipts = Counter()
     for n, row in enumerate(rows, 1):
         where = f"alerts-checks.json {n}번"
         require("checks" not in row, f"{where}에는 drills를 사용하세요.")
+        read_receipts(row, where, receipts)
+        # A foreign run cannot expand the approved scope of an alert-only review.
+        if "recovery" in row and (
+            not policy
+            or (
+                all(row[k] == policy[k] for k in ("app", "environment"))
+                and not binding_gaps(policy, row, policy["project"] == project)
+            )
+        ):
+            recovery = True
         for item in read_drills(row, where).values():
             delivery = item.get("delivery", {})
             if "receipt" in delivery:
@@ -197,7 +212,16 @@ def assess_alerts(policy, data, deployment):
             actions.extend(area.actions)
         if any(status in ("missing", "conflict") for status in areas.values()):
             actions.append("같은 모의 사건의 발생·경보·담당자 수신 기록과 관찰 시간을 대조하세요.")
-        return dict(areas=areas, actions=actions, drills=drills), worst_status(areas.values())
+        result = dict(areas=areas, actions=actions, drills=drills)
+        if recovery:
+            result["recovery"] = {}
+            for part, area, measurement in assess_recovery(policy or {}, row, baseline, receipts, ids):
+                areas[part] = area.status
+                result["recovery"][part] = measurement
+                actions.extend(area.actions)
+                if area.status in ("missing", "conflict"):
+                    actions.append(f"{area.name} · 같은 중단 사건과 수집원의 복구 증빙을 대조하세요.")
+        return result, worst_status(areas.values())
 
     report = feature_review(
         policy,
@@ -206,20 +230,24 @@ def assess_alerts(policy, data, deployment):
         deployment,
         filename,
         evaluate,
-        title="모의 경보 전달 점검",
+        title="모의 경보 전달과 감사 로그 복구 점검" if recovery else "모의 경보 전달 점검",
         rule="security.alerts",
-        question="모의 사건별로 경보가 발생하고 지정 담당자에게 기한 내 도착했는가?",
+        question="모의 경보가 기한 안에 도착하고 중단 이후 수집과 누락 기록이 복구됐는가?"
+        if recovery
+        else "모의 사건별로 경보가 발생하고 지정 담당자에게 기한 내 도착했는가?",
     )
     # Cross-run conflicts are known only after matching. Keep the observations but never display a disputed pass.
     for record in report.records:
         record["details"] = [
             " · ".join([f"{code} {label}", OUTCOMES[status], *notes])
-            for code, label, status, notes in drill_rows(record)
+            for _, code, label, status, notes in drill_rows(record)
         ]
     return report
 
 
 def drill_rows(record):
-    for key, (code, label) in ALERT_AREAS.items():
-        status = "conflict" if key in record.get("conflicts", {}) else record["areas"][key]
-        yield code, label, status, record["drills"][key]["notes"]
+    for key, outcome in record["areas"].items():
+        code, label = ("12", RECOVERY_AREAS[key]) if key in RECOVERY_AREAS else ALERT_AREAS[key]
+        group = "recovery" if key in RECOVERY_AREAS else "drills"
+        status = "conflict" if key in record.get("conflicts", {}) else outcome
+        yield key, code, label, status, record[group][key]["notes"]

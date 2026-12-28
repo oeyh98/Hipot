@@ -7,11 +7,12 @@ import json
 import re
 
 from guard_access import FIELDS, SESSION_FIELDS
-from guard_evidence import ALERT_AREAS
+from guard_evidence import ALERT_AREAS, RECOVERY_AREAS
 from guard_inputs import identifier, load, parse_json, positive_number, read_bytes, require
 from guard_scope import APPS, ENVIRONMENTS
 
 VERSION = 13
+RECOVERY_TOPICS = {f"alerts.{key}": label for key, label in RECOVERY_AREAS.items()}
 PREVIOUS = "previous-ledger.json"
 SCOPE = "history-scope.json"
 EVENTS = {
@@ -22,6 +23,7 @@ EVENTS = {
     "resolved": "해결",
 }
 TOPICS = {
+    **RECOVERY_TOPICS,
     **{f"alerts.{key}": label + " 모의 경보" for key, (_, label) in ALERT_AREAS.items()},
     "web": "공개 배포 후보의 서버 전용 값",
     "account.authentication": "가입·로그인과 소속·역할",
@@ -55,6 +57,7 @@ REASONS = {
     "artifact": "같은 빌드 번호에 서로 다른 산출물",
     "run": "판정 변경에 필요한 새 실행 증빙 없음",
     "drill": "이전 모의 사건 또는 수신 증빙 번호 재사용",
+    "recovery": "같은 중단 구간의 새 복구 증빙 필요",
     "review": "재검증 결과와 독립 확인 기록 대조 필요",
 }
 INVALID = "이전 원장의 history 형식과 중복 항목을 확인하세요."
@@ -280,7 +283,13 @@ def transition(old, current, *, baseline=False):
             return pending("artifact")
     if was_open != is_open and (not current["run"] or old["run"] == current["run"]):
         return pending("run")
-    if was_open != is_open and current["topic"].startswith("alerts."):
+    if was_open != is_open and current["topic"] in RECOVERY_TOPICS:
+        # The scope already binds the original outage. A live collection retest needs a fresh probe.
+        if old["receipt_ref"] == current["receipt_ref"] or (
+            current["topic"] == "alerts.collection" and old["event_ref"] == current["event_ref"]
+        ):
+            return pending("recovery")
+    elif was_open != is_open and current["topic"].startswith("alerts."):
         if old["event_ref"] == current["event_ref"] or (
             old["receipt_ref"] and old["receipt_ref"] == current["receipt_ref"]
         ):
@@ -294,6 +303,23 @@ def transition(old, current, *, baseline=False):
         if old["state"] != "clean":
             current = dict(current, state="resolved")
     return dict(current, event=event, before=old["build"], reason=None)
+
+
+def alert_evidence(policy, row, part):
+    """Identify the approved scope separately from the evidence for a particular run."""
+    if part not in RECOVERY_AREAS:
+        drill = policy["drills"][part]
+        setup = {k: v for k, v in drill.items() if k != "id"}
+        return setup, drill["id"], row["drills"][part].get("delivery", {}).get("receipt")
+    # An unrelated drill or a changed list of expected events cannot repair a past gap.
+    gap = policy["drills"]["audit_gap"]
+    criteria = policy["recovery"]
+    item = row["recovery"][part]
+    setup = (gap["id"], gap["stream"], criteria["gap_seconds"], policy["build"], policy["artifact"])
+    if part == "backfill":
+        setup += (sorted(criteria["expected"]), sorted(item["before"]))
+        return setup, gap["id"], item["receipt"]
+    return setup + (criteria["wait_seconds"],), item["probe"], item["receipt"]
 
 
 class Tracker:
@@ -377,10 +403,11 @@ class Tracker:
                     "ai": "ai",
                 }.get(name, part)
                 if name == "alerts":
-                    # Each drill gets a new ID. Changing its acceptance criteria cannot close an old finding.
-                    setup = {
-                        k: v for k, v in policy.get("drills", {}).get(part, {}).items() if k != "id"
-                    }
+                    if status not in ("verified", "restore", "fix"):
+                        return
+                    setup, event, receipt = alert_evidence(
+                        policy, checks[name]["results"][report.evidence - 1], part
+                    )
                 elif (
                     status == "verified" and inventory and inventory["features"].get(feature) != "used"
                 ):
@@ -394,11 +421,7 @@ class Tracker:
                     identity=(question, setup),
                 )
                 if observation and name == "alerts":
-                    drill = checks[name]["results"][report.evidence - 1]["drills"][part]
-                    receipt = drill.get("delivery", {}).get("receipt")
-                    observation["event_ref"] = token(
-                        observation["id"], "event", policy["drills"][part]["id"]
-                    )
+                    observation["event_ref"] = token(observation["id"], "event", event)
                     observation["receipt_ref"] = (
                         token(observation["id"], "receipt", receipt) if receipt else None
                     )

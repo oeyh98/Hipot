@@ -228,6 +228,8 @@ def submitted(fd, names, deployment, inventory, name):
         }
         if "access_coverage" in row:
             data["access_coverage"] = row["access_coverage"]
+        if "recovery" in row:
+            data["recovery"] = row["recovery"]
     if inventory and not decision:
         for key in FEATURES[name]:
             state = inventory["features"].get(key, "unknown")
@@ -393,6 +395,8 @@ def summary(report, source_summary):
                 yield "  " + line
         if row.get("areas"):
             yield "  " + " · ".join(f"{AREA_LABELS[k]} {STATUS[v]}" for k, v in row["areas"].items())
+        for part, measure in row.get("recovery", {}).items():
+            yield "  " + " · ".join([AREA_LABELS[part], *measure["notes"]])
         if name == "build" and "data" in row:
             for item in row["data"]["files"]:
                 if item["server"]:

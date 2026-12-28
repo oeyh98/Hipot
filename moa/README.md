@@ -8,8 +8,8 @@
 
 | 명령 | 실행 범위 |
 |---|---|
-| `make moa` | 앱 13개, 브라우저 자료 검증 4개, 빌드 회귀 검사 12개와 Guard 연동 검증 11개 |
-| `make browser` | `make moa` 범위에 격리된 Chromium 테스트 12개와 브라우저·외부 전송 연동 사례 6개를 추가한다. |
+| `make moa` | 앱 13개, 브라우저 자료 검증 4개, 빌드 회귀 검사 12개와 Guard 연동 검증 12개 |
+| `make browser` | `make moa` 범위에 격리된 Chromium 테스트 12개와 브라우저·외부 전송 연동 사례 6개를 추가한다. 감사 로그 복구 보고서도 오프라인으로 열어 375px·1000px에서 누락 건수와 수집 재개 표시를 확인한다. |
 | `make probe` | 실행마다 가짜 환경변수를 새로 만들어 모아 테스트 빌드 5종을 검사한다. Python 표준 라이브러리만 필요하다. |
 | `make check` | Guard 단위 테스트, `make probe`와 `make moa` |
 | `make test-guard` | Python 표준 라이브러리로 Guard 단위 테스트만 실행 |

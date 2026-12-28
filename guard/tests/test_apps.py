@@ -79,6 +79,20 @@ class AppsTests(unittest.TestCase):
                             self.assertIn(line, text)
             return apps, ledger, result.stdout
 
+    def test_recovery_stays_with_the_app_that_submitted_it(self):
+        files = samples("recovery")
+        for entry in (files["alerts-policy.json"], files["alerts-checks.json"]["results"][0]):
+            entry.update(environment="production", artifact="customer-42")
+        self.files.update({"apps/10/" + key: value for key, value in files.items()})
+        apps, _, out = self.review()
+        self.assertEqual(out.count("누락 4건 · 보충 3건 · 잔여 1건"), 1)
+        for app in apps["targets"]:
+            if not app["project"]:
+                continue
+            tasks = app["project"]["areas"]["12"]["tasks"]
+            statuses = [task["status"] for task in tasks if task["feature"] == "recovery"]
+            self.assertEqual(statuses, ["verified", "restore"] if app["folder"] == 10 else [])
+
     def test_alerts_belong_only_to_the_bound_app(self):
         files = samples("alerts")
         for entry in (files["alerts-policy.json"], files["alerts-checks.json"]["results"][0]):

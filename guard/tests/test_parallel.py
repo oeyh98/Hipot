@@ -84,6 +84,17 @@ class ParallelTests(unittest.TestCase):
             ),
         )
 
+    def test_recovery_counts_and_status_in_one_parallel_job(self):
+        self.load("recovery")
+        result = self.cli(1)
+        self.assertEqual(result["decision"], "action")
+        self.assertEqual(list(result["checks"]), ["alerts"])
+        data = result["checks"]["alerts"]
+        self.assertEqual(data["areas"]["collection"], "verified")
+        self.assertEqual(data["areas"]["backfill"], "restore")
+        self.assertEqual(data["recovery"]["backfill"]["remaining"], 1)
+        self.assertIn("누락 4건 · 보충 3건 · 잔여 1건", self.cli(1, text=True))
+
     def test_alerts_preserve_both_a_late_delivery_and_an_incomplete_drill(self):
         self.load("alerts")
         self.assertEqual(self.cli(0, "--preview")["checks"]["alerts"]["status"], "planned")

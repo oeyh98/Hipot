@@ -103,6 +103,50 @@ class HistoryTests(unittest.TestCase):
                     self.assertIn(f"{label} {n}건", content)
         return ledger
 
+    def test_backfill_requires_same_outage_and_original_snapshot_but_fresh_evidence(self):
+        files = samples("recovery")
+        policy = files["alerts-policy.json"]
+        row = files["alerts-checks.json"]["results"][0]
+        check = row["recovery"]["backfill"]
+        prior = self.review(files)
+        check["after"].append(703)
+        self.assertEqual(changes(self.review(files, prior), "pending")[0]["reason"], "run")
+        policy["run"] = row["run"] = "new-check"
+        self.assertEqual(changes(self.review(files, prior), "pending")[0]["reason"], "recovery")
+        check["receipt"] = 605
+        check["before"].append(703)
+        self.assertFalse(changes(self.review(files, prior), "resolved"))
+        check["before"].pop()
+        changed = deepcopy(files)
+        changed["alerts-policy.json"]["drills"]["audit_gap"]["id"] = 902
+        other = changed["alerts-checks.json"]["results"][0]
+        for stage in [*other["drills"]["audit_gap"].values(), *other["recovery"].values()]:
+            stage["id"] = 902
+        self.assertFalse(changes(self.review(changed, prior), "resolved"))
+        check["before"].reverse()
+        policy["recovery"]["expected"].reverse()
+        fixed = self.review(files, prior)
+        self.assertEqual([item["topic"] for item in changes(fixed, "resolved")], ["alerts.backfill"])
+
+    def test_collection_requires_a_fresh_probe_and_cannot_resolve_backfill(self):
+        files = samples("recovery")
+        policy = files["alerts-policy.json"]
+        row = files["alerts-checks.json"]["results"][0]
+        check = row["recovery"]["collection"]
+        check.update(status="absent", seconds=175)
+        prior = self.review(files)
+        row["run"] = policy["run"] = "collection-retest"
+        check.update(status="received", receipt=951)
+        self.assertFalse(changes(self.review(files, prior), "resolved"))
+        check["probe"] = policy["recovery"]["probe"] = 99
+        repaired = self.review(files, prior)
+        self.assertEqual(changes(repaired, "resolved")[0]["topic"], "alerts.collection")
+        self.assertEqual(changes(repaired, "ongoing")[0]["topic"], "alerts.backfill")
+        del policy["recovery"], row["recovery"]
+        self.assertEqual(
+            changes(self.review(files, repaired), "pending")[0]["topic"], "alerts.backfill"
+        )
+
     def test_drill_repair_requires_new_run_event_and_receipt_with_unchanged_criteria(self):
         files = samples("alerts")
         policy = files["alerts-policy.json"]

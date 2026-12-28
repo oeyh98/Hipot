@@ -1,0 +1,23 @@
+{
+  "project": "demo-quotes",
+  "app": "customer",
+  "environment": "staging",
+  "build": 42,
+  "artifact": "quote-build-42",
+  "rule_version": 1,
+  "source": "test-ci",
+  "run": "recovery-42",
+  "question": {"id": 23, "version": 1},
+  "recovery": {
+    "gap_seconds": 150, "probe": 401, "wait_seconds": 20,
+    "expected": [701, 702, 703, 704, 705, 706]
+  },
+  "drills": {
+    "unusual_login": {"id": 101, "recipient": 1, "max_seconds": 60},
+    "role_change": {
+      "id": 102, "recipient": 2, "max_seconds": 60,
+      "actor": 21, "target": 22, "result": "granted"
+    },
+    "audit_gap": {"id": 103, "recipient": 3, "max_seconds": 180, "stream": 31, "min_gap_seconds": 120}
+  }
+}

@@ -67,13 +67,24 @@ def main():
     work = Path(mkdtemp(prefix="browser-probe-", dir=runtime))
     prepare(work, "clean")
     reports = work / "security-reports"
+    preview = work / "recovery.html"
+    subprocess.run(
+        PY + [str(GUARD / "review.py"), "--demo-recovery", "--html", str(preview)],
+        cwd=work,
+        check=True,
+        capture_output=True,
+        timeout=15,
+    )
     fixture = dict(
+        recovery=preview.read_text(encoding="utf-8"),
         receipt=(reports / "build-probe.json").read_text(),
         main=(work / "dist/main.js").read_text(),
         chunk=(work / "dist/chunk.js").read_text(),
     )
     env = {
-        k: os.environ[k] for k in ("HOME", "PATH", "TMPDIR", "PLAYWRIGHT_BROWSERS_PATH") if k in os.environ
+        k: os.environ[k]
+        for k in ("HOME", "PATH", "TMPDIR", "PLAYWRIGHT_BROWSERS_PATH")
+        if k in os.environ
     }
     proc = subprocess.run(
         ["node", "probe.cjs"],
@@ -89,6 +100,7 @@ def main():
     records = json.loads(proc.stdout)
     if records.keys() != CASES.keys():
         raise SystemExit("미완료 브라우저 검사")
+    print("감사 로그 복구 보고서 · 375px와 1000px에서 수집 재개·잔여 건수 표시 확인")
     for variant, (decision, code, checked) in CASES.items():
         # Preserve each measurement alongside the exact build it covered.
         case = work / variant
@@ -122,7 +134,9 @@ def main():
         surfaces = data["surfaces"]
         if variant == "api" and surfaces["api"]["phases"] != {"success": [], "failure": [1]}:
             raise SystemExit("오류 경로 분리 실패")
-        if variant == "mixed" and (surfaces["cache"]["complete"] or surfaces["storage"]["server"] != [2]):
+        if variant == "mixed" and (
+            surfaces["cache"]["complete"] or surfaces["storage"]["server"] != [2]
+        ):
             raise SystemExit("누락과 노출 분리 실패")
         if variant == "extra" and "phase" not in data["gaps"]:
             raise SystemExit("범위 밖 요청 확인 실패")

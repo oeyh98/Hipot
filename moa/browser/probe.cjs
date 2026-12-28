@@ -73,10 +73,28 @@ function fixture(data, variant, { control, failure }) {
   };
 }
 
+async function checkRecovery(browser, html) {
+  for (const width of [375, 1000]) {
+    const page = await browser.newPage({
+      offline: true, javaScriptEnabled: false, viewport: { width, height: 820 },
+    });
+    try {
+      await page.setContent(html);
+      const text = await page.locator("body").innerText();
+      const fits = await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+      const expected = ["수집 확인 158초", "누락 4건", "보충 3건", "잔여 1건", "복구 가능 여부 미확인"];
+      if (!fits || !expected.every(label => text.includes(label))) throw new Error("Recovery report");
+    } finally {
+      await page.close();
+    }
+  }
+}
+
 async function main() {
   const data = JSON.parse(readFileSync(0));
   const browser = await chromium.launch({ headless: true, timeout: 15000 });
   try {
+    await checkRecovery(browser, data.recovery);
     const results = {};
     for (const variant of ["clean", "api", "mixed", "extra", "blocked", "missing"]) {
       results[variant] = await collect(browser, data.receipt, opts => fixture(data, variant, opts),

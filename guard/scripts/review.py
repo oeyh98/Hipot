@@ -547,18 +547,22 @@ def alerts_html(record):
     badges = {
         "verified": ("done", "기한 내 수신"),
         "fix": ("urgent", "조치 필요"),
+        "restore": ("urgent", "복구 필요"),
         "missing": ("pending", "미확인"),
         "conflict": ("pending", "기록 충돌"),
     }
     rows = []
-    for code, label, status, notes in drill_rows(record):
+    for key, code, label, status, notes in drill_rows(record):
         tone, badge = badges[status]
+        if status == "verified" and key in ("collection", "backfill"):
+            badge = "수집 재개" if key == "collection" else "잔여 없음"
         rows.append(
             f'<li class="drill area {tone}"><span><small>{code}</small> {label}</span>'
             f'<strong>{badge}</strong><ul><li>{escape(" · ".join(notes))}</li></ul></li>'
         )
+    title = "모의 경보 전달과 감사 로그 복구" if "recovery" in record else "모의 사건별 경보 전달"
     return (
-        '<h2>모의 사건별 경보 전달</h2>'
+        f'<h2>{title}</h2>'
         '<small>시간은 모의 사건 발생 또는 수집 중단 시작부터 계산합니다.</small>'
         '<ol class="matrix">' + "".join(rows) + "</ol>"
     )
@@ -820,6 +824,7 @@ def main():
         "sharing": "공개 입력·파일 공유·외부 연동",
         "operations": "PDF 배포·공급망·사용량·보안 알림",
         "alerts": "비정상 로그인·권한 변경·감사 로그 수집 중단 모의 경보",
+        "recovery": "감사 로그 수집 재개와 중단 구간 복구",
         "ai": "AI 견적서 요약과 외부 발송 승인",
         "project": "프로젝트 기능별 검사 범위와 누락 자료",
         "apps": "여러 앱의 검사 범위와 조치 우선순위",
