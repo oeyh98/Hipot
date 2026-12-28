@@ -31,7 +31,7 @@ class HostTests(unittest.TestCase):
             inputs = work / "security-reports"
             inputs.mkdir()
             (inputs / "external.json").write_text("[]", encoding="utf-8")
-            for name, count in (("lab", 1), ("review", 4)):
+            for name, count in (("lab", 1), ("review", 12)):
                 doc = (ROOT / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
                 commands = re.findall(r"^python3 .+$", doc, re.MULTILINE)
                 self.assertEqual(len(commands), count)
@@ -48,9 +48,37 @@ class HostTests(unittest.TestCase):
                         )
                         if name == "lab":
                             self.assertIn("소속별 조회 — 재검증 통과", output)
+                            self.assertIn("신규 회원 2명 · 기존 고객사 관리자 2명", output)
+                            self.assertEqual(output.count("가입 통과"), 2)
+                            self.assertEqual(output.count("로그인 통과"), 4)
+                            self.assertEqual(output.count("견적서 차단"), 4)
+                            self.assertEqual(output.count("견적서 허용"), 4)
+                        elif "--demo-accounts" in args:
+                            self.assertIn("[가상 예시]", output)
+                            self.assertIn("B사 관리자의 A사 견적서 접근을 차단하세요.", output)
+                            self.assertNotIn("배포 보류", output)
+                        elif "--demo-sharing" in args:
+                            self.assertIn("[가상 예시]", output)
+                            self.assertIn("공유 철회 시 미리보기의 공유 권한도 회수하세요.", output)
+                            self.assertIn("OAuth 해제 후 접근 차단 실패", output)
+                            self.assertNotIn("배포 보류", output)
+                        elif "--demo-document" in args:
+                            self.assertIn("[가상 예시]", output)
+                            self.assertIn("계정 회수 후 기존 세션 차단 실패", output)
+                            self.assertIn("분석 이벤트 · 미승인 필드", output)
+                            self.assertNotIn("배포 보류", output)
+                        elif "--demo-fix" in args:
+                            self.assertIn("[가상 예시]", output)
+                            self.assertIn("수정 배포 가능 · 기존 사고 미종결", output)
+                            self.assertIn("노출 키 폐기", output)
                         elif "--demo" in args:
                             self.assertIn("검토 4건", output)
+                            self.assertIn("배포 보류 · 웹 3개 중 2개 확인", output)
+                            self.assertIn("공유 페이지", output)
+                            self.assertIn("승인 범위를 넘는 권한(작업)", output)
+                            self.assertIn("공개 자료 열람 기록만 확인", output)
                         else:
                             self.assertIn("외부 감사 0건", output)
+                            self.assertIn("전체 범위 미확정", output)
             for file in ("report.html", "ledger.json"):
-                self.assertEqual(len(list((work / "data").glob("review-*/" + file))), 2)
+                self.assertEqual(len(list((work / "data").glob("review-*/" + file))), 6)

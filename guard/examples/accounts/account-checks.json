@@ -1,0 +1,62 @@
+{
+  "project": "demo-quotes",
+  "results": [
+    {
+      "app": "customer",
+      "environment": "staging",
+      "build": 42,
+      "artifact": "quote-build-42",
+      "rule_version": 1,
+      "source": "test-ci",
+      "run": "suite-accounts-42",
+      "sessions": [
+        {
+          "account": 1,
+          "subject": 101,
+          "signup": "pass",
+          "login": "pass",
+          "tenant": "A",
+          "role": "member",
+          "reads": {
+            "A": "allowed",
+            "B": "denied"
+          }
+        },
+        {
+          "account": 2,
+          "subject": 102,
+          "login": "pass",
+          "tenant": "A",
+          "role": "admin",
+          "reads": {
+            "A": "allowed",
+            "B": "denied"
+          }
+        },
+        {
+          "account": 3,
+          "subject": 103,
+          "signup": "pass",
+          "login": "pass",
+          "tenant": "B",
+          "role": "member",
+          "reads": {
+            "A": "denied",
+            "B": "allowed"
+          }
+        },
+        {
+          "account": 4,
+          "subject": 104,
+          "login": "pass",
+          "tenant": "B",
+          "role": "admin",
+          "reads": {
+            "A": "allowed",
+            "B": "allowed"
+          }
+        }
+      ]
+    }
+  ]
+}

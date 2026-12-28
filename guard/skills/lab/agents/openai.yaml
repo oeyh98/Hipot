@@ -1,6 +1,6 @@
 interface:
   display_name: "Guard · 고객사별 자료 분리 실습"
-  short_description: "가상의 고객사 문서로 접근 차단과 정상 조회를 함께 확인합니다."
+  short_description: "가상 회원 가입과 로그인 후 회원·관리자의 고객사별 조회를 비교합니다."
 
 policy:
   allow_implicit_invocation: false

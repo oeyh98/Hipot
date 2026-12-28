@@ -1,17 +1,17 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "guard",
-  "version": "0.2.0",
+  "version": "0.7.0",
   "author": {"name": "Guard contributors"},
-  "description": "외부 보안 감사와 내부 코드 리뷰 결과를 합쳐 수정 우선순위와 재검증 상태를 한국어로 정리합니다.",
+  "description": "회원·관리자 고객사 격리, 견적서 입력·공유·연동, 웹 키와 사고 조치 증빙을 한국어로 검토합니다.",
   "extensions": {
     "com.openai": {
       "interface": {
         "displayName": "Guard",
-        "shortDescription": "고객사별 자료 분리 실습과 보안 조치 검토",
+        "shortDescription": "회원·관리자 권한과 견적서 공유·연동 검토",
         "category": "Developer Tools",
         "defaultPrompt": [
-          "Guard로 보안 조치 보고서의 가상 예시를 보여줘.",
+          "Guard로 가상 회원 가입과 고객사별 관리자 권한 실습을 보여줘.",
           "Guard로 기존 보안 점검 결과를 검토해 줘."
         ]
       }

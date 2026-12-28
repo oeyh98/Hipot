@@ -14,6 +14,8 @@
     section header { color: #a6efdb; letter-spacing: .05em }
     h1 { margin: 24px 0 6px; font-size: clamp(26px,5vw,36px); line-height: 1.3; letter-spacing: -.04em }
     section p { color: #d4deea; margin: 6px 0 16px; font-size: 14px }
+    section ul { padding: 0; list-style: none; font-size: 15px; margin: 14px 0 }
+    section li { padding: 6px 0; border-bottom: 1px solid #ffffff26 }
     section div { border-top: 1px solid #42607e; padding-top: 18px; font-weight: 600 }
     .urgent { --accent: #ad3724; --tint: #fff1ea }
     .pending { --accent: #835500; --tint: #fff6d9 }
@@ -45,10 +47,11 @@
 <body>
   <main>
     <section>
-      <header><span>GUARD &nbsp; / &nbsp; $label</span><span>재검증 버전 &nbsp; $revision</span></header>
-      <h1>보안 조치 보고서</h1>
-      <p>$sources<br>$total</p>
-      <div>$counts</div>
+      <header><span>GUARD &nbsp; / &nbsp; $label</span><span>$revision</span></header>
+      <h1>$headline</h1>
+      <ul>$details</ul>
+      <p>$scope_note</p>
+      $legacy
     </section>
     $cards
     <footer>제출된 자료만 검토했습니다. 보고서의 통과 표시는 해당 버전의 제출 결과에 한정됩니다. 서비스 접속이나 독립적인 재시험은 수행하지 않았습니다.</footer>

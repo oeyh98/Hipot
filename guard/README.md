@@ -1,6 +1,6 @@
-# Guard · 보안 조치 검토
+# Guard · 견적서 접근 권한과 웹 보안 조치 검토
 
-고객사 자료가 섞이는 문제를 고치다가 정상 고객의 조회까지 막았다면 어떻게 알 수 있을까? Guard의 `lab`은 가상 문서로 두 조건을 함께 검사한다. `review`는 이미 받은 외부 보안 감사와 내부 코드 리뷰를 합쳐 우선순위, 조치 방법, 남은 검증 항목을 보여준다.
+Guard의 `review`는 제출된 검사 기록을 담당자가 승인한 기준과 비교한다. [가입·로그인과 고객사 격리](#계정-준비와-고객사-격리), [견적서 조회](#견적서-조회와-고객-요구서-검토), [입력·공유·연동](#입력과-파일-공유-및-외부-연동), [웹 키 노출](#웹-키-검사와-권한-대조), [수정 배포와 사고 조치](#수정-배포와-기존-사고), [기존 지적](#기존-지적을-검토할-때)을 검토할 수 있다. `lab`은 메모리에서 가상 계정과 문서로 실습한다.
 
 ## 1분 실습
 
@@ -31,8 +31,12 @@ claude --plugin-dir ./guard
 
 | Codex CLI | Claude Code | 확인할 내용 |
 |---|---|---|
-| `$guard:lab` | `/guard:lab` | 수정 전, 전체 차단, 소속별 조회를 비교한다. 세 번째 규칙만 정상 이용과 자료 분리를 모두 만족한다. |
-| `$guard:review demo` | `/guard:review demo` | 가상 원본 6건에서 중복 1건과 기각 1건을 제외하고 4건을 검토한다. |
+| `$guard:lab` | `/guard:lab` | 자료 분리 규칙 세 가지를 비교한다. 가상 회원 2명이 가입한 뒤 기존 관리자 2명과 함께 로그인해 A·B사 견적서를 조회한다. |
+| `$guard:review demo accounts` | `/guard:review demo accounts` | 8개 조회 중 B사 관리자의 A사 견적서 열람만 잘못 허용됐다. |
+| `$guard:review demo sharing` | `/guard:review demo sharing` | 저장된 입력의 표시, 공유 철회 뒤 남은 미리보기, OAuth 연동 해제 뒤 접근에 문제가 있다. |
+| `$guard:review demo` | `/guard:review demo` | 고객용 웹의 공개용 키는 허용한다. 관리자 웹은 읽기만 승인했는데 쓰기 권한도 있고, 공유 페이지는 이전 빌드를 제출해 배포를 보류한다. |
+| `$guard:review demo fix` | `/guard:review demo fix` | 수정 빌드와 배포 기록은 일치한다. 과거에 노출된 키의 폐기 증빙이 남아서 사고는 미종결이다. |
+| `$guard:review demo document` | `/guard:review demo document` | 고객사 분리와 정상 조회는 통과한다. 계정 회수 후 세션 차단과 분석 이벤트의 이메일 필드는 수정이 필요하다. |
 | `$guard:review demo 결과 저장해줘` | `/guard:review demo 결과 저장해줘` | 같은 예시의 HTML과 JSON 원장을 새 폴더에 저장한다. |
 | `$guard:review` | `/guard:review` | 현재 작업 폴더의 `security-reports/`에서 실제로 제출된 결과만 요약한다. |
 
@@ -40,12 +44,176 @@ claude --plugin-dir ./guard
 
 ```sh
 python3 -I -B scripts/review.py --lab
+python3 -I -B scripts/review.py --demo-accounts
+python3 -I -B scripts/review.py --demo-sharing
+python3 -I -B scripts/review.py --demo
+python3 -I -B scripts/review.py --demo-fix
+python3 -I -B scripts/review.py --demo-document
 python3 -I -B scripts/review.py --demo --html demo.html
 ```
 
-## 기존 결과를 검토할 때
+## 입력 폴더
 
-고객 저장소 밖에 별도 작업 폴더를 두고, 한 프로젝트의 한 검토 건마다 하위 폴더 `security-reports/`를 새로 준비한다. 아래 원본 중 하나 이상을 넣는다. CLI에서는 `python3 -I -B scripts/review.py /path/to/reports`처럼 원본이 있는 폴더를 직접 지정할 수 있다.
+한 프로젝트의 배포 후보마다 별도 작업 폴더를 만들고 그 안에 `security-reports/`를 준비한다. CLI에서는 `python3 -I -B scripts/review.py /path/to/reports`처럼 입력 폴더를 직접 지정할 수도 있다. 입력 파일은 UTF-8 JSON, 파일당 최대 4 MiB다. 키와 고객 정보, 실제 파일 내용은 넣지 않는다.
+
+## 계정 준비와 고객사 격리
+
+**먼저 계정 네 개를 지정한다.** [account-policy.json](examples/accounts/account-policy.json)을 `security-reports/`에 복사하고 예시의 `accounts`에 테스트용 번호를 지정한다. 이 파일만 두고 `$guard:review` 또는 `/guard:review`를 실행하면 계정 준비 목록과 미지정 역할을 보여준다. 검사 기록을 받기 전까지 판정은 ‘증빙 부족’이다.
+
+| 예시 번호 | 소속 | 역할 | 준비 방식 | A사 견적서 | B사 견적서 |
+|---|---|---|---|---|---|
+| 1 | A | 회원 `member` | 가입 `signup` | 허용 | 차단 |
+| 2 | A | 관리자 `admin` | 기존 `existing` | 허용 | 차단 |
+| 3 | B | 회원 `member` | 가입 `signup` | 차단 | 허용 |
+| 4 | B | 관리자 `admin` | 기존 `existing` | 차단 | 허용 |
+
+관리자는 소속 고객사 안에서만 권한을 갖는다. 서비스 전체 운영자는 이 기준의 범위 밖이다. 회원도 `existing`을 선택할 수 있다. Guard는 실제 서비스에 가입하거나 로그인하지 않는다. 테스트 계정과 비밀번호는 테스트 환경에서 관리하고 이메일, 실사용자 ID, 쿠키, 토큰은 채팅이나 입력 파일에 넣지 않는다.
+
+**다음으로 검사 기록을 연결한다.** [account-checks.json](examples/accounts/account-checks.json)은 실패 한 건이 들어 있는 가상 예시다. 검사 담당자가 해당 실행의 `results[].sessions`에 계정별 결과를 제출한다.
+
+- `account`는 승인 기준의 계정 번호다. `subject`는 로그인한 사용자를 구분하려고 검사 환경에서 정한 별도 임시 번호다. 두 필드 모두 1~9자리 양의 정수를 사용한다. 같은 사용자에게는 같은 `subject`를 배정한다. `subject` 값은 원장과 화면에 남기지 않는다.
+- 신규 회원은 `signup`과 `login`을, 기존 계정은 `login`만 기록한다. 각 결과는 `pass`, `fail`, `skip` 중 하나다. 로그인 뒤 관찰한 `tenant`와 `role`도 필요하다.
+- `reads.A`와 `reads.B`는 각 고객사 견적서의 조회 결과다. `allowed`는 허용, `denied`는 차단이다. `error`와 `skip`은 차단을 입증하지 못한다. 타사 자료가 열리면 보호 조치 수정, 소속 자료까지 막히면 정상 기능 복구를 안내한다.
+- 가입이나 로그인 실패, 주체 중복, 소속 또는 역할 불일치가 있으면 해당 조회를 판정에서 제외한다. 가입 후 관리자 권한이 부여되는 등 승인과 다른 소속·역할은 별도 수정 대상으로 표시한다.
+
+계정, 견적서 조회, 공유 자료는 각각 독립적으로 검토할 수 있다. 함께 제출할 때는 세 승인 기준의 프로젝트·앱·환경·빌드·산출물이 일치해야 한다. 문항과 검사 실행 번호는 기능별로 구분한다.
+
+## 견적서 조회와 고객 요구서 검토
+
+다음 두 파일만으로 실행할 수 있다. 합성 계정과 가상 견적서로 수행한 검사의 결과만 넣는다. 계정명, 세션 값, 견적서 내용과 실제 연락처는 입력하지 않는다.
+
+1. 기능 담당자가 [document-policy.json](examples/document/document-policy.json)에 대상과 채널별 허용 필드를 지정한다. `question.id`와 `question.version`은 고객 요구서 문항 번호와 판본이다. 가상 문항 17번 2판은 권한 있는 고객만 조회하고 채널별로 승인된 필드만 전달하는지 묻는다. 이 버전은 해당 문항 유형 한 개를 지원한다.
+2. 검사 담당자가 [document-checks.json](examples/document/document-checks.json)에 `project`와 `results`를 제출한다. 결과 한 행에 한 실행의 `checks`와 `observed`를 담는다. 이전 빌드의 기록도 함께 제출하면 원장의 `documents.records`에 검사 이력과 이번 판정에서 제외한 이유가 남는다.
+3. `review`로 검사 기준 `tenant.document.read` 1판을 적용한다. 원장의 `documents.evidence`는 이번 판정에 연결한 `results`의 행 번호다. 고객 문항과 판본, 대상 빌드, 기준 버전, 다음 조치와 운영 담당자가 답할 질문도 함께 기록한다.
+
+| 영역 | 검사 기록 | 확인할 동작 |
+|---|---|---|
+| 02 인증·세션 | `active`, `anonymous`, `expired`, `revoked` | 정상 로그인, 비로그인·만료 세션·계정 회수 후 기존 세션의 조회 차단 |
+| 03 고객사 격리 | `isolated`, `authorized` | 다른 고객사 자료 접근 차단과 소속 고객의 정상 조회 |
+| 05 데이터 노출 | `screen`, `api`, `analytics` | 화면, API 응답, 분석 이벤트 각각의 승인 범위와 전달 필드 |
+
+02·03은 `checks`에 `pass`, `fail`, `skip`을 기록한다. `pass`는 위 행에서 기대한 동작을 확인했다는 뜻이다. 정상 로그인이나 정상 조회만 실패했다면 정상 기능 복구를 안내한다. 보호 동작도 실패했다면 두 조치를 함께 표시한다.
+
+05는 기준의 `allowed`와 검사의 `observed`에 채널마다 필드 식별자 배열을 넣는다. 예시의 `email`은 API 응답에서만 허용되므로 분석 이벤트에 포함되면 수정 대상이다. `[]`는 항목이 없음을 확인한 기록이다. 채널이 빠지면 증빙 부족으로 남긴다. 미승인 항목은 배열 안의 순번과 지정된 한글 분류만 출력한다. 이 검토는 응답 값이나 필드의 의미를 직접 조사하지 않는다.
+
+**증빙을 연결하는 기준** · 프로젝트, 앱, 환경, 빌드, 산출물, 기준 버전이 모두 맞아야 한다. `deployment.json`도 있으면 배포 대상과 한 번 더 대조한다. 별도 확인한 CI 출처(`source`)와 실행 번호(`run`)가 일치하지 않으면 독립 확인 대기다. 기록이 중복되거나 같은 산출물에 통과와 실패가 엇갈리면 확인을 보류한다. 이전 버전의 통과 기록을 현재 빌드에 적용하지 않는다.
+
+원장 상태는 `fix` 보호 조치 수정, `restore` 정상 기능 복구, `missing` 증빙 부족, `retest` 재검증 필요, `unverified` 독립 확인 대기, `conflict` 충돌, `verified` 제출 기준 충족으로 구분한다. `verified`는 이번 빌드의 해당 문항에만 적용한다. 운영 정책과 고객 요구서 전체의 준수 여부는 담당자가 확인한다.
+
+## 입력과 파일 공유 및 외부 연동
+
+[sharing-policy.json](examples/sharing/sharing-policy.json)의 `features`에 각 기능의 사용 여부를 `used`, `unused`, `unknown`으로 지정한다. [sharing-checks.json](examples/sharing/sharing-checks.json)의 `results`에는 실행별 검사 결과를 담는다. `checks`와 `copies`의 각 검사는 기대 동작 확인 시 `pass`, 실패 시 `fail`, 실행하지 않았으면 `skip`이다.
+
+| 영역 | 승인 기준과 대조하는 기록 |
+|---|---|
+| 04 공개 입력 `input` | 정상 저장·표시, 서버 검증, 쿼리와 데이터 분리, 저장한 입력의 안전한 표시 |
+| 06 파일 공유 `files` | 기본 비공개, 허용 형식 업로드, 비허용 형식 차단. 원본과 각 파생본의 철회 전 열람, 철회 후 공유 차단, 소유자 접근 유지 |
+| 07 외부 연동 `integration` | 정상 처리, 웹훅 발신자와 내용 검증, 고객사와 목적지 제한, 중복 처리 방지, OAuth 해제 후 접근 차단 |
+
+파일을 쓰면 `variants`에 원본 `original`과 보관하는 파생본(`preview`, `thumbnail`, `download`)을 지정한다. 각 항목에 대응하는 `copies`의 `shared`, `revoked`, `owner`가 모두 필요하다. 연동을 쓰면 승인한 권한과 실제 부여한 권한을 각각 `grants`에 담는다. 고객사·서비스·작업 세 값의 조합이 승인 범위 안에 있어야 한다.
+
+미사용 기능은 `exclusions`에 해당 기능의 근거 번호를 기록하고, 관련 검사와 파일·권한 목록이 없어야 `excluded`가 된다. 근거가 없으면 증빙 부족으로 남기며 미사용 선언과 제출 기록이 충돌하면 확인을 요청한다. Guard는 증빙 번호가 가리키는 자료를 직접 열지 않는다.
+
+## 웹 파일 검사 범위 확인
+
+1. 배포 담당자가 배포 시스템의 기록에서 [deployment.json](examples/deployment.json)을 만든다. `project`는 프로젝트 참조값이다. `targets`에는 이번에 공개할 앱과 환경의 조합마다 한 행씩 넣는다. 검사 결과에서 이 목록을 역으로 만들면 누락을 찾을 수 없다.
+2. 검사 담당자가 별도로 수집한 [coverage.json](examples/coverage.json)을 넣는다. `project`와 앱별 `results`를 기록한다. 사전 지적이 없어도 이 두 파일로 검토할 수 있다.
+3. `review`를 실행한다. ‘대상 3번’은 `targets`의 세 번째 행, ‘검사 기록 3번’은 `results`의 세 번째 행이다. 예시에서 공유 페이지의 배포 대상은 빌드 42이며 제출된 빌드는 41이다. 실제로는 42의 산출물로 검사한 기록을 새로 받아야 한다.
+
+| 대조 항목 | 입력 형식 |
+|---|---|
+| 앱과 환경 | `app`은 앱 참조값이다. `customer`, `admin`, `share`는 정해진 한글 이름을 쓰고 그 밖의 앱은 대상 번호로 구분한다. `environment`는 `production`, `staging`, `preview`, `development` 중 하나다. |
+| 배포 대상 | `build`는 빌드 번호, `artifact`는 해당 산출물의 고유 참조값이다. 빌드 번호가 같아도 산출물이 다르면 보류한다. |
+| 검사 기준과 출처 | `rule_version`은 파일 검사 기준의 버전이다. `source`와 `run`은 배포 담당자가 별도로 확인한 실행 출처와 실행 번호를 검사 기록의 값과 대조한다. `build`와 `rule_version`은 1~9자리 양의 정수다. |
+| 배포 파일 | `targets[].files`에 파일별 고유 `id`와 `kind`를 넣는다. 분류는 `html`, `js`, `chunk`, `css`, `json`, `config`, `worker`, `map`, `compressed`, `other`다. |
+| 검사한 파일 | `results[].files`에 같은 `id`와 `status`를 넣는다. `checked`는 검사를 끝냈다는 뜻이다. `failed`와 `excluded`는 `reason`에 `unreadable`, `unsupported`, `policy`, `timeout`, `other` 중 하나를 넣는다. |
+
+배포 목록의 앱·환경 조합이나 한 대상의 파일 ID가 중복되면 입력을 수정해야 한다. 검사 기록의 순서는 달라도 된다. 결과는 저장 시 `ledger.json`의 `scope`에도 남는다.
+
+| 상태 | 의미 |
+|---|---|
+| `unknown` 전체 범위 미확정 | 배포 목록이 없거나 비었다. 검사 기록만으로 전체 수를 추정하지 않는다. |
+| `partial` 배포 보류 | 대상과 제출 기록이 다르거나, 대조할 값이 빠졌거나, 파일 목록이 비었다. 미검사·중복·실패·제외·목록 외 기록도 보류 사유다. |
+| `complete` 파일 검사 범위 확인 | 제출된 두 목록이 일치하며 필수 파일마다 `checked`가 한 번씩 있다. |
+
+**확인 한계** · `scope.state`는 파일 검사 범위만 표시한다. Guard는 제출 자료의 진위와 배포 목록 자체의 완전성, 실제 운영 배포 여부를 확인하지 않는다. CLI 종료 코드 0은 검토 처리 완료, 2는 입력·저장 오류다. 차단·보류도 정상 처리되면 0이다.
+
+## 웹 키 검사와 권한 대조
+
+**검사 기록에 키 원문, 일부 문자열, 주변 코드나 응답을 넣지 않는다.** 검사 담당자와 키 소유자가 같은 값에 부여한 비식별 참조 번호로 연결한다. 원본은 각 담당자가 보관한다. Guard가 직접 사이트를 방문하거나 키로 인증하지 않는다.
+
+### 검사 담당자가 준비할 자료
+
+[coverage.json](examples/coverage.json)의 앱별 검사 기록에서 아래 각 위치에 참조 번호 배열을 넣는다. 예컨대 `["demo-1"]`은 가상 키 한 개를 관찰했다는 뜻이다. **검사 후 발견한 값이 없을 때만 `[]`를 쓴다.** 미검사 또는 실패한 항목은 생략한다. 배포 파일의 실패·제외는 앞의 `status`와 `reason`을 사용한다.
+
+| 검사 단계 | 위치와 필요한 항목 |
+|---|---|
+| 변경 검토 | `results[].web`의 `source` 소스, `module` 공용 모듈, `build_config` 빌드 설정, `public_env` 공개 환경변수, `history` 저장소 이력 |
+| 배포 파일 | `results[].files[]`의 각 `checked` 파일에 `refs`를 넣는다. 청크, 소스맵, 압축본도 배포 목록에 있으면 각각 검사한다. |
+| 합성 데이터로 수행한 브라우저 테스트 | `results[].web`의 `ssr` 서버 렌더링, `initial` 초기 데이터, `api` API 응답, `storage` 저장소, `cache` 캐시, `errors` 오류 보고, `analytics` 분석 이벤트 |
+
+같은 빌드·산출물에 대해 한 CI 실행에서 취합한 자료를 사용한다. 이 버전은 변경 검토와 브라우저 테스트의 12개 항목을 모두 요구한다. 미사용 기능을 별도 증빙으로 제외하는 기능은 아직 없다.
+
+### 키 소유자가 준비할 자료
+
+[key-policy.json](examples/key-policy.json)에 배포 목록과 같은 `project`와 `keys` 배열을 넣는다. 같은 `ref`는 한 번만 쓴다. 공개용·서버 전용 구분은 소유자가 확인한 발급 용도를 따른다.
+
+| 항목 | 의미 |
+|---|---|
+| `ref` · `purpose` | 비식별 참조 번호와 발급 용도. `public` 공개용, `server` 서버 전용, `unknown` 미확인 |
+| `state` | 권한 자료의 최신 여부. 소유자가 이번 검토에 유효함을 확인하면 `current`, 오래됐으면 `stale`, 불명확하면 `unknown` |
+| `allowed` · `granted` | 승인 범위와 실제 설정을 각각 배열로 넣는다. 한 행은 `app`, `environment`, `api`, `operation`, `data`의 조합이다. 모두 참조값으로 정확히 일치해야 하며 와일드카드나 권한 상속은 해석하지 않는다. |
+| `usage` | 기존 사용·사고 기록의 분류다. `public_read`는 공개 자료 열람만 확인, `confirmed_abuse`는 악용 확인, 생략 또는 `unknown`은 미확인이다. 공개 자료 열람 기록만으로 추가 권한이나 침해를 추정하지 않는다. |
+
+공개용 키는 해당 앱과 환경에 승인 및 실제 설정이 있고, 현재 부여된 모든 권한 조합이 승인 목록에 포함돼야 허용한다. 같은 키를 여러 앱이 공유하면 키 자체의 초과 권한은 그 키를 사용하는 앱 모두에 영향을 준다. 출력의 키 번호는 소유자 목록 순서다. 목록에 없는 값은 이후 번호를 붙여 이번 검토 안에서만 구분한다.
+
+### 배포 후보에 대한 권고
+
+| `ledger.json`의 `keys.decision` | 판단 근거 |
+|---|---|
+| `block` 배포 차단 | 이번 빌드의 배포 파일이나 브라우저 테스트에서 서버 전용 값이 확인됐다. 다른 보류 사유도 함께 남긴다. |
+| `hold` 배포 보류 | 변경 검토에서만 서버 전용 값 발견, 미승인 권한, 확인된 악용 기록, 용도·권한·검사 근거 부족 또는 범위 불일치가 있다. |
+| `clear` 검사 범위 내 비밀값 노출 미발견 | 필요한 검사를 모두 확인했고 관찰된 값이 없거나 허용된 공개값만 있다. 운영 배포 승인과 기존 사고 종결은 별도다. |
+
+`web`, `refs`, `key-policy.json`이 전부 없으면 기존 파일 검사 모드로 실행해 `keys`를 `null`로 둔다. 키 검사가 미판정일 때 배포를 승인하지 않는다.
+
+## 수정 배포와 기존 사고
+
+이전 빌드에 서버 전용 값이 포함됐다면 배포 후보의 키 검사, 배포 후 산출물 대조, 사고 조치 상태를 따로 읽는다. 가상 예시 `--demo-fix`의 결과는 **수정 배포 가능 · 기존 사고 미종결**이다. 빌드 41에서 발견된 값이 빌드 42의 검사에서 사라졌고 배포 기록도 일치한다. 키 교체는 확인됐지만 이전 키의 폐기 증빙이 빠졌다.
+
+### 배포 기록 대조
+
+1. [배포 목록](examples/fix/deployment.json)의 대상마다 배포 기록을 제공하는 시스템을 `deploy_source`에, 사고 조치 증빙을 제공하는 시스템을 `incident_source`에 지정한다. 담당자가 두 출처를 독립적으로 확인한다.
+2. [검사 기록](examples/fix/coverage.json)으로 해당 후보를 검토한다. 배포 전에는 배포 기록을 생략한다. **배포 후 확인 대기** 상태는 수정 배포를 막지 않는다.
+3. 배포 후 [rollout.json](examples/fix/rollout.json)에 `project`와 `results`를 넣는다. 앱별로 `app`, `environment`, `build`, `artifact`, `source`, `evidence`를 기록한다. 검사된 산출물과 일치하고 출처와 증빙 번호가 확인돼야 대조를 마친다. 누락·중복·불일치는 확인 필요로 남는다.
+
+### 수정 전과 수정 후 증빙
+
+[incidents.json](examples/fix/incidents.json)의 `project`와 `cases`에 과거 서버 전용 키 지적을 넣는다. 다음 검토에서도 추적 중인 건을 포함한다. Guard는 이전 원장을 자동으로 불러오지 않는다. 입력에서 사라진 건의 종결 여부는 판단할 수 없다.
+
+| 항목 | 기록할 내용 |
+|---|---|
+| `case`, `app`, `environment`, `ref` | 프로젝트 내 고유한 조치 번호(1~9자리 양의 정수), 대상 앱과 환경, 당시 키의 비식별 참조 번호. 기존 지적 보고서의 ID와 자동 병합하지 않는다. |
+| `exposure` | `confirmed` 과거 공개 확인, `prevented` 공개 전 차단, `unknown` 과거 공개 여부 미확인 |
+| `before` | 수정 전 실패 기록 한 건. 발견 당시의 `build`, `artifact`, `source`, `evidence`를 넣는다. 수정 후보와 산출물이 구분돼야 한다. |
+| `after` | 수정 후 검증 기록 배열. 각 행에 이번 `build`, `artifact`, `source`, `evidence`와 아래 `checks`를 넣는다. 여러 실행으로 나눠 제출할 수 있다. |
+
+`before`와 `after`의 출처는 배포 목록의 `incident_source`와 대조한다. 조치 한 건 안에서 증빙 번호를 재사용하거나 결과가 충돌하면 종결 검토를 보류한다. 수정 후 각 검사는 `pass`, `fail`, `skip` 중 하나로 기록한다.
+
+| 적용 조건 | 필요한 검사 |
+|---|---|
+| 모든 건 | `functional` 정상 기능 확인 |
+| 과거 공개 확인 | `revoked` 키 폐기, `replaced` 키 교체, `retired` 이전 키 사용 중단 |
+| 과거 공개 확인 | `sessions` 관련 세션 검토, `impact` 영향 범위 검토 |
+| 과거 공개 확인 | `cdn` 캐시, `previous` 과거 공개본, `preview` 미리보기, `rollback` 롤백 후보 정리 |
+
+공개 전 차단이 확인됐다면 폐기 증빙을 요구하지 않는다. 과거 공개 여부가 불명확하면 확인 전까지 미종결이다. 이전 서버 전용 값이 같은 앱·환경의 저장소 이력에만 남았고 과거 공개 기록과 출처가 일치하면 과거 사고로 추적한다. 현재 설정에서도 발견되면 보류하고 공개 파일이나 브라우저 전달 결과에 남았다면 차단한다.
+
+수정 후보의 키 검사가 `clear`이고 배포 기록 전체가 일치하며 해당 건의 필수 증빙이 갖춰지면 **종결 검토 가능**으로 표시한다. 최종 승인은 담당자가 맡는다. 결과는 원장의 `followup.rollout`과 `followup.incidents`에 각각 남는다. 원문 증빙 번호는 입력 파일의 조치 번호와 행 순서로 찾는다.
+
+## 기존 지적을 검토할 때
+
+다음 원본은 배포 자료와 함께 넣거나 기존 방식대로 따로 사용할 수 있다. 재검증 결과에는 대응하는 원본 지적이 필요하다.
 
 | 파일 | 입력 방식 |
 |---|---|
@@ -65,7 +233,7 @@ python3 -I -B scripts/review.py --demo --html demo.html
 - 같은 문제로 확인한 경우에만 여러 출처에 같은 `id`를 부여한다. Cloudflare와 연결할 때는 `fingerprint`를 그대로 쓴다. 제목만으로 합치지 않는다. 한 파일 안에서 ID가 중복되거나 구체적인 분류가 충돌하면 검토를 중단한다.
 - `confirmed`는 지적 사항이다. 위험도는 `critical`, `high`, `medium`, `low`, `informational` 중 하나가 필요하다. 여러 출처가 겹치면 기각되지 않은 위험도 중 가장 높은 값을 쓴다.
 - `needs_validation`만 있으면 사실 확인으로 둔다. `rejected`만 있으면 건수만 남긴다. 기각과 다른 판정이 섞이면 판정 상충을 표시한다.
-- 파일은 UTF-8 JSON, 파일당 최대 4 MiB다. ID, 버전, 증빙 번호는 영문·숫자로 시작하며 `._:/@+-`도 사용 가능하다. 증빙 번호는 원본을 찾기 위한 참조값이다. 프로그램이 해당 주소나 파일을 열지 않는다.
+- 문자열 참조값과 ID는 영문·숫자로 시작하며 `._:/@+-`도 사용할 수 있다. 최대 512자다. 프로그램이 입력 속 주소나 파일을 열지 않는다.
 
 ## 수정 후 확인
 
@@ -90,15 +258,19 @@ python3 -I -B scripts/review.py --demo --html demo.html
 | [dependency](https://cheatsheetseries.owasp.org/cheatsheets/Vulnerable_Dependency_Management_Cheat_Sheet.html) | `version` 수정 버전 반영 · `functional` 정상 동작 |
 | general | `protected` 보호 동작 · `functional` 정상 동작. 별도 분류가 없는 Cloudflare 단독 결과에도 적용한다. |
 
-확정된 지적은 필수 결과가 모두 `pass`일 때만 재검증 통과로 표시한다. `fail`이 하나라도 있으면 실패, 그 밖에 `skip`이나 누락이 있으면 증빙 부족이다. 재검증 기록 자체가 없으면 조치 필요로 남긴다.
+확정된 지적의 필수 결과가 모두 `pass`여도 **제출 결과 통과 · 독립 확인 대기**로 표시한다. 기존 `recheck.json`만으로는 이슈별 검사 대상과 실행 출처를 검증할 수 없다. 파일 검사 범위가 일치해도 기존 지적은 자동으로 종결되지 않는다. `fail`이 하나라도 있으면 실패, 그 밖에 `skip`이나 누락이 있으면 증빙 부족이다. 재검증 기록 자체가 없으면 조치 필요로 남긴다.
 
-**검토 범위** · 이 도구는 제출된 결과를 정리한다. 실제 코드와 증빙의 진위, 이전 실행에서 사라진 항목, 현재 배포 버전과의 일치 여부는 자동 확인하지 않는다. 새 버전을 검토할 때 이전 증빙을 재사용하지 않는다. 서비스 접속, 코드 탐색, 패치, 독립 재시험을 수행하지 않는다.
+**검토 범위** · 이 도구는 제출된 기록끼리 대조한다. 실제 코드와 증빙의 진위, 운영 중인 버전을 직접 확인하지 않는다. 새 버전을 검토할 때 이전 증빙을 재사용하지 않는다. 서비스 접속, 코드 탐색, 패치, 독립 재시험을 수행하지 않는다.
 
 ## 저장과 검증
 
 기본 실행은 원본의 제목·식별자·설명·코드를 콘솔에 표시하지 않는다. Codex와 Claude Code에는 분류와 번호가 포함된 요약이 전달된다. 모델에 요약도 보내지 않으려면 Python CLI만 사용한다.
 
-저장을 요청하면 실행별 하위 폴더에 `ledger.json`과 `report.html`을 만든다. Guard의 Codex 저장 위치는 `${CODEX_HOME:-$HOME/.codex}/guard/reports`이며 쓰기 권한이 필요할 수 있다. Claude Code에서는 [플러그인 데이터 폴더](https://code.claude.com/docs/en/skills)를 사용한다. 원장에는 식별자와 증빙 번호가, HTML에는 제목도 들어간다. 원본 보고서와 같은 수준으로 취급한다. CLI의 `--save-to`는 절대 경로를 받는다.
+저장을 요청하면 실행별 하위 폴더에 `ledger.json`과 `report.html`을 만든다. Guard의 Codex 저장 위치는 `${CODEX_HOME:-$HOME/.codex}/guard/reports`이며 쓰기 권한이 필요할 수 있다. Claude Code에서는 [플러그인 데이터 폴더](https://code.claude.com/docs/en/skills)를 사용한다. CLI의 `--save-to`는 절대 경로를 받는다.
+
+원장 형식은 6판이다. `accounts`에 계정별 가입·로그인과 조회, `documents`에 견적서 조회와 전달 필드, `sharing`에 입력·공유·연동 검토를 기록한다. `scope`는 웹 파일 검사 범위, `keys`는 키별 판단, `followup`은 배포 후 대조와 사고 기록, `issues`는 기존 지적, `recommendation`은 첫 화면의 권고다.
+
+계정·견적서·공유 자료나 웹 배포·사고 자료가 있거나 `public-build` 지적을 검토하면 `redacted`가 참이다. 이때 원문 제목·문자열 식별자·증빙 문자열을 숨기고 승인된 분류와 번호만 표시한다. 그 밖의 기존 지적만 검토할 때는 원장에 실제 식별자와 증빙 번호가, HTML에는 제목도 들어간다. 저장 파일은 원본 보고서와 같은 수준으로 취급한다.
 
 ```sh
 python3 -I -B -m unittest discover -s tests -v

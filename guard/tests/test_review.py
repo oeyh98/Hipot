@@ -64,7 +64,10 @@ class ReviewTests(unittest.TestCase):
         self.assertIn("가상 예시", out)
         self.assertIn("검토 4건 · 기각 제외 1건", out)
         self.assertIn("1. [높음 · 재검증 실패]", out)
-        self.assertIn("4. [긴급 · 재검증 통과]", out)
+        self.assertIn("4. [긴급 · 제출 결과 통과 · 독립 확인 대기]", out)
+        self.assertIn("배포 보류 · 웹 3개 중 2개 확인", out)
+        self.assertIn("공유 페이지", out)
+        self.assertIn("제출 빌드 41", out)
         self.run_cli("--demo", str(self.inputs), error=True)
 
     def test_missing_is_distinct_from_empty(self):
@@ -74,6 +77,7 @@ class ReviewTests(unittest.TestCase):
         self.assertIn("외부 감사 미제출", out)
         self.assertIn("Cloudflare 0건", out)
         self.assertIn("판정할 항목이 없습니다", out)
+        self.assertIn("전체 범위 미확정", out)
         self.assertNotIn("통과", out)
 
     def test_merge_exact_id_and_keep_highest_severity(self):
@@ -99,20 +103,22 @@ class ReviewTests(unittest.TestCase):
         )
         self.assertIn("미정 · 사실 확인", self.run_cli())
 
-    def test_only_complete_evidence_passes(self):
+    def test_legacy_checks_never_claim_independent_confirmation(self):
         self.write("internal.json", [BASE])
         for value, expected in [
             (None, "증빙 부족"),
             ("skip", "증빙 부족"),
             ("fail", "재검증 실패"),
-            ("pass", "재검증 통과"),
+            ("pass", "제출 결과 통과 · 독립 확인 대기"),
         ]:
             with self.subTest(authorized=value):
                 checks = {"isolated": "pass"}
                 if value:
                     checks["authorized"] = value
                 self.checks(checks)
-                self.assertIn(f"보통 · {expected}", self.run_cli())
+                output = self.run_cli()
+                self.assertIn(f"보통 · {expected}", output)
+                self.assertNotIn("재검증 통과", output)
 
     def test_recheck_must_match(self):
         self.write("internal.json", [BASE])
@@ -184,6 +190,24 @@ class ReviewTests(unittest.TestCase):
         path.write_text("original", encoding="utf-8")
         self.run_cli("--demo", "--html", str(path), error=True)
         self.assertEqual(path.read_text(encoding="utf-8"), "original")
+
+    def test_public_build_redaction_without_deployment(self):
+        key = "SYNTHETIC-MARKER"
+        self.write("external.json", [dict(BASE, id=key, title=key, control="public-build")])
+        row = {
+            "id": key,
+            "control": "public-build",
+            "evidence": key,
+            "checks": {"clean": "pass", "revoked": "pass", "functional": "pass"},
+        }
+        self.write("recheck.json", {"revision": key, "results": [row]})
+        folder = self.root / "data"
+        output = self.run_cli("--save-to", str(folder))
+        self.assertIn("전체 범위 미확정", output)
+        self.assertIn("독립 확인 대기", output)
+        self.assertNotIn(key, output)
+        for path in folder.glob("review-*/*"):
+            self.assertNotIn(key, path.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

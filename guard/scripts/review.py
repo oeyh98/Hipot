@@ -3,18 +3,30 @@
 import argparse
 import json
 import os
-import re
 import sys
 import tempfile
 import unicodedata
 from collections import Counter, defaultdict
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timezone
 from html import escape
 from pathlib import Path
 from string import Template
+from typing import Optional
 
 ROOT = Path(__file__).resolve().parents[1]
+# Isolated Python (-I) omits the script directory. Only import our bundled modules.
+sys.path.insert(0, str(ROOT / "scripts"))
+from guard_accounts import account_lab, assess_accounts  # noqa: E402
+from guard_documents import DocumentReview, assess_documents  # noqa: E402
+from guard_evidence import FeatureReview, OUTCOMES  # noqa: E402
+from guard_followup import Followup, assess_followup, previous_secrets, read_incidents  # noqa: E402
+from guard_inputs import choice, identifier, load, require  # noqa: E402
+from guard_keys import KeyReview, assess_web  # noqa: E402
+from guard_scope import Scope, compare_scope  # noqa: E402
+from guard_sharing import assess_sharing  # noqa: E402
+from guard_web import read_web  # noqa: E402
+
 SOURCES = {"external.json": "외부 감사", "internal.json": "내부 리뷰", "findings.json": "Cloudflare"}
 LEVELS = {
     "critical": "긴급",
@@ -26,7 +38,9 @@ LEVELS = {
 }
 VERDICTS = {"confirmed": "지적", "needs_validation": "확인 필요", "rejected": "기각"}
 CHECKS = {"pass": "통과", "fail": "실패", "skip": "미실시"}
-MAX_SIZE = 4 * 1024 * 1024
+SUBMITTED = "제출 결과 통과 · 독립 확인 대기"
+SCOPE_NOTE = "파일 검사 범위는 제출 자료 기준입니다. 키 노출 여부와 실제 배포 상태는 미판정입니다."
+WEB_NOTE = "제출 기록 기준입니다. 운영 환경과 증빙의 진위는 직접 확인하지 않았습니다."
 
 
 @dataclass(frozen=True)
@@ -67,57 +81,6 @@ CONTROLS = {
         {"protected": "요구된 보호 동작 확인", "functional": "기존 기능 정상 동작"},
     ),
 }
-
-
-def require(ok, message):
-    if not ok:
-        raise ValueError(message)
-
-
-def unique_object(pairs):
-    result = {}
-    for key, value in pairs:
-        require(key not in result, "중복된 JSON 키가 있습니다.")
-        result[key] = value
-    return result
-
-
-def load(path):
-    # Fixed file names only. Never follow paths supplied inside a report.
-    require(not path.is_symlink(), f"{path.name} 심볼릭 링크는 지원하지 않습니다.")
-    if not path.exists():
-        return None
-    require(path.is_file(), f"{path.name} 일반 파일이 필요합니다.")
-    with path.open("rb") as stream:
-        raw = stream.read(MAX_SIZE + 1)
-    require(len(raw) <= MAX_SIZE, f"{path.name} 크기가 4 MiB를 넘습니다.")
-    try:
-        data = json.loads(
-            raw.decode("utf-8-sig"),
-            object_pairs_hook=unique_object,
-            parse_constant=lambda _: require(False, "유효하지 않은 숫자"),
-        )
-    except (ValueError, RecursionError):
-        raise ValueError(f"{path.name} UTF-8 JSON 문법과 중복 키를 확인하세요.") from None
-    require(data is not None, f"{path.name}에 null을 사용할 수 없습니다.")
-    return data
-
-
-def identifier(row, key, where):
-    value = row.get(key)
-    require(
-        isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,511}", value),
-        f"{where}의 {key} 식별자를 확인하세요.",
-    )
-    return value
-
-
-def choice(value, options, where):
-    require(
-        isinstance(value, str) and value in options,
-        f"{where} 값은 {', '.join(options)} 중 하나여야 합니다.",
-    )
-    return value
 
 
 @dataclass(frozen=True)
@@ -237,15 +200,88 @@ def assess(rows, result):
         if code == "tenant" and values.get("isolated") == "pass" and values.get("authorized") == "fail":
             action = "다른 고객사 자료는 차단됐지만 정상 조회도 막혔습니다. 소속 사용자의 조회 권한을 복구하세요."
     elif all(values.get(key) == "pass" for key in control.checks):
-        status = "재검증 통과"
-        action = "제출한 결과에서는 모두 통과했습니다. 해당 버전의 증빙을 보관하세요."
+        status = SUBMITTED
+        action = "재검증한 대상과 실행 출처를 별도로 확인하세요. 파일 검사 기록으로 이 지적의 해결을 확인할 수 없습니다."
     else:
         status = "증빙 부족"
         action = "미제출 또는 미실시로 표시된 검증 결과를 보완하세요."
     return Issue(rows, code, level, status, action, checks, result["evidence"] if result else "")
 
 
+@dataclass
+class Review:
+    scope: Scope
+    keys: Optional[KeyReview]
+    followup: Optional[Followup]
+    documents: Optional[DocumentReview]
+    accounts: Optional[FeatureReview]
+    sharing: Optional[FeatureReview]
+    issues: list
+    sources: dict
+    rejected: int
+    revision: Optional[str]
+    redacted: bool
+
+    def release_summary(self):
+        features = [section for section in (self.accounts, self.documents, self.sharing) if section]
+        features.sort(key=lambda section: list(OUTCOMES).index(section.status))
+        feature_lines = [line for section in features for line in section.summary()]
+        if features and not self.followup:
+            return (
+                feature_lines,
+                "제출한 견적서 회귀 검사만 검토했습니다. 운영 환경과 웹 키는 미검사입니다.",
+            )
+        if self.keys is None:
+            lines, note = self.scope.summary(), SCOPE_NOTE
+        else:
+            scope_lines = self.scope.summary(recommend=False)
+            lines, note = self.keys.summary(), WEB_NOTE
+            if self.keys.decision == "hold" and self.scope.state != "complete":
+                lines[0] = f"배포 보류 · {scope_lines.pop(0)}"
+            lines.extend(scope_lines)
+        if self.followup:
+            headline = self.followup.headline()
+            if headline:
+                lines.insert(0, headline)
+            lines[1:1] = self.followup.summary()
+        if features:
+            # A favorable key review cannot override a failed feature check.
+            if features[0].status not in ("verified", "excluded") and not (
+                self.keys and self.keys.decision == "block"
+            ):
+                lines[0] = "웹 검사 범위에 한정한 결과 · " + lines[0]
+                lines = feature_lines + lines
+            else:
+                lines.extend(feature_lines)
+        return lines, note
+
+
 def review(directory):
+    deployment = load(directory / "deployment.json")
+    coverage = load(directory / "coverage.json")
+    scope = compare_scope(deployment, coverage)
+    incidents = read_incidents(load(directory / "incidents.json"))
+    rollout = load(directory / "rollout.json")
+    previous = previous_secrets(deployment, incidents)
+    keys = assess_web(
+        scope, read_web(deployment, coverage, load(directory / "key-policy.json")), previous
+    )
+    has_scope_input = any(
+        value is not None for value in (deployment, coverage, keys, rollout, incidents[0])
+    )
+    followup = assess_followup(deployment, scope, keys, rollout, incidents) if has_scope_input else None
+    policies = {
+        name: load(directory / f"{name}-policy.json") for name in ("document", "account", "sharing")
+    }
+    documents = assess_documents(
+        policies["document"], load(directory / "document-checks.json"), deployment
+    )
+    accounts = assess_accounts(policies["account"], load(directory / "account-checks.json"), deployment)
+    sharing = assess_sharing(policies["sharing"], load(directory / "sharing-checks.json"), deployment)
+    for field in ("project", "app", "environment", "build", "artifact"):
+        targets = {policy[field] for policy in policies.values() if policy and field in policy}
+        require(len(targets) <= 1, f"견적서 승인 기준의 {field} 불일치. 대상별로 폴더를 분리하세요.")
+    has_feature_input = any((documents, accounts, sharing))
     groups = defaultdict(list)
     sources = {}
     for filename, source in SOURCES.items():
@@ -261,9 +297,9 @@ def review(directory):
             seen.add(obs.key)
             groups[obs.key].append(obs)
     require(
-        sources,
-        "검토할 파일이 없습니다. security-reports/에 external.json, internal.json, "
-        "findings.json 중 하나 이상을 넣으세요.",
+        sources or has_scope_input or has_feature_input,
+        "검토할 파일이 없습니다. security-reports/에 웹 배포 자료, 계정·견적서·공유 검사 자료"
+        " 또는 기존 지적 보고서를 넣으세요.",
     )
     revision, results = read_checks(load(directory / "recheck.json"), groups)
     issues = []
@@ -273,13 +309,37 @@ def review(directory):
             issues.append(issue)
     issues.sort(
         key=lambda item: (
-            item.status == "재검증 통과",
+            item.status == SUBMITTED,
             list(LEVELS).index(item.level),
             item.status != "재검증 실패",
             item.findings[0].key,
         )
     )
-    return issues, sources, len(groups) - len(issues), revision
+    # Scrub legacy fields before either renderer sees a release or public-build review.
+    redacted = (
+        has_scope_input or has_feature_input or any(issue.code == "public-build" for issue in issues)
+    )
+    if redacted:
+        revision = "비공개" if revision else None
+        refs = {key: f"재검증 {n}번" for n, key in enumerate(results, 1)}
+        for n, issue in enumerate(issues, 1):
+            issue.evidence = refs.get(issue.findings[0].key, "")
+            issue.findings = [
+                replace(row, key=f"ISSUE-{n}", title=issue.control.name) for row in issue.findings
+            ]
+    return Review(
+        scope,
+        keys,
+        followup,
+        documents,
+        accounts,
+        sharing,
+        issues,
+        sources,
+        len(groups) - len(issues),
+        revision,
+        redacted,
+    )
 
 
 def summary(issues, sources, rejected):
@@ -290,7 +350,8 @@ def summary(issues, sources, rejected):
     return [
         origins,
         f"중복 통합 후 검토 {len(issues)}건 · 기각 제외 {rejected}건",
-        " · ".join(f"{name} {count}건" for name, count in counts.items()) or "판정할 항목이 없습니다.",
+        " · ".join(f"{name} {count}건" for name, count in counts.items())
+        or "기존 지적 중 판정할 항목이 없습니다.",
     ]
 
 
@@ -317,7 +378,8 @@ def lab():
             "checks": {key: "pass" if ok else "fail" for key, ok in checks.items()},
         }
         issue = assess([example], result)
-        print(f"\n{stage} — {issue.status}")
+        status = "재검증 통과" if all(checks.values()) else issue.status
+        print(f"\n{stage} — {status}")
         print(" · ".join(f"{name} {value}" for name, value in issue.checks.items()))
         print(
             "고객사별 조회 범위와 정상 이용을 모두 확인했습니다."
@@ -326,27 +388,32 @@ def lab():
         )
 
 
-def console(issues, lines, demo):
+def console(report, lines, demo):
     # The agent sees controlled vocabulary and row numbers only.
     if demo:
         print("[가상 예시]")
-    print(*lines, sep="\n")
+    release, note = report.release_summary()
+    print(*release, note, sep="\n")
+    if report.sources:
+        print("", *lines, sep="\n")
     print("제출된 자료에 한정한 판정입니다. 서비스에 접속하거나 테스트를 실행하지 않았습니다.")
-    for index, issue in enumerate(issues, 1):
+    for index, issue in enumerate(report.issues, 1):
         refs = ", ".join(f"{row.origin}({VERDICTS[row.verdict]})" for row in issue.findings)
         print(f"\n{index}. [{LEVELS[issue.level]} · {issue.status}] {issue.control.name} | {refs}")
         print(issue.action)
         print(" · ".join(f"{name} {value}" for name, value in issue.checks.items()))
 
 
-def html_report(issues, lines, demo, revision):
+def html_report(report, lines, demo):
     template = Template((ROOT / "scripts" / "report.html").read_text(encoding="utf-8"))
+    release, note = report.release_summary()
+    headline, *details = release
     cards = []
-    for i, issue in enumerate(issues, 1):
+    for i, issue in enumerate(report.issues, 1):
         first = issue.findings[0]
         color = (
-            "done"
-            if issue.status == "재검증 통과"
+            "pending"
+            if issue.status == SUBMITTED
             else (
                 "urgent"
                 if issue.status == "재검증 실패" or issue.level in ("critical", "high")
@@ -372,13 +439,20 @@ def html_report(issues, lines, demo, revision):
             <ul class="checks">{checks}</ul>
             <details><summary>근거 {len(issue.findings)}건</summary><ul>{findings}</ul></details>
           </article>""")
+    legacy = ""
+    if report.sources:
+        legacy = (
+            "<div>기존 보안 지적과 제출된 조치 결과</div>"
+            f"<p>{escape(lines[0])}<br>{escape(lines[1])}</p><div>{escape(lines[2])}</div>"
+        )
     return template.substitute(
         label="가상 예시" if demo else "제출 자료 검토",
-        revision=escape(revision or "미제출"),
-        sources=lines[0],
-        total=lines[1],
-        counts=lines[2],
-        cards="\n".join(cards) or "<p>검토할 항목이 없습니다. 점검 범위와 원본을 확인하세요.</p>",
+        revision=f"재검증 버전 &nbsp; {escape(report.revision or '미제출')}" if report.sources else "",
+        headline=escape(headline),
+        details="".join(f"<li>{escape(line)}</li>" for line in details),
+        scope_note=note,
+        legacy=legacy,
+        cards="\n".join(cards),
     )
 
 
@@ -387,7 +461,7 @@ def save_file(path, content):
         stream.write(content)
 
 
-def archive(folder, issues, sources, rejected, revision, demo, document):
+def archive(folder, report, demo, document):
     require(
         folder.is_absolute() and not folder.is_symlink(),
         "저장 위치로 일반 폴더의 절대 경로가 필요합니다.",
@@ -396,7 +470,7 @@ def archive(folder, issues, sources, rejected, revision, demo, document):
     now = datetime.now(timezone.utc)
     run = Path(tempfile.mkdtemp(prefix=now.strftime("review-%Y%m%d-%H%M%S-"), dir=folder))
     rows = []
-    for issue in issues:
+    for issue in report.issues:
         rows.append(
             {
                 "id": issue.findings[0].key,
@@ -411,12 +485,28 @@ def archive(folder, issues, sources, rejected, revision, demo, document):
             }
         )
     ledger = {
-        "version": 1,
+        "version": 6,
         "created": now.isoformat(),
         "demo": demo,
-        "revision": revision,
-        "sources": sources,
-        "rejected": rejected,
+        "revision": None if report.redacted else report.revision,
+        "redacted": report.redacted,
+        "scope": None
+        if any((report.documents, report.accounts, report.sharing)) and not report.followup
+        else {
+            **asdict(report.scope),
+            "checked": report.scope.checked,
+            "total": len(report.scope.targets) or None,
+            "summary": report.scope.summary(recommend=report.keys is None),
+            "note": WEB_NOTE if report.keys else SCOPE_NOTE,
+        },
+        "keys": asdict(report.keys) if report.keys else None,
+        "followup": asdict(report.followup) if report.followup else None,
+        "documents": asdict(report.documents) if report.documents else None,
+        "accounts": asdict(report.accounts) if report.accounts else None,
+        "sharing": asdict(report.sharing) if report.sharing else None,
+        "recommendation": report.release_summary()[0][0],
+        "sources": report.sources,
+        "rejected": report.rejected,
         "issues": rows,
     }
     save_file(run / "ledger.json", json.dumps(ledger, indent=2, ensure_ascii=False) + "\n")
@@ -426,42 +516,47 @@ def archive(folder, issues, sources, rejected, revision, demo, document):
 
 def main():
     parser = argparse.ArgumentParser(
-        description="기존 보안 점검 결과와 재검증 자료를 한 번에 정리합니다."
+        description="가입·로그인, 견적서 조회·공유, 외부 연동, 웹 키와 사고 조치 증빙을 검토합니다."
     )
     parser.add_argument("directory", nargs="?", type=Path, help="보고서 폴더 (기본 security-reports)")
-    parser.add_argument("--demo", action="store_true", help="내장 가상 예시 사용")
-    parser.add_argument("--lab", action="store_true", help="가상 고객사별 자료 분리 규칙 비교")
+    demos = parser.add_mutually_exclusive_group()
+    for name, label in {
+        "": "웹 키 검사",
+        "fix": "수정 배포와 기존 사고 조치",
+        "document": "견적서 조회와 전달 필드",
+        "accounts": "회원 가입·로그인과 고객사 관리자 격리",
+        "sharing": "공개 입력·파일 공유·외부 연동",
+    }.items():
+        flag = f"--demo-{name}" if name else "--demo"
+        demos.add_argument(flag, dest="example", action="store_const", const=name, help=f"{label} 예시")
+    parser.add_argument("--lab", action="store_true", help="가상 가입·로그인과 고객사별 자료 분리 실습")
     output = parser.add_mutually_exclusive_group()
-    output.add_argument("--html", type=Path, help="새 HTML 파일로 저장 (제목과 식별자 포함)")
+    output.add_argument("--html", type=Path, help="새 HTML 파일로 저장")
     output.add_argument("--save-to", type=Path, help="지정 폴더에 이번 검토의 JSON 원장과 HTML 저장")
     args = parser.parse_args()
+    demo = args.example is not None
     if args.lab:
-        if args.directory or args.demo or args.html or args.save_to:
+        if args.directory or demo or args.html or args.save_to:
             parser.error("가상 실습은 단독으로 실행하세요.")
         lab()
+        account_lab()
         return 0
-    if args.demo and args.directory:
+    if demo and args.directory:
         parser.error("예시와 실제 보고서를 섞을 수 없습니다.")
-    directory = ROOT / "examples" if args.demo else args.directory or Path("security-reports")
+    directory = args.directory or Path("security-reports")
+    if demo:
+        directory = ROOT / "examples" / args.example
     try:
         require(not directory.is_symlink(), "입력 폴더 심볼릭 링크는 지원하지 않습니다.")
-        issues, sources, rejected, revision = review(directory)
-        lines = summary(issues, sources, rejected)
+        report = review(directory)
+        lines = summary(report.issues, report.sources, report.rejected)
         if args.save_to:
-            archive(
-                args.save_to,
-                issues,
-                sources,
-                rejected,
-                revision,
-                args.demo,
-                html_report(issues, lines, args.demo, revision),
-            )
+            archive(args.save_to, report, demo, html_report(report, lines, demo))
         elif args.html:
             require(args.html.suffix.lower() == ".html", "출력 경로는 .html로 끝나야 합니다.")
-            document = html_report(issues, lines, args.demo, revision)
+            document = html_report(report, lines, demo)
             save_file(args.html, document)
-        console(issues, lines, args.demo)
+        console(report, lines, demo)
     except FileExistsError:
         print("같은 이름의 파일이 있습니다. 다른 출력 파일명을 지정하세요.", file=sys.stderr)
         return 2
