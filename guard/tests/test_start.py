@@ -173,7 +173,8 @@ class StartTests(unittest.TestCase):
         self.put("large.js")
         self.put("dist/page.js")
         with patch.object(source, "MAX_FILE", 3):
-            data, _, _ = self.result(2)
+            data, output, _ = self.result(2)
+        self.assertIn("크기 한도를 넘는 파일은 별도로", output)
         self.assertEqual(data["first_run"]["artifacts"]["status"], "counted")
         self.assertEqual(data["first_run"]["next_action"], "source_gap")
 

@@ -18,6 +18,7 @@ import guard_build  # noqa: E402
 import guard_browser  # noqa: E402
 import guard_egress  # noqa: E402
 import guard_parallel  # noqa: E402
+import guard_source  # noqa: E402
 import guard_start  # noqa: E402
 from guard_artifacts import Artifacts  # noqa: E402
 from guard_inputs import load, parse_json, require  # noqa: E402
@@ -34,7 +35,7 @@ PUBLIC_NAME = re.compile(
     re.IGNORECASE,
 )
 GAPS = {
-    "no_project": "현재 폴더에 지원하는 프로젝트 설정 파일 없음",
+    "no_project": "현재 폴더에 사용할 수 있는 프로젝트 설정 파일 없음",
     "no_files": "검사 가능한 소스·설정 파일 없음",
     "invalid_manifest": "package.json 형식 확인 필요",
     "link": "링크 제외",
@@ -106,7 +107,8 @@ def gitleaks(tool, work, content, timeout):
     return sorted(findings)
 
 
-def scan(*, preview=False, first_run=True):
+def scan(*, preview=False, first_run=True, metadata_only=False):
+    preview = preview or metadata_only
     inventory = Inventory(artifacts=Artifacts() if first_run and not preview else None)
     hits = []
 
@@ -120,7 +122,7 @@ def scan(*, preview=False, first_run=True):
     checked = web_files = names_checked = 0
     deadline = monotonic() + TOOL_BUDGET
     with TemporaryDirectory(prefix="guard-scan-") if tool else nullcontext() as work:
-        for number, path, data in sources(inventory, preview=preview):
+        for number, path, data in sources(inventory, preview=preview, metadata_only=metadata_only):
             web = path.suffix.lower() in WEB
             web_files += web
             if preview:
@@ -168,34 +170,84 @@ def scan(*, preview=False, first_run=True):
         not_checked=["deployment", "browser", "grants", "usage"],
         exit_code=code,
     )
+    if inventory.limit_reasons:
+        report["limit_reasons"] = dict(inventory.limit_reasons)
+    if inventory.links:
+        report["links"] = dict(inventory.links)
+    if metadata_only:
+        report["metadata_only"] = True
     if inventory.artifacts is not None:
         report["first_run"] = guard_start.guidance(report, inventory)
     return report, inventory.paths
 
 
+def limit_lines(reasons):
+    descriptions = {
+        "files": f"파일 수 한도 {guard_source.MAX_FILES:,}개",
+        "file_size": f"파일당 크기 한도 {guard_source.MAX_FILE / 1048576:g} MiB",
+        "total_size": f"전체 크기 한도 {guard_source.MAX_TOTAL / 1048576:g} MiB",
+        "entries": f"폴더 항목 한도 {guard_source.MAX_ENTRIES:,}개",
+        "depth": f"폴더 깊이 한도 {guard_source.MAX_DEPTH}단계",
+    }
+    for reason, label in descriptions.items():
+        if reason in reasons:
+            unit = "폴더" if reason in ("entries", "depth") else "파일"
+            yield f"확인 필요 · {label} 초과 · {unit} {reasons[reason]:,}개 제외"
+
+
+def link_line(links):
+    return (
+        f"확인 필요 · 링크 제외 {sum(links.values()):,}건 · 심볼릭 링크 {links.get('symbolic', 0):,}건"
+        f" · 하드 링크 {links.get('hard', 0):,}건"
+    )
+
+
 def summary(report, paths=None):
     preview = report["mode"] == "preview"
     label = "미리보기" if preview else "로컬 소스 검사"
-    if "first_run" in report:
+    if report.get("metadata_only"):
+        status = "범위 확인 미완료" if report["gaps"] else "범위 집계 완료"
+        yield f"[Guard · 범위만] {status} · 보안 검사 미실시"
+        yield "프로젝트 파일 내용은 열지 않았습니다."
+        no_project = "no_project" in report["gaps"]
+        if no_project and report.get("links"):
+            yield "링크로 연결된 설정 파일은 사용할 수 없습니다 · 하위 폴더 미집계"
+            yield link_line(report["links"])
+        elif no_project:
+            yield GAPS["no_project"] + " · 하위 폴더 미집계"
+        yield "다음 행동 · " + guard_start.scope_action(report)
+        if no_project:
+            return
+    elif "first_run" in report:
         yield from guard_start.introduction(report, paths)
     else:
         yield f"[Guard · {label}]"
     yield f"프로젝트 단서 · {', '.join(report['stacks']) or '미확인'}"
     excluded = report["excluded"]
     yield (
-        f"선택 {report['files']}개 · 기본 제외 항목 {excluded.get('ignored', 0)}개"
+        f"선택 {report['files']:,}개 · 기본 제외 항목 {excluded.get('ignored', 0)}개"
         f" · 그 외 형식 {excluded.get('other', 0)}개"
     )
+    if report.get("metadata_only"):
+        yield f"선택한 파일 중 웹 형식 {report['checks']['public_names']['selected']:,}개"
     for key, title in (("gitleaks", "Gitleaks"), ("public_names", "공개 환경변수 이름")):
         check = report["checks"][key]
-        if check["selected"]:
+        if check["selected"] and not report.get("metadata_only"):
             yield f"{title} · " + (
                 f"예정 {check['selected']}개"
                 if preview
                 else f"실행 {check['checked']}/{check['selected']}개"
             )
     for reason, count in report["gaps"].items():
+        if reason == "link" and report.get("links"):
+            yield link_line(report["links"])
+            continue
+        if reason == "limit" and report.get("limit_reasons"):
+            yield from limit_lines(report["limit_reasons"])
+            continue
         yield f"확인 필요 · {GAPS[reason]}" + (f" {count}건" if count > 1 else "")
+    if report.get("metadata_only"):
+        return
     if preview:
         yield "검사를 실행하지 않았습니다."
     else:
@@ -232,6 +284,9 @@ def main():
     parser = Parser(description="로컬 소스 또는 합성 테스트 빌드 검사", allow_abbrev=False)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
+        "--metadata-only", action="store_true", help="프로젝트 파일 내용을 열지 않고 범위만 집계"
+    )
+    mode.add_argument(
         "--demo-parallel", action="store_true", help="내장 가상 기록 네 묶음을 병렬로 검토"
     )
     mode.add_argument(
@@ -250,6 +305,8 @@ def main():
     output.add_argument("--json", action="store_true", help="파일명과 원문을 제외한 결과")
     output.add_argument("--locations", action="store_true", help="로컬에서 후보의 상대 경로 표시")
     args = parser.parse_args()
+    if args.metadata_only and args.locations:
+        parser.error("")
     try:
         if os.name != "posix" or Path.cwd() in (Path("/"), Path.home().resolve()):
             parser.exit(2, "검사 중단 — macOS 또는 Linux의 프로젝트 폴더에서 실행하세요.\n")
@@ -288,7 +345,7 @@ def main():
             report["guard_version"] = load(ROOT / "plugin.json")["version"]
             lines = guard_build.summary(report)
         else:
-            report, paths = scan(preview=args.preview)
+            report, paths = scan(preview=args.preview, metadata_only=args.metadata_only)
             lines = summary(report, paths if args.locations else None)
         if args.json:
             print(json.dumps(report, ensure_ascii=False, sort_keys=True))

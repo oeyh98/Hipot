@@ -83,9 +83,21 @@ class Inventory:
     stacks: set = field(default_factory=set)
     paths: list = field(default_factory=list)
     gaps: Counter = field(default_factory=Counter)
+    limit_reasons: Counter = field(default_factory=Counter)
+    links: Counter = field(default_factory=Counter)
     excluded: Counter = field(default_factory=Counter)
     entries: int = 0
     size: int = 0
+
+    def limited(self, reason):
+        self.gaps["limit"] += 1
+        self.limit_reasons[reason] += 1
+        if reason in ("entries", "depth"):
+            self.traversal_limited = True
+
+    def linked(self, kind):
+        self.gaps["link"] += 1
+        self.links[kind] += 1
 
 
 def regular(info):
@@ -147,8 +159,8 @@ def read_source(directory, name, before):
     return data
 
 
-def sources(inventory, *, preview=False):
-    """Yield bounded UTF-8 input one file at a time. Only manifests are opened in preview."""
+def sources(inventory, *, preview=False, metadata_only=False):
+    """Open only manifests in preview and no project files in metadata-only mode."""
     flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 
     def walk(directory, parent, depth):
@@ -156,15 +168,30 @@ def sources(inventory, *, preview=False):
         with os.scandir(directory) as entries:
             names = sorted(e.name for e in islice(entries, remaining + 1))
         if len(names) > remaining:
-            inventory.gaps["limit"] += 1
-            inventory.traversal_limited = True
+            inventory.limited("entries")
             inventory.entries = MAX_ENTRIES
             return
         inventory.entries += len(names)
         if not depth:
             roots = set(names).intersection(MANIFESTS)
-            if not any(regular(os.stat(n, dir_fd=directory, follow_symlinks=False)) for n in roots):
+            has_root = False
+            linked_roots = []
+            for name in roots:
+                info = os.stat(name, dir_fd=directory, follow_symlinks=False)
+                if regular(info):
+                    has_root = True
+                    if not metadata_only:
+                        break
+                    inventory.stacks.add(MANIFESTS[name])
+                elif stat.S_ISLNK(info.st_mode):
+                    linked_roots.append("symbolic")
+                elif stat.S_ISREG(info.st_mode) and info.st_nlink > 1:
+                    linked_roots.append("hard")
+            if not has_root:
                 inventory.gaps["no_project"] += 1
+                if metadata_only:
+                    for kind in linked_roots:
+                        inventory.linked(kind)
                 return
         if inventory.artifacts is not None:
             inventory.artifacts.inspect(directory, names, parent)
@@ -176,12 +203,11 @@ def sources(inventory, *, preview=False):
             try:
                 info = os.stat(name, dir_fd=directory, follow_symlinks=False)
                 if stat.S_ISLNK(info.st_mode):
-                    inventory.gaps["link"] += 1
+                    inventory.linked("symbolic")
                     continue
                 if stat.S_ISDIR(info.st_mode):
                     if depth >= MAX_DEPTH or inventory.entries >= MAX_ENTRIES:
-                        inventory.gaps["limit"] += 1
-                        inventory.traversal_limited = True
+                        inventory.limited("depth" if depth >= MAX_DEPTH else "entries")
                         continue
                     child = os.open(name, flags, dir_fd=directory)
                     try:
@@ -195,20 +221,30 @@ def sources(inventory, *, preview=False):
                     inventory.excluded["other"] += 1
                     continue
                 if not regular(info):
-                    inventory.gaps["link" if info.st_nlink > 1 else "unreadable"] += 1
+                    if info.st_nlink > 1:
+                        inventory.linked("hard")
+                    else:
+                        inventory.gaps["unreadable"] += 1
                     continue
-                if (
-                    info.st_size > MAX_FILE
-                    or inventory.size + info.st_size > MAX_TOTAL
-                    or len(inventory.paths) >= MAX_FILES
-                ):
-                    inventory.gaps["limit"] += 1
+                if info.st_size > MAX_FILE:
+                    inventory.limited("file_size")
+                    continue
+                if inventory.size + info.st_size > MAX_TOTAL:
+                    inventory.limited("total_size")
+                    continue
+                if len(inventory.paths) >= MAX_FILES:
+                    inventory.limited("files")
                     continue
                 inventory.size += info.st_size
-                read = not preview or name in ("package.json", "requirements.txt")
+                read = not metadata_only and (
+                    not preview or name in ("package.json", "requirements.txt")
+                )
                 data = read_source(directory, name, info) if read else None
                 if name in MANIFESTS:
-                    identify(inventory, name, data)
+                    if metadata_only:
+                        inventory.stacks.add(MANIFESTS[name])
+                    else:
+                        identify(inventory, name, data)
                 inventory.paths.append(path)
                 yield len(inventory.paths), path, data
             except OSError:

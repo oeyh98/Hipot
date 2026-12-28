@@ -1,6 +1,6 @@
 ---
 name: scan
-description: 처음 점검할 때 로컬 소스의 키 후보와 웹 산출물 개수를 확인하고 다음 행동을 안내한다. 별도 요청으로 테스트 빌드, 브라우저, 전송과 기능별 검사 기록을 대조한다.
+description: 프로젝트 파일을 열지 않고 검사 범위만 집계하거나, 요청에 따라 로컬 소스의 키 후보와 웹 산출물 개수를 확인한다. 별도 요청으로 테스트 빌드, 브라우저, 전송과 기능별 검사 기록을 대조한다.
 disable-model-invocation: true
 ---
 
@@ -8,7 +8,9 @@ disable-model-invocation: true
 
 현재 작업 폴더에서만 실행한다. Codex의 `<GUARD>`는 이 파일의 절대 경로 끝에서 `/skills/scan/SKILL.md`를 제외한 경로다. Claude Code에서는 `${CLAUDE_PLUGIN_ROOT}`를 사용한다. 설치 경로가 확인되지 않으면 중단한다.
 
-기본은 첫 번째 명령이다. 요청한 모드 하나만 고른다. `build`는 `--build`, `browser`는 `--browser`로 실행한다. 미리보기에는 `--preview`를 추가한다. `demo build`는 `--demo-build`, `demo browser`는 `--demo-browser`다.
+요청한 모드 하나만 고른다. `범위만`, 파일 수만 확인하거나 프로젝트 파일 내용을 읽지 말라는 요청에는 `--metadata-only` 한 번으로 끝낸다. 선택 수와 제외·미집계 사유, 다음 행동 한 가지를 전달한다. 검사나 추가 탐색을 이어서 실행하지 않는다.
+
+일반 소스 검사에는 첫 번째 명령을 쓴다. 일반 미리보기는 `--preview`를 쓰며 패키지 설정 일부를 읽는다. `build`는 `--build`, `browser`는 `--browser`로 실행한다. 두 모드의 미리보기에는 `--preview`를 추가한다. `demo build`는 `--demo-build`, `demo browser`는 `--demo-browser`다.
 
 ```sh
 python3 -I -B "<GUARD>/scripts/scan.py"
@@ -25,6 +27,7 @@ python3 -I -B "<GUARD>/scripts/scan.py" --demo-parallel
 python3 -I -B "<GUARD>/scripts/scan.py" --egress
 python3 -I -B "<GUARD>/scripts/scan.py" --egress --preview
 python3 -I -B "<GUARD>/scripts/scan.py" --demo-egress
+python3 -I -B "<GUARD>/scripts/scan.py" --metadata-only
 ```
 
 - 외부 전송 검사 또는 `egress`는 `--egress`, 미리보기는 `--egress --preview`, `demo egress`는 `--demo-egress`다. 내장 예시만 일회용 오프라인 Chromium과 메모리 모의 수신기를 사용한다. 요청에 포함된 표식, 전송 전 차단과 테스트 수신을 구분한다. 0번은 공개용 대조값이다. TShark 집계는 선택 사항이다. 패킷 수나 이벤트만으로 본문 전달을 추정하지 않는다. 실제 외부 전송·운영 유출을 단정하지 않는다. 패킷 수집이나 원본 열람을 수행하지 않는다.

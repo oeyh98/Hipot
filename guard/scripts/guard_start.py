@@ -47,6 +47,24 @@ ACTIONS = {
 }
 
 
+def scope_action(report):
+    gaps = report["gaps"]
+    limits = report.get("limit_reasons", {})
+    if "no_project" in gaps:
+        if "link" in gaps:
+            return "링크가 아닌 일반 설정 파일이 있는 프로젝트 루트인지 확인하세요."
+        return "package.json, manage.py, pyproject.toml 등 설정 파일이 있는 프로젝트 루트에서 범위를 다시 확인하세요."
+    if any(key in limits for key in ("files", "total_size", "entries", "depth")):
+        return "설정 파일이 있는 앱 하나에서 범위를 다시 확인하세요. 다른 앱과 공용 모듈은 별도 확인이 필요합니다."
+    if "file_size" in limits:
+        return "크기 한도를 넘는 파일은 별도로 검토하세요."
+    if "link" in gaps:
+        return "링크는 따라가지 않습니다. 제외한 대상이 프로젝트 범위에 필요한지 확인하세요."
+    if gaps:
+        return "아래 사유를 확인한 뒤 프로젝트 범위를 다시 확인하세요."
+    return "원하는 범위와 일치하면 이 폴더에서 scan으로 소스 검사를 시작할 수 있습니다."
+
+
 def route(names):
     if not names:
         return None
@@ -145,7 +163,11 @@ def introduction(report, paths=None):
     else:
         status = f"선택한 범위에서 후보 {count}건"
     yield f"[Guard · 로컬 소스 검사] {status}"
-    yield "다음 행동 · " + ACTIONS[data["next_action"]]
+    action = data["next_action"]
+    if action == "source_gap" and ("limit" in report["gaps"] or "link" in report["gaps"]):
+        yield "다음 행동 · " + scope_action(report)
+    else:
+        yield "다음 행동 · " + ACTIONS[action]
     yield guard_artifacts.describe(data["artifacts"])
     yield from guard_artifacts.describe_packages(data["packages"], paths)
     if data["records"]:

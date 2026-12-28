@@ -32,7 +32,7 @@ cd "$GUARD_HOME" &&
 cd "/path/to/project" && codex
 ```
 
-대화창에 `$guard:scan 미리보기`를 입력하고 검사 범위를 확인한 뒤 `$guard:scan`을 실행한다.
+대화창에 `$guard:scan 범위만`을 입력한다. 범위를 확인하고 소스 검사를 원할 때 `$guard:scan`을 실행한다.
 
 ### Claude Code
 
@@ -40,19 +40,30 @@ cd "/path/to/project" && codex
 cd "/path/to/project" && claude --plugin-dir "$GUARD_HOME/guard"
 ```
 
-대화창에 `/guard:scan 미리보기`를 입력하고 검사 범위를 확인한 뒤 `/guard:scan`을 실행한다. 다음 세션에서도 플러그인이 있는 경로로 시작한다.
+대화창에 `/guard:scan 범위만`을 입력한다. 범위를 확인하고 소스 검사를 원할 때 `/guard:scan`을 실행한다. 다음 세션에서도 플러그인이 있는 경로로 시작한다.
 
 ### 터미널만 사용
 
 ```sh
-cd "/path/to/project" && python3 -I -B "$GUARD_HOME/guard/scripts/scan.py" --preview
+cd "/path/to/project" && python3 -I -B "$GUARD_HOME/guard/scripts/scan.py" --metadata-only
 ```
 
-미리보기에서 작업 폴더와 파일 수를 확인한 뒤 같은 프로젝트 폴더에서 실행한다.
+범위를 확인하고 소스 검사를 원할 때 같은 폴더에서 아래 명령을 실행한다.
 
 ```sh
 python3 -I -B "$GUARD_HOME/guard/scripts/scan.py"
 ```
+
+### 범위 확인에서 멈춘 경우
+
+**범위만** 실행하면 Guard는 프로젝트 파일의 이름·종류·크기 등으로 대상을 집계한다. 파일 내용을 열거나 보안 검사를 실행하지 않는다. 일반 `scan 미리보기`는 프레임워크를 구분하기 위해 `package.json`과 `requirements.txt`도 읽는다.
+
+| 첫 화면 | 다음 행동 |
+|---|---|
+| 범위 집계 완료 | 선택 수와 기본 제외 항목이 의도한 범위에 맞는지 살펴본다. 보안 검사는 아직 시작하지 않았다. |
+| 파일 수 한도 초과 | 설정 파일이 있는 앱 한 곳에서 `scan 범위만`을 다시 실행한다. 다른 앱과 공용 모듈은 따로 확인한다. |
+| 링크 제외 | 링크로 빠진 항목을 범위에 포함해야 하는지 담당자와 확인한다. 루트 설정 파일이 모두 링크이면 하위 폴더를 집계하지 않는다. |
+| 프로젝트 설정 파일 없음 | `package.json`, `manage.py`, `pyproject.toml` 등 지원하는 설정 파일이 있는 프로젝트 폴더를 확인한다. 하위 폴더는 아직 집계하지 않았다. |
 
 ## 3. 첫 결과에서 읽을 것
 

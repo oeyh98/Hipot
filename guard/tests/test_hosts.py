@@ -34,7 +34,7 @@ class HostTests(unittest.TestCase):
         lines = re.findall(r"^python3 .+$", doc, re.MULTILINE)
         run, preview, build, plan, demo, browser, browser_plan, browser_demo = lines[:8]
         parallel, parallel_plan, parallel_demo = lines[8:11]
-        egress, egress_plan, egress_demo = lines[11:]
+        egress, egress_plan, egress_demo, scope = lines[11:]
         self.assertEqual(shlex.split(run), ["python3", "-I", "-B", "<GUARD>/scripts/scan.py"])
         self.assertEqual(preview, run + " --preview")
         self.assertEqual(build, run + " --build")
@@ -49,19 +49,25 @@ class HostTests(unittest.TestCase):
         self.assertEqual(egress, run + " --egress")
         self.assertEqual(egress_plan, egress + " --preview")
         self.assertEqual(egress_demo, run + " --demo-egress")
+        self.assertEqual(scope, run + " --metadata-only")
         with TemporaryDirectory(prefix="guard scan ") as folder:
             work = Path(folder)
             (work / "package.json").write_text('{"dependencies":{"next":"*"}}')
             (work / "private-marker.js").write_text("process.env.NEXT_PUBLIC_TEST_SIGNING_KEY")
-            for command in (run, preview):
+            for command in (run, preview, scope):
                 args = [p.replace("<GUARD>", str(ROOT)) for p in shlex.split(command)[1:]]
                 p = subprocess.run(
                     [sys.executable, *args], cwd=work, capture_output=True, text=True, timeout=20
                 )
                 self.assertFalse(p.stderr)
-                self.assertIn("Next.js", p.stdout)
                 self.assertNotIn("private-marker", p.stdout)
                 self.assertNotIn("NEXT_PUBLIC", p.stdout)
+                if command == scope:
+                    self.assertEqual(p.returncode, 0)
+                    self.assertIn("보안 검사 미실시", p.stdout)
+                    self.assertNotIn("Next.js", p.stdout)
+                    continue
+                self.assertIn("Next.js", p.stdout)
                 if command == preview:
                     self.assertEqual(p.returncode, 0)
                     self.assertIn("검사를 실행하지 않았습니다", p.stdout)

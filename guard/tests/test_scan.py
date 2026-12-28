@@ -64,13 +64,98 @@ class ScanTests(unittest.TestCase):
         with patch.object(scan, "executable", side_effect=AssertionError):
             data, _ = scan.scan(preview=True)
         self.assertEqual(
-            data["stacks"], ["Django", "FastAPI", "Gradle", "Node.js", "Python", "React", "Vite", "pnpm"]
+            data["stacks"],
+            ["Django", "FastAPI", "Gradle", "Node.js", "Python", "React", "Vite", "pnpm"],
         )
         self.assertEqual(data["files"], 5)
         self.assertIsNone(data["findings"])
         self.assertIsNone(data["candidates"])
         self.assertEqual(data["checks"]["gitleaks"], {"selected": 5, "checked": 0})
         self.assertEqual(json.loads(self.cli("--json", "--preview")), data)
+
+    def test_metadata_only_opens_no_project_files_and_runs_no_checks(self):
+        self.put("package.json", b"\xff")
+        self.put("requirements.txt", "django")
+        self.put(PRIVATE + ".ts", FRONT)
+        self.put("dist/hidden.js", FRONT)
+        self.put("security-reports/account-checks.json", PRIVATE)
+        before = set(self.project.rglob("*"))
+        with (
+            patch.object(source, "read_source", side_effect=AssertionError),
+            patch.object(scan, "executable", side_effect=AssertionError),
+            patch.object(scan.guard_start, "inputs", side_effect=AssertionError),
+            patch.object(scan.Artifacts, "inspect", side_effect=AssertionError),
+        ):
+            data, _ = scan.scan(metadata_only=True)
+        self.assertEqual(data["mode"], "preview")
+        self.assertTrue(data["metadata_only"])
+        self.assertEqual(data["stacks"], ["Node.js", "Python"])
+        self.assertEqual(data["files"], 3)
+        self.assertEqual(data["checks"]["public_names"], {"selected": 1, "checked": 0})
+        self.assertEqual(data["checks"]["gitleaks"]["checked"], 0)
+        self.assertIsNone(data["candidates"])
+        self.assertIsNone(data["findings"])
+        self.assertNotIn("first_run", data)
+        self.assertEqual(json.loads(self.cli("--metadata-only", "--json")), data)
+        text = self.cli("--metadata-only", "--preview")
+        self.assertIn("범위 집계 완료 · 보안 검사 미실시", text)
+        self.assertIn("프로젝트 파일 내용은 열지 않았습니다", text)
+        self.assertEqual(text.count("다음 행동 · "), 1)
+        self.assertNotIn("후보 0건", text)
+        self.assertNotIn("Gitleaks", text)
+        self.assertEqual(set(self.project.rglob("*")), before)
+
+    def test_scope_does_not_confuse_unknown_root_with_zero_files(self):
+        self.put("api/manage.py", PRIVATE)
+        missing = self.cli("--metadata-only", code=2)
+        self.assertIn("하위 폴더 미집계", missing)
+        self.assertNotIn("링크 제외", missing)
+        Path("manage.py").symlink_to("api/manage.py")
+        os.link("api/manage.py", "pyproject.toml")
+        text = self.cli("--metadata-only", code=2)
+        self.assertIn("링크로 연결된 설정 파일", text)
+        self.assertIn("심볼릭 링크 1건 · 하드 링크 1건", text)
+        self.assertNotIn("설정 파일 없음", text)
+        self.assertIn("프로젝트 루트", text)
+        self.assertNotIn("선택 0개", text)
+        self.assertNotIn("Django", text)
+        self.assertEqual(text.count("다음 행동 · "), 1)
+
+    def test_scope_explains_multiple_gaps_without_expanding_root(self):
+        outer = self.home / "outside.ts"
+        outer.write_text(PRIVATE)
+        Path("link.ts").symlink_to(outer)
+        os.link(outer, "copy.ts")
+        self.put("package.json", "{}")
+        self.put("pnpm-workspace.yaml", PRIVATE)
+        self.put("apps/" + PRIVATE + ".ts", FRONT)
+        with patch.object(source, "MAX_FILES", 1):
+            data, _ = scan.scan(metadata_only=True)
+            text = "\n".join(scan.summary(data))
+        self.assertEqual(data["gaps"], {"limit": 2, "link": 2})
+        self.assertEqual(data["links"], {"symbolic": 1, "hard": 1})
+        self.assertEqual(data["limit_reasons"], {"files": 2})
+        self.assertEqual(data["stacks"], ["Node.js", "pnpm"])
+        self.assertEqual(data["exit_code"], 2)
+        self.assertIn("파일 수 한도 1개 초과 · 파일 2개 제외", text)
+        self.assertIn("심볼릭 링크 1건 · 하드 링크 1건", text)
+        self.assertIn("공용 모듈", text)
+        self.assertEqual(text.count("다음 행동 · "), 1)
+        self.assertNotIn(PRIVATE, text + json.dumps(data))
+
+    def test_scope_does_not_count_root_links_twice_when_other_manifest_is_usable(self):
+        self.put("package.json", "{}")
+        Path("manage.py").symlink_to("missing")
+        data, _ = scan.scan(metadata_only=True)
+        self.assertEqual(data["gaps"], {"link": 1})
+        self.assertEqual(data["links"], {"symbolic": 1})
+        self.assertEqual(data["stacks"], ["Node.js"])
+
+    def test_scope_rejects_check_modes_and_path_output(self):
+        for flag in ("--locations", "--parallel", "--build", "--browser", "--egress", "--demo-build"):
+            with self.subTest(flag=flag):
+                text = self.cli("--metadata-only", flag, code=2)
+                self.assertIn("옵션을 확인", text)
 
     def test_no_root_manifest_does_not_descend_or_scan(self):
         self.put("other/package.json", "{}")
@@ -146,10 +231,18 @@ class ScanTests(unittest.TestCase):
     def test_traversal_and_project_limits_mark_gaps(self):
         self.put("go.mod", "module x")
         self.put("src/file.go", "package x")
-        for limit, cap in (("MAX_FILES", 1), ("MAX_DEPTH", 0), ("MAX_ENTRIES", 1), ("MAX_TOTAL", 10)):
+        for limit, cap, reason, label in (
+            ("MAX_FILES", 1, "files", "파일 수"),
+            ("MAX_DEPTH", 0, "depth", "폴더 깊이"),
+            ("MAX_ENTRIES", 1, "entries", "폴더 항목"),
+            ("MAX_TOTAL", 10, "total_size", "전체 크기"),
+            ("MAX_FILE", 3, "file_size", "파일당 크기"),
+        ):
             with self.subTest(limit=limit), patch.object(source, limit, cap):
                 data, _ = scan.scan(preview=True)
                 self.assertIn("limit", data["gaps"])
+                self.assertEqual(data["limit_reasons"], {reason: data["gaps"]["limit"]})
+                self.assertIn(label + " 한도", "\n".join(scan.summary(data)))
                 self.assertEqual(data["exit_code"], 2)
 
     def test_malformed_metadata_does_not_silence_independent_findings(self):
