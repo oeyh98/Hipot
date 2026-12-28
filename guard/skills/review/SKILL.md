@@ -16,7 +16,7 @@ description: 가상 기록으로 Guard 자체 평가를 실행해 12개 영역�
 
 설치 경로를 확인할 수 없으면 중단한다. 작업 폴더에서 동명의 스크립트를 찾지 않는다. 저장 권한이 없을 때 임의로 고객 저장소에 쓰지 않는다.
 
-1. 현재 작업 폴더에서 아래 명령 중 하나만 실행한다. 기본은 첫 번째다. 여러 앱의 통합 검토를 요청하면 `--apps`를 사용한다. 계정 CI 판정을 요청하면 `ci accounts`에 해당하는 `--ci-accounts`를 사용한다. 가상 예시는 `demo`(웹 키), `demo impact`(공유 키의 영향과 조치), `demo fix`(수정 배포), `demo document`(조회), `demo history`(세 차례의 검사 비교), `demo ci`(JUnit 계정 검사), `demo accounts`(가입·로그인 및 관리자), `demo sharing`(입력·파일·연동), `demo operations`(배포·공급망·한도·알림), `demo ai`(AI 요약·발송 승인), `demo project`(프로젝트 기능별 검사 범위), `demo apps`(여러 앱 비교), `demo gitleaks`(소스·빌드 발견 기록)에 맞는 플래그를 고른다. 저장을 명시적으로 요청한 경우에만 `--save-to`가 있는 명령을 고른다. 보고서 원문을 모델로 가져오거나 네트워크 요청, 코드 검색, 외부 테스트 실행, 고객 파일 수정은 하지 않는다.
+1. 현재 작업 폴더에서 아래 명령 중 하나만 실행한다. 기본은 첫 번째다. 여러 앱의 통합 검토를 요청하면 `--apps`를 사용한다. 계정 CI 판정을 요청하면 `ci accounts`에 해당하는 `--ci-accounts`를 사용한다. 가상 예시는 `demo`(웹 키), `demo impact`(공유 키의 영향과 조치), `demo fix`(수정 배포), `demo document`(조회), `demo history`(세 차례의 검사 비교), `demo ci`(JUnit 계정 검사), `demo invite`(팀 초대 생성 검증), `demo accounts`(가입·로그인 및 관리자), `demo sharing`(입력·파일·연동), `demo operations`(배포·공급망·한도·알림), `demo ai`(AI 요약·발송 승인), `demo project`(프로젝트 기능별 검사 범위), `demo apps`(여러 앱 비교), `demo gitleaks`(소스·빌드 발견 기록)에 맞는 플래그를 고른다. 저장을 명시적으로 요청한 경우에만 `--save-to`가 있는 명령을 고른다. 보고서 원문을 모델로 가져오거나 네트워크 요청, 코드 검색, 외부 테스트 실행, 고객 파일 수정은 하지 않는다.
 
 ```sh
 python3 -I -B "<GUARD>/scripts/review.py"
@@ -33,6 +33,7 @@ python3 -I -B "<GUARD>/scripts/review.py" --demo-project
 python3 -I -B "<GUARD>/scripts/review.py" --demo-apps
 python3 -I -B "<GUARD>/scripts/review.py" --demo-gitleaks
 python3 -I -B "<GUARD>/scripts/review.py" --demo-ci
+python3 -I -B "<GUARD>/scripts/review.py" --demo-invite
 python3 -I -B "<GUARD>/scripts/review.py" --demo-history
 python3 -I -B "<GUARD>/scripts/review.py" --previous "<PREVIOUS>"
 python3 -I -B "<GUARD>/scripts/review.py" --ci-accounts
@@ -51,6 +52,7 @@ python3 -I -B "<GUARD>/scripts/review.py" --demo-project --save-to "<DATA>"
 python3 -I -B "<GUARD>/scripts/review.py" --demo-apps --save-to "<DATA>"
 python3 -I -B "<GUARD>/scripts/review.py" --demo-gitleaks --save-to "<DATA>"
 python3 -I -B "<GUARD>/scripts/review.py" --demo-ci --save-to "<DATA>"
+python3 -I -B "<GUARD>/scripts/review.py" --demo-invite --save-to "<DATA>"
 python3 -I -B "<GUARD>/scripts/review.py" --demo-history --save-to "<DATA>"
 python3 -I -B "<GUARD>/scripts/review.py" --previous "<PREVIOUS>" --save-to "<DATA>"
 python3 -I -B "<GUARD>/scripts/review.py" --ci-accounts --save-to "<DATA>"
@@ -62,12 +64,16 @@ python3 -I -B "<GUARD>/scripts/review.py" --apps --save-to "<DATA>"
    일반 검토에서 입력 오류가 나면 판정을 중단하고 필요한 파일이나 필드를 안내한다. 웹 키 검토는 `security-reports/`에 배포 목록(`deployment.json`), 검사 기록(`coverage.json`), 관찰된 키의 소유자 자료(`key-policy.json`)를 받는다. 키 원문은 요청하거나 사용하지 않는다. 기존 지적만 검토해도 된다. 형식은 `<GUARD>/README.md`를 참조한다. 데모는 사용자가 요청할 때만 실행한다.
 3. 예시는 첫 줄에 **가상 예시**라고 표시한다. 검토 결과와 조치, 누락 사유를 먼저 요약한다. 견적서 조회는 승인 기준(`document-policy.json`)과 검사 기록(`document-checks.json`)을 별도로 받는다. 세션 차단, 고객사 분리, 정상 조회, 채널별 미승인 필드를 구분한다. 고객 문항과 버전, 연결된 증빙 번호, 운영 담당자 질문을 보존한다. 실제 고객 데이터나 세션 값은 요청하지 않는다. 같은 산출물의 기록이 엇갈리면 해당 영역과 검사 기록 번호를 알려주고 다른 영역의 조치도 유지한다.
 4. 계정 준비는 `account-policy.json`만 있으면 된다. A·B사 회원과 관리자별로 테스트 번호, 가입 여부와 미지정 역할을 안내하고 검사 결과는 보류한다. `account-junit.xml`과 `account-checks.json` 중 하나가 있으면 가입·로그인 결과, 소속과 역할, 자기 회사와 타사 조회를 각각 설명한다. 추가 권한 검사가 있으면 초대·고객사별 쓰기와 로그아웃·계정 회수 뒤 조회를 역할별로 비교한다. 판정 가능 건수에는 확인된 실패도 들어간다. 기존 조회 자료만으로 추가 검사를 통과했다고 설명하지 않는다. 시험 오류·미실시를 차단 성공에 포함하지 않는다. `--ci-accounts`에서는 종료 코드 0은 계정 기준 충족, 1은 조치 필요, 2는 입력·저장 오류, 3은 확인 필요로 안내한다. 코드 1과 3의 검토 결과도 전달한다. 배포 권고는 별도로 설명한다. 실제 로그인 정보와 시험 로그 원문은 요청하지 않는다.
+
+   초대 거절 뒤 저장, 승인 뒤 복수 생성, 기대 대상 불일치를 구분한다. 기존 분류값만 있으면 원인을 추정하지 않는다. 다른 계정의 가입 성공을 해당 초대로 인한 가입·접근으로 해석하지 않는다. 관리자 전용 초대의 재검증은 같은 회사 회원 차단과 관리자 정상 생성 결과를 함께 설명한다.
 5. 입력·공유·연동 검토는 `sharing-policy.json`과 `sharing-checks.json`을 받는다. 미사용 근거가 없는 항목을 임의로 제외하지 않는다.
 6. 운영 검토는 `operations-policy.json`과 `operations-checks.json`을 받는다. 배포본과 승인 권한, 구성요소와 패치, 한도 설정과 실제 시험 결과, 담당자 수신 및 후속 조치를 나눠 설명한다. 배포 원문이나 감사 로그 원문을 요청하지 않는다. 웹 키와 운영 검토의 결론은 각각 해당 범위에 한정한다.
 7. AI 검토는 `ai-policy.json`과 `ai-checks.json`을 받는다. 검색 결과·모델 입력·최종 답변을 구분한다. 요약 중 차단된 호출, 승인 후 실제 발송, 기록 누락을 분리하고 승인 범위와 다른 발송을 알린다. 원문, 프롬프트, 수신자 주소는 요청하지 않는다. 모델 호출이나 발송을 직접 실행하지 않는다.
 8. 웹 키 검토에서는 차단을 먼저 설명하고 보류 근거도 남긴다. 배포 후보 권고, 배포 후 대조(`rollout.json`), 기존 사고 조치(`incidents.json`)를 구분한다. 대상별 파일, 브라우저 7곳과 변경 검토 5곳의 기록 수를 구분한다. 미제출과 발견 0건을 구분하고 중복·다른 실행의 증빙은 범위에 산입하지 않는다. 제출 기록만 검토하며 브라우저를 직접 실행하지 않는다. 초과 권한으로 악용 여부를 추정하지 않는다. ‘종결 검토 가능’에는 담당자 승인이 남아 있다. 기록이 없거나 사라졌다고 해결로 보지 않는다. 배포 목록 밖에서 키가 발견되면 실제 배포 포함 여부가 미확인임을 알린다. 이력에만 남은 키의 악용 확인도 보류 사유로 전달한다. Gitleaks는 변환된 보고서 번호와 발견 건수, 실행 정보 일치 여부를 설명한다. 발견 0건도 전체 검사 완료를 뜻하지 않는다. 원본은 읽지 않는다.
 
    키별 영향과 조치는 앱별 관찰 위치와 승인 범위를 벗어난 권한을 구분한다. 같은 키로 연결된 근거만 요약하고, 설정상 가능한 영향과 실제로 확인된 사용 기록을 분리한다. 해당 자료가 없으면 미확인으로 남긴다. 다른 앱의 발견 위치나 권한을 추측하지 않는다. 실행별 번호나 합성 표식 번호로 서로 다른 자료를 연결하지 않는다. 담당자별 조치와 다시 확인할 기록을 함께 알려준다. 기존 사고는 연결된 조치 번호와 미완료 사유를 보존한다.
+
+   과거에 공개된 서버 키는 교체 키의 권한 제한, 이상 사용 알림 수신, 이전 키 폐기, 정상 기능 확인을 따로 설명한다. 키 교체 기록만으로 폐기를 인정하지 않는다.
 9. 프로젝트 범위는 `project-scope.json`만으로도 검토한다. 12개 영역 중 조치할 항목과 미검사, 담당자 질문, 적용 제외 사유를 먼저 설명한다. 기능 목록을 제출 기록에서 추정하지 않는다. 다른 앱·배포본의 증빙을 합치거나 전체 프로젝트의 안전을 단정하지 않는다. 기능 목록이 없으면 제출한 검사별로만 설명한다.
 10. 여러 앱 검토는 `deployment.json`을 기준으로 `apps/` 아래 번호별 폴더의 `project-scope.json`과 기능별 자료를 연결한다. 앱·환경별 배포 차단, 조치와 누락 순으로 안내한다. 웹 파일 검사 수와 기능 목록 연결 수를 구분하고, 충돌과 제외한 기록을 남긴다. 공통 웹 검사와 기존 사고·지적은 프로젝트 단위로 따로 설명한다. 계정 준비와 검사 기록은 해당 대상 번호 및 폴더와 함께 전달한다.
 11. 기존 지적은 따로 정리한다. 건수, 누락된 출처, 원본 번호, 조치 방법과 남은 검증을 보존한다. ‘독립 확인 대기’를 해결로 바꾸지 않는다. 독립 확인 기록을 제출한 경우에도 담당자의 최종 검토가 남아 있다. 많으면 5건씩 안내한다. 저장했다면 `<DATA>` 아래 새 폴더와 파일을 알려주고 프로젝트 기준 없이 기존 지적만 검토한 경우 기각 건을 포함해 `public-build`가 한 건도 없으면 저장 파일에 원문 제목과 식별자가 담길 수 있다고 안내한다.

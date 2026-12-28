@@ -68,6 +68,7 @@ def verify(guard, reports, html, *, browser=False):
             record = ledger["accounts"]["records"][0]
             self.assertEqual(record["format"], "junit")
             self.assertEqual(record["access_coverage"], {"checked": 20, "required": 20})
+            self.assertEqual(record["invite_pair_verified"], {"A": True, "B": True})
             self.assertEqual(len(record["accounts"]), 4)
             for row in record["accounts"]:
                 self.assertEqual(row["junit"], "passed")
@@ -85,6 +86,15 @@ def verify(guard, reports, html, *, browser=False):
                     },
                 )
                 self.assertTrue(all(item["status"] == "verified" for item in row["access"].values()))
+                expected = int(row["role"] == "admin")
+                self.assertEqual(
+                    row["access"]["invite"]["measurement"],
+                    dict(
+                        response="accepted" if expected else "rejected",
+                        created=expected,
+                        matched=expected,
+                    ),
+                )
             document = html.read_text(encoding="utf-8")
             self.assertIn("모아 · 로컬 실습 결과", document)
             self.assertIn("배포 보류", document)
@@ -131,14 +141,35 @@ def verify(guard, reports, html, *, browser=False):
             tree = ET.parse(path)
             case = tree.findall("testsuite/testcase")[slot]
             property_node = case.find(f"properties/property[@name='guard.{key}']")
+            if property_node is None:
+                props = case.find("properties")
+                for part in ("response", "created", "matched"):
+                    props.remove(props.find(f"property[@name='guard.{key}_{part}']"))
+                property_node = ET.SubElement(props, "property", name=f"guard.{key}")
             property_node.set("value", value)
             tree.write(path, encoding="utf-8")
 
         def test_member_invite_violates_role_but_not_authentication(self):
-            self.set_observation(0, "invite", "allowed")
+            self.set_observation(0, "invite_created", "1")
+            self.set_observation(0, "invite_matched", "1")
             replay = self.replay(1)
             self.assertEqual(replay["project"]["areas"]["02"]["status"], "verified")
             self.assertEqual(replay["project"]["areas"]["03"]["status"], "fix")
+            record = replay["accounts"]["records"][0]
+            self.assertEqual(record["invite_pair_verified"], {"A": False, "B": True})
+            self.assertIn("거절 뒤 1건 생성", " ".join(record["details"]))
+            check = record["accounts"][0]["access"]["invite"]
+            self.assertEqual(check["invitee_signup"], "unknown")
+            self.assertEqual(check["access_granted"], "unknown")
+
+        def test_duplicate_invite_is_distinct_from_denial_and_missing_session(self):
+            self.set_observation(1, "invite_created", "2")
+            self.set_observation(1, "invite_matched", "2")
+            self.set_observation(1, "after_logout", "skip")
+            record = self.replay(1)["accounts"]["records"][0]
+            self.assertIn("승인 뒤 2건 생성", " ".join(record["details"]))
+            self.assertEqual(record["areas"], dict(authentication="missing", isolation="fix"))
+            self.assertEqual(record["access_coverage"]["checked"], 19)
 
         def test_write_side_effect_is_visible_even_with_an_incomplete_session_check(self):
             self.set_observation(3, "write_A", "unexpected")

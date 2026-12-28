@@ -1,7 +1,16 @@
 """Evaluate synthetic account lifecycle and both directions of tenant isolation."""
 
 from collections import Counter
-from guard_access import FIELDS, RESULTS as ACCESS_RESULTS, SESSION_FIELDS
+from guard_access import (
+    CHANGE_FIELDS,
+    FIELDS,
+    MEASUREMENTS,
+    RESPONSES,
+    RESULTS as ACCESS_RESULTS,
+    SESSION_FIELDS,
+    classify_change,
+    describe_change,
+)
 from guard_ci import JUNIT, RESULTS
 from guard_evidence import STATUS, feature_review, read_policy, read_results, worst_status
 from guard_inputs import choice, positive_number, require
@@ -107,8 +116,22 @@ def read_sessions(rows, where):
             f"{location} access를 확인하세요.",
         )
         for field, value in access.items():
+            if field in CHANGE_FIELDS and isinstance(value, dict):
+                label = f"{location} access.{field}"
+                require(value.keys() == set(MEASUREMENTS), f"{label}의 응답과 두 건수를 확인하세요.")
+                choice(value["response"], RESPONSES, f"{label} response")
+                created, matched = value["created"], value["matched"]
+                require(
+                    type(created) is int
+                    and type(matched) is int
+                    and 0 <= matched <= created <= 999999999,
+                    f"{label}의 생성 건수와 기대 대상 일치 건수를 확인하세요.",
+                )
+                continue
             choice(
-                value, READS if field in SESSION_FIELDS else ACCESS_RESULTS, f"{location} access.{field}"
+                value,
+                READS if field in SESSION_FIELDS else ACCESS_RESULTS,
+                f"{location} access.{field}",
             )
         sessions[row["account"]] = row
     return sessions
@@ -119,6 +142,9 @@ def compare_access(expected, actual, own_read):
     access = {}
     for field, target in expected.items():
         value = actual.get(field)
+        measurement = value if isinstance(value, dict) else None
+        if measurement is not None:
+            value = classify_change(measurement)
         if value not in ("allowed", "denied", "unexpected"):
             status = "missing"
         elif field in SESSION_FIELDS and value == "denied" and own_read != "allowed":
@@ -128,7 +154,26 @@ def compare_access(expected, actual, own_read):
         else:
             status = "restore" if value == "denied" else "fix"
         access[field] = dict(expected=target, observed=value, status=status)
+        if measurement is not None:
+            access[field]["measurement"] = measurement
+        if field == "invite" and status == "fix":
+            access[field].update(invitee_signup="unknown", access_granted="unknown")
     return access
+
+
+def access_action(check):
+    if check["status"] == "restore":
+        return "정상 동작을 복구하세요."
+    measurement = check.get("measurement")
+    if not measurement:
+        return "보호 조치를 수정하세요."
+    if check["expected"] == "denied" or measurement["response"] == "rejected":
+        return "저장 전에 권한을 확인하고 거절 시 생성 건수가 0건인지 재검증하세요."
+    if measurement["created"] > 1:
+        return "중복 저장을 막고 승인한 대상에 한 건만 생성되는지 확인하세요."
+    if measurement["matched"] != measurement["created"]:
+        return "저장 대상과 소속을 확인하고 승인한 대상에만 생성되도록 수정하세요."
+    return "응답을 판별하지 못한 요청에서 저장된 경위를 확인하세요."
 
 
 def compare_accounts(accounts, sessions, junit=None, permissions=None):
@@ -219,13 +264,16 @@ def compare_accounts(accounts, sessions, junit=None, permissions=None):
                 label = FIELDS[field]
                 detail = f"{label} {ACCESS_RESULTS.get(value, '미제출')}"
                 parts.append(detail if status == "verified" else f"{detail} (기대 {READS[target]})")
+                if "measurement" in check:
+                    parts.append(describe_change(check["measurement"]))
+                elif value == "unexpected":
+                    parts.append("응답과 생성 건수 미확인")
+                if field == "invite" and status == "fix":
+                    parts.append("이 초대를 통한 가입·접근 권한 부여 여부 미확인")
                 if status == "missing" and value == "denied":
                     parts.append("정상 조회 대조 필요")
                 elif status in ("restore", "fix"):
-                    action = (
-                        "정상 동작을 복구하세요." if status == "restore" else "보호 조치를 수정하세요."
-                    )
-                    actions.append(f"{tenant}사 {ROLES[role]} · {label} · {action}")
+                    actions.append(f"{tenant}사 {ROLES[role]} · {label} · {access_action(check)}")
                 covered += status != "missing"
                 (session_status if field in SESSION_FIELDS else access_status).append(status)
         auth_result = worst_status(session_status)
@@ -257,7 +305,23 @@ def compare_accounts(accounts, sessions, junit=None, permissions=None):
     areas = {"authentication": worst_status(authentication), "isolation": worst_status(isolation)}
     if required:
         details.insert(0, f"추가 권한·세션 검사 · 판정 가능 {covered}/{required}건")
+    pairs = {}
+    if permissions and permissions.get("invite") == ["admin"]:
+        for tenant in TENANTS:
+            roles = {
+                row["role"]
+                for row in comparisons
+                if row["tenant"] == tenant
+                and row["status"] != "conflict"
+                and row["access"].get("invite", {}).get("status") == "verified"
+            }
+            pairs[tenant] = roles == ROLES.keys()
+            if not pairs[tenant]:
+                actions.append(
+                    f"{tenant}사 · 같은 실행에서 회원 초대 차단과 관리자 정상 초대 1건을 함께 재검증하세요."
+                )
     return {
+        **({"invite_pair_verified": pairs} if pairs else {}),
         **({"access_coverage": dict(checked=covered, required=required)} if required else {}),
         "details": details,
         "actions": actions,
@@ -306,7 +370,9 @@ def assess_accounts(policy, data, deployment, junit=None):
                 if account is None:
                     review.actions.append(f"{prefix} · 미지정")
                 else:
-                    setup = "신규 가입 후 로그인" if account["setup"] == "signup" else "기존 계정 로그인"
+                    setup = (
+                        "신규 가입 후 로그인" if account["setup"] == "signup" else "기존 계정 로그인"
+                    )
                     review.actions.append(f"{prefix} · 계정 {account['account']}번 · {setup}")
                     for name, result in expected_access(permissions, tenant, role).items():
                         review.actions.append(f"{prefix} · {FIELDS[name]} · 기대 {READS[result]}")

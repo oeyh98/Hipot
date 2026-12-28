@@ -178,6 +178,22 @@ class ImpactTests(unittest.TestCase):
         self.assertIn("노출 키 폐기", self.text)
         self.assertFalse(old["observations"][0]["delivered"])
 
+    def test_key_controls_do_not_infer_alert_delivery_from_replacement(self):
+        checks = self.incident["after"][0]["checks"]
+        del checks["alert_received"]
+        checks["restricted"] = "fail"
+        shared, old = self.report()
+        self.assertFalse(shared["incidents"])
+        self.assertEqual(
+            old["incidents"][0]["defense"],
+            dict(restricted="fail", alert_received="missing", revoked="missing", functional="pass"),
+        )
+        for result in (self.text, self.html):
+            self.assertIn("교체 키 권한 제한 실패 · 이상 사용 알림 수신 미확인", result)
+            self.assertIn("노출 키 폐기 미확인 · 정상 기능 확인 통과", result)
+            self.assertIn("운영 담당자", result)
+            self.assertIn("교체 후 권한과 승인 범위", result)
+
     def test_missing_owner_cannot_join_incident(self):
         self.policy["keys"].pop()
         groups = self.report()

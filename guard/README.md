@@ -58,6 +58,7 @@ claude --plugin-dir ./guard
 | `$guard:review demo accounts` | `/guard:review demo accounts` | 8개 조회 중 B사 관리자의 A사 견적서 열람만 잘못 허용됐다. |
 | `$guard:review demo history` | `/guard:review demo history` | [세 번의 검사 결과](#이전-검사와-비교)에서 신규 발견·지속·해결·재발과 확인 필요를 구분한다. |
 | `$guard:review demo ci` | `/guard:review demo ci` | [JUnit 검사](#계정-회귀-검사와-ci)의 정상·오류·미실시·타사 접근 허용을 구분한다. |
+| `$guard:review demo invite` | `/guard:review demo invite` | [팀 초대](#역할별-권한과-세션-회수)의 거절 뒤 저장, 승인 뒤 복수 생성, 가입·접근 미확인을 확인한다. |
 | `$guard:review ci accounts` | `/guard:review ci accounts` | 계정 회귀 검사를 앱·환경별로 집계한다. [역할별 권한과 세션 회수](#역할별-권한과-세션-회수)도 정책에 따라 포함한다. |
 | `$guard:review demo sharing` | `/guard:review demo sharing` | 저장된 입력의 표시, 공유 철회 뒤 남은 미리보기, OAuth 연동 해제 뒤 접근에 문제가 있다. |
 | `$guard:review demo operations` | `/guard:review demo operations` | PDF 발급 서비스의 배포 권한, 이미지 버전, 고객사 한도, 알림 지연을 검토한다. |
@@ -435,6 +436,17 @@ security-reports/
 
 그 외에는 `allowed`, `denied`, `error`, `skip`을 사용한다. 차단해야 할 동작의 허용과 예상 밖 변경은 보호 조치 수정, 허용해야 할 동작의 차단은 정상 이용 복구로 분류한다. 시험 오류와 미실시는 미확인이다. 가입·로그인과 주체 대조가 실패하면 해당 계정의 동작을 판정하지 않는다.
 
+**응답과 실제 변경 함께 제출하기** · [가상 초대 사례](examples/invite/account-checks.json)처럼 `invite`, `write_A`, `write_B`에는 기존 분류 한 개 또는 관찰값 세 개를 제출할 수 있다. 같은 동작에 두 형식을 섞거나 세 값 중 일부만 넣으면 입력 오류다. 아래는 회원의 초대 요청이 거절됐지만 한 건이 저장된 경우다.
+
+```json
+{"invite": {"response": "rejected", "created": 1, "matched": 1}}
+```
+
+- JSON에서는 위 항목을 `access`에 넣는다. JUnit에서는 `guard.invite_response`, `guard.invite_created`, `guard.invite_matched`로 각각 기록한다. 쓰기도 같은 형식으로 `invite`를 `write_A` 또는 `write_B`로 바꾼다.
+- `response`는 권한 검사에서 승인한 `accepted`, 거절한 `rejected`, 폼 검증 등으로 권한 검사 도달이 불확실한 `not_reached`, 응답을 구분할 수 없는 `unknown`을 받는다. 뒤의 두 경우는 저장 0건이어도 차단 성공으로 처리하지 않는다.
+- `created`는 새로 생긴 행 수, `matched`는 그중 기대 조건에 맞는 행 수다. 둘 다 0~999999999의 정수이고 일치 건수는 생성 건수 이하여야 한다. 원장에 각 동작의 `measurement`로 남긴다. 기존 `unexpected`만 있으면 응답과 건수는 미확인이다.
+- 초대 생성 위반을 확인해도 해당 초대로 실제 가입했거나 접근 권한을 받았는지는 각각 미확인(`invitee_signup`·`access_granted`)이다. 다른 사람의 정상 가입 기록을 근거로 쓰지 않는다. `permissions.invite`가 `["admin"]`이면 같은 실행에서 회사별 회원 차단과 관리자 정상 초대를 모두 확인해야 `invite_pair_verified`가 참이 된다. 한쪽이 빠지면 그 회사의 이전 초대 위반을 해결로 바꾸지 않는다.
+
 **결과 읽기** · 두 기능을 선택하면 4명 × 5개 동작으로 추가 검사 20건이다. `access_coverage.checked`는 성공과 확인된 실패를 모두 포함한 판정 가능 건수다. 각 동작의 `expected`, `observed`, `status`를 함께 본다. 승인 기준에 없는 동작을 제출하면 충돌로 표시한다. `permissions`와 추가 결과가 모두 없는 기존 자료는 종전의 가입·로그인·조회만 판정한다.
 
 ## 계정 회귀 검사와 CI
@@ -457,6 +469,7 @@ security-reports/
 | testcase | `subject`, `tenant`, `role` | 로그인 후 확인한 임시 주체 번호, 소속 `A`·`B`, 역할 `member`·`admin` |
 | testcase | `read_A`, `read_B` | 각 회사 견적서 조회 결과. `allowed`, `denied`, `error`, `skip` 중 하나 |
 | testcase | `invite`, `write_A`, `write_B`, `after_logout`, `after_revoke` | [추가 권한·세션 검사](#역할별-권한과-세션-회수)에서 선택한 동작별 기록 |
+| testcase | `invite_response`, `invite_created`, `invite_matched` 등 | 초대와 쓰기별로 기존 분류를 대신할 수 있는 세 관찰값. [제출 방법](#역할별-권한과-세션-회수)을 따른다. |
 
 - 테스트 이름이나 JUnit 성공 표시만으로 통과시키지 않는다. 각 계정의 실제 관찰값을 검증한다. `error`·`skipped` 태그가 있으면 해당 계정의 조회 판정을 보류한다. `failure`의 원인을 관찰 기록으로 설명할 수 없으면 기록 대조를 요청한다.
 - CI에서 로그와 실패 본문에 민감한 값이 들어가지 않도록 제한한다. Guard는 테스트 이름, 표준 출력·오류, 실패 본문과 임시 주체 번호를 요약·HTML·원장에 옮기지 않는다. 원본 XML의 보관과 접근 권한은 CI에서 관리한다.
@@ -750,8 +763,13 @@ python3 -I -B scripts/review.py --demo-impact --save-to "$HOME/guard/reports"
 |---|---|
 | 모든 건 | `functional` 정상 기능 확인 |
 | 과거 공개 확인 | `revoked` 키 폐기, `replaced` 키 교체, `retired` 이전 키 사용 중단 |
+| 과거 공개 확인 | `restricted` 교체한 키의 부여 권한이 승인 범위 이내인지 확인한 결과, `alert_received` 이상 사용 모의 알림이 담당자에게 도착했는지 확인한 결과 |
 | 과거 공개 확인 | `sessions` 관련 세션 검토, `impact` 영향 범위 검토 |
 | 과거 공개 확인 | `cdn` 캐시, `previous` 과거 공개본, `preview` 미리보기, `rollback` 롤백 후보 정리 |
+
+**v0.23.1 변경** · 과거 공개가 확인된 사고는 `restricted`와 `alert_received`도 종결 검토에 필요하다. 이전 입력에서 이 결과가 빠지면 미확인으로 남고 해당 사고는 미종결이다. 교체, 정상 호출, 일상적인 예산 경보로 두 검사를 대신할 수 없다. 수정본 배포 권고는 별도로 유지한다. 수정 전 기록과 연결되지 않거나 같은 조치에서 증빙 번호를 재사용한 행은 원장에 남기고 통과 근거에서 제외한다.
+
+[가상 조치 17번](examples/impact/incidents.json)에서 교체 키 권한 제한, 알림 수신과 정상 기능은 통과하지만 노출 키의 폐기는 미확인이다. 원장의 `followup.incidents[].checks`에서 항목별 결과를 보고, 소유자가 확인한 키와 연결된 건은 `keys.impacts[].incidents[].defense`에서도 네 결과를 확인한다. Guard는 제출한 시험 결과를 검토한다. 알림을 보내거나 키를 사용하지 않는다.
 
 공개 전 차단이 확인됐다면 폐기 증빙을 요구하지 않는다. 과거 공개 여부가 불명확하면 확인 전까지 미종결이다. 이전 서버 전용 값이 같은 앱·환경의 저장소 이력에만 남았고 과거 공개 기록과 출처가 일치하면 과거 사고로 추적한다. 현재 설정에서도 발견되면 보류하고 공개 파일이나 브라우저 전달 결과에 남았다면 차단한다. 저장소 이력에만 남은 값도 소유자가 악용을 확인한 기록(`confirmed_abuse`)이 있으면 배포를 보류한다. 담당자가 키 사용 중단과 영향 범위를 확인해야 한다.
 

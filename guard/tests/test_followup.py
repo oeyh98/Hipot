@@ -91,6 +91,31 @@ class FollowupTests(unittest.TestCase):
         self.assertEqual(result["rollout"]["state"], "pending")
         self.assertEqual(result["incidents"][0]["state"], "open")
 
+    def test_legacy_receipts_do_not_prove_restriction_or_alert_delivery(self):
+        self.checks["revoked"] = "pass"
+        del self.checks["restricted"], self.checks["alert_received"]
+        out, result = self.run_review()
+        incident = result["incidents"][0]
+        self.assertEqual(incident["state"], "open")
+        self.assertEqual(incident["checks"]["restricted"], "missing")
+        self.assertEqual(incident["checks"]["alert_received"], "missing")
+        self.assertIn("수정 배포 가능 · 기존 사고 미종결", out)
+        self.assertIn("교체 키 권한 제한 미확인 · 이상 사용 알림 수신 미확인", out)
+
+    def test_key_controls_are_independent_and_bound_to_receipts(self):
+        self.checks.update(revoked="pass", restricted="fail", alert_received="skip")
+        other = dict(self.after, checks={"alert_received": "pass"}, evidence="second", build=41)
+        self.case["after"].append(other)
+        out, result = self.run_review()
+        self.assertIn("교체 키 권한 제한 실패 · 이상 사용 알림 수신 미실시", out)
+        self.assertEqual(result["incidents"][0]["state"], "open")
+        other["build"] = self.after["build"]
+        self.checks.update(restricted="pass", alert_received="fail", functional="fail")
+        out, result = self.run_review()
+        self.assertIn("이상 사용 알림 수신 증빙 충돌 · 노출 키 폐기 통과 · 정상 기능 확인 실패", out)
+        self.assertEqual(result["incidents"][0]["checks"]["alert_received"], "conflict")
+        self.assertEqual(result["incidents"][0]["state"], "open")
+
     def test_rollout_must_match_an_independently_inspected_artifact(self):
         self.checks["revoked"] = "pass"
         for field, value in (
@@ -150,6 +175,20 @@ class FollowupTests(unittest.TestCase):
         self.assertIn("노출 키 폐기 증빙 충돌", out)
         self.assertIn("관련 세션 검토 미실시", out)
         self.assertIn("이전 키 사용 중단 실패", out)
+
+    def test_unbound_or_reused_evidence_cannot_prove_a_defense(self):
+        self.case["after"].append(dict(self.after, checks={"restricted": "fail"}))
+        for _ in range(2):
+            out, result = self.run_review()
+            self.assertIn("교체 키 권한 제한 미확인", out)
+            self.assertEqual(result["incidents"][0]["checks"]["restricted"], "missing")
+            self.assertTrue(all(row["gaps"] for row in result["incidents"][0]["after"]))
+            self.case["after"].reverse()
+        self.case["after"].pop()
+        self.case["before"]["source"] = "unknown"
+        out, result = self.run_review()
+        self.assertIn("이상 사용 알림 수신 미확인", out)
+        self.assertEqual(result["incidents"][0]["after"][0]["checks"]["restricted"], "pass")
 
     def test_reused_or_mismatched_evidence_cannot_close_incident(self):
         self.checks["revoked"] = "pass"

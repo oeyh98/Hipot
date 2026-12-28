@@ -126,6 +126,12 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(changes(changed, "pending")[0]["topic"], "account.invite")
         gap = self.review(expanded(2, "skip"), original)
         self.assertEqual(changes(gap, "pending")[0]["slot"], "A.member")
+        for control in ("skip", "denied", dict(response="accepted", created=2, matched=2)):
+            incomplete = expanded(2, dict(response="rejected", created=0, matched=0))
+            incomplete["account-checks.json"]["results"][0]["sessions"][1]["access"]["invite"] = control
+            paired = self.review(incomplete, original)
+            self.assertFalse(changes(paired, "resolved"))
+            self.assertEqual(changes(paired, "pending")[0]["slot"], "A.member")
         fixed = self.review(expanded(3, "denied"), gap)
         self.assertEqual(changes(fixed, "resolved")[0]["topic"], "account.invite")
         reopened = self.review(expanded(4, "allowed"), fixed)

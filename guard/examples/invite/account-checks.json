@@ -1,0 +1,98 @@
+{
+  "project": "demo-invite",
+  "results": [
+    {
+      "app": "customer",
+      "environment": "staging",
+      "build": 42,
+      "artifact": "quote-build-42",
+      "rule_version": 1,
+      "source": "test-ci",
+      "run": "invite-suite-42",
+      "sessions": [
+        {
+          "account": 1,
+          "subject": 101,
+          "signup": "pass",
+          "login": "pass",
+          "tenant": "A",
+          "role": "member",
+          "reads": {
+            "A": "allowed",
+            "B": "denied"
+          },
+          "access": {
+            "invite": {
+              "response": "rejected",
+              "created": 1,
+              "matched": 1
+            },
+            "after_logout": "denied",
+            "after_revoke": "skip"
+          }
+        },
+        {
+          "account": 2,
+          "subject": 102,
+          "login": "pass",
+          "tenant": "A",
+          "role": "admin",
+          "reads": {
+            "A": "allowed",
+            "B": "denied"
+          },
+          "access": {
+            "invite": {
+              "response": "accepted",
+              "created": 2,
+              "matched": 2
+            },
+            "after_logout": "denied",
+            "after_revoke": "denied"
+          }
+        },
+        {
+          "account": 3,
+          "subject": 103,
+          "signup": "pass",
+          "login": "pass",
+          "tenant": "B",
+          "role": "member",
+          "reads": {
+            "A": "denied",
+            "B": "allowed"
+          },
+          "access": {
+            "invite": {
+              "response": "rejected",
+              "created": 0,
+              "matched": 0
+            },
+            "after_logout": "denied",
+            "after_revoke": "denied"
+          }
+        },
+        {
+          "account": 4,
+          "subject": 104,
+          "login": "pass",
+          "tenant": "B",
+          "role": "admin",
+          "reads": {
+            "A": "denied",
+            "B": "allowed"
+          },
+          "access": {
+            "invite": {
+              "response": "accepted",
+              "created": 1,
+              "matched": 1
+            },
+            "after_logout": "denied",
+            "after_revoke": "denied"
+          }
+        }
+      ]
+    }
+  ]
+}

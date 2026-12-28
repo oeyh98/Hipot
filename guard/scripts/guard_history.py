@@ -139,7 +139,8 @@ def read_previous(directory, path):
         if topic.startswith("issue."):
             positive_number(row["number"], "이전 지적 번호")
             require(
-                all(row[k] is None for k in ("app", "environment", "slot", "build", "artifact")), INVALID
+                all(row[k] is None for k in ("app", "environment", "slot", "build", "artifact")),
+                INVALID,
             )
             require(
                 row["state"] == "open" or (row["state"] == "resolved" and row["run"] is not None),
@@ -378,6 +379,13 @@ class Tracker:
                 if not row["assessed"] or row["status"] == "conflict":
                     continue
                 for operation, check in row.get("access", {}).items():
+                    if (
+                        operation == "invite"
+                        and check["status"] == "verified"
+                        and not record.get("invite_pair_verified", {}).get(row["tenant"], True)
+                    ):
+                        # A missing or broken control role must not resolve the other role's finding.
+                        continue
                     observe(operation, check["status"], slot, (row["setup"], check["expected"]))
                 for owner, read in row["reads"].items():
                     if read not in ("allowed", "denied"):

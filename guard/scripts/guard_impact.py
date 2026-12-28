@@ -3,7 +3,7 @@
 from collections import defaultdict
 from html import escape
 
-from guard_followup import REMEDIES
+from guard_followup import DEFENSE, REMEDIES, describe_defense
 from guard_keys import LABELS, PRIORITY, PURPOSE, USAGE
 
 OPERATIONS = {"read": "읽기", "write": "쓰기", "delete": "삭제", "send": "발송"}
@@ -59,6 +59,16 @@ ACTIONS = {
         "사고 담당자",
         "악용된 키의 사용 중단과 영향 범위를 확인하세요.",
         "관련 사용·사고 기록과 조치 결과",
+    ),
+    "restricted": (
+        "키 관리자",
+        "교체한 키가 승인된 작업만 허용하는지 확인하세요.",
+        "교체 후 권한과 승인 범위를 대조한 기록",
+    ),
+    "alert_received": (
+        "운영 담당자",
+        "이상 사용 모의 알림이 담당자에게 전달되는지 확인하세요.",
+        "해당 사고의 알림 시험과 수신 기록",
     ),
     "identity": (
         "키 관리자",
@@ -142,6 +152,7 @@ def link_cases(groups, owners, bindings, cases, followup):
                 target=item.target,
                 build=item.before["build"],
                 state=item.state,
+                defense={key: item.checks[key] for key in DEFENSE},
                 outstanding={name: result for name, result in item.checks.items() if result != "pass"},
             )
         )
@@ -220,6 +231,12 @@ def analyze(scope, inputs, review, *, cases=(), followup=None):
             for key in actions(group)
         ]
         for incident in group["incidents"]:
+            for key in ("restricted", "alert_received"):
+                if key in incident["outstanding"]:
+                    role, task, verify = ACTIONS[key]
+                    group["actions"].append(
+                        dict(role=role, task=f"조치 {incident['case']}번 · {task}", verify=verify)
+                    )
             missing = ", ".join(REMEDIES[key] for key in incident["outstanding"])
             if missing:
                 task = "미완료 항목의 조치 결과와 증빙을 확인하세요."
@@ -293,6 +310,7 @@ def details(group):
         text = f"조치 {incident['case']}번 · 대상 {incident['target']}번 · 빌드 {incident['build']}에서 과거 공개 확인"
         text += " · 종결 검토 가능" if incident["state"] == "ready" else " · 미종결"
         yield "사고 기록", text
+        yield "수정 후 검증", describe_defense(incident["defense"])
     for item in group["actions"]:
         yield item["role"], item["task"] + " 확인할 근거 · " + item["verify"]
 
@@ -311,7 +329,9 @@ def render(groups):
     cards = ["<h2>키별 영향과 조치</h2>"]
     for group in groups:
         state = group["decision"]
-        rows = "".join(f"<div><dt>{escape(k)}</dt><dd>{escape(v)}</dd></div>" for k, v in details(group))
+        rows = "".join(
+            f"<div><dt>{escape(k)}</dt><dd>{escape(v)}</dd></div>" for k, v in details(group)
+        )
         cards.append(
             f'<article class="impact {tones[state]}"><header><span>{escape(title(group))}</span>'
             f"<strong>{LABELS[state]}</strong></header><dl>{rows}</dl></article>"

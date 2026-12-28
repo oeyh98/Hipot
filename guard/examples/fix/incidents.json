@@ -20,6 +20,8 @@
           "source": "demo-response",
           "evidence": "review-17",
           "checks": {
+            "restricted": "pass",
+            "alert_received": "pass",
             "replaced": "pass",
             "retired": "pass",
             "sessions": "pass",

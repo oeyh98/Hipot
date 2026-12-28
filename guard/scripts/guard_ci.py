@@ -5,12 +5,24 @@ from dataclasses import dataclass
 import re
 from xml.etree import ElementTree as ET
 
-from guard_access import FIELDS
+from guard_access import CHANGE_FIELDS, FIELDS, MEASUREMENTS
 from guard_inputs import identifier, read_bytes, require
 
 JUNIT = "account-junit.xml"
 SUITE_FIELDS = {"project", "app", "environment", "build", "artifact", "source", "run", "rule_version"}
-CASE_FIELDS = {"account", "signup", "login", "tenant", "role", "subject", "read_A", "read_B", *FIELDS}
+MEASURED = {f"{name}_{part}" for name in CHANGE_FIELDS for part in MEASUREMENTS}
+CASE_FIELDS = {
+    "account",
+    "signup",
+    "login",
+    "tenant",
+    "role",
+    "subject",
+    "read_A",
+    "read_B",
+    *FIELDS,
+    *MEASURED,
+}
 RESULTS = {"passed": "통과", "failure": "실패", "error": "시험 오류", "skipped": "미실시"}
 COUNTERS = {"failures": "failure", "errors": "error", "skipped": "skipped"}
 
@@ -37,6 +49,9 @@ def properties(node, fields, label):
         )
         if key in {"account", "subject", "build", "rule_version"}:
             require(re.fullmatch(r"[1-9][0-9]{0,8}", value), f"{label} {key}에 양의 정수가 필요합니다.")
+            value = int(value)
+        elif key in MEASURED and key.endswith(("_created", "_matched")):
+            require(re.fullmatch(r"0|[1-9][0-9]{0,8}", value), f"{label} {key} 건수를 확인하세요.")
             value = int(value)
         values[key] = value
     return values
@@ -103,10 +118,24 @@ def parse_junit(raw):
         require(account and account not in outcomes, f"{label} guard.account 누락 또는 중복")
         outcomes[account] = outcome
         session["reads"] = {
-            tenant: session.pop("read_" + tenant) for tenant in ("A", "B") if "read_" + tenant in session
+            tenant: session.pop("read_" + tenant)
+            for tenant in ("A", "B")
+            if "read_" + tenant in session
         }
-        if session.keys() & FIELDS.keys():
-            session["access"] = {key: session.pop(key) for key in FIELDS if key in session}
+        access = {key: session.pop(key) for key in FIELDS if key in session}
+        for name in CHANGE_FIELDS:
+            measurement = {
+                part: session.pop(f"{name}_{part}")
+                for part in MEASUREMENTS
+                if f"{name}_{part}" in session
+            }
+            if measurement:
+                require(
+                    name not in access, f"{label} {name}의 분류와 관찰값을 함께 제출할 수 없습니다."
+                )
+                access[name] = measurement
+        if access:
+            session["access"] = access
         sessions.append(session)
     check_totals(suite, outcomes, True)
     if root is not suite:

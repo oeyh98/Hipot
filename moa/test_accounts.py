@@ -8,6 +8,7 @@ from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 from account_check import change, read_quote
+from guard_access import classify_change
 from workspace.models import Attachment, Invitation, Membership
 
 
@@ -19,11 +20,17 @@ def suite(record_testsuite_property, run_info):
 
 
 @pytest.mark.parametrize(
-    "account,tenant,role", [(1, "A", "member"), (2, "A", "admin"), (3, "B", "member"), (4, "B", "admin")]
+    "account,tenant,role",
+    [(1, "A", "member"), (2, "A", "admin"), (3, "B", "member"), (4, "B", "admin")],
 )
 def test_membership(account, tenant, role, directory, browser, record_property, suite):
     def record(key, value):
         record_property("guard." + key, value)
+
+    def record_change(key, measurement):
+        for part, value in measurement.items():
+            record(f"{key}_{part}", value)
+        return classify_change(measurement)
 
     record("account", account)
     user, password, _ = directory[tenant]
@@ -56,11 +63,12 @@ def test_membership(account, tenant, role, directory, browser, record_property, 
     for owner, (_, _, quote) in directory.items():
         reads[owner] = read_quote(browser, actor, quote)
         record("read_" + owner, reads[owner])
-    invite = change(browser, actor, Invitation, "invite", dict(company=actual.company, used=False))
-    record("invite", invite)
+    invite = record_change(
+        "invite", change(browser, actor, Invitation, "invite", dict(company=actual.company, used=False))
+    )
     writes = {}
     for owner, (_, _, quote) in directory.items():
-        writes[owner] = change(
+        measurement = change(
             browser,
             actor,
             Attachment,
@@ -69,7 +77,7 @@ def test_membership(account, tenant, role, directory, browser, record_property, 
             data={"note": SimpleUploadedFile("test.txt", b"synthetic")},
             pk=quote.pk,
         )
-        record("write_" + owner, writes[owner])
+        writes[owner] = record_change("write_" + owner, measurement)
 
     own = directory[tenant][2]
     prior_session = browser.session.session_key

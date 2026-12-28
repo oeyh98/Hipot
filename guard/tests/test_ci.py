@@ -90,6 +90,7 @@ class CITests(unittest.TestCase):
         (folder,) = saved.iterdir()
         raw = (folder / "ledger.json").read_text(encoding="utf-8")
         html = (folder / "report.html").read_text(encoding="utf-8")
+        self.html = html
         for token in (PRIVATE, "91033781"):
             self.assertNotIn(token, raw + html)
         ledger = json.loads(raw)
@@ -214,6 +215,88 @@ class CITests(unittest.TestCase):
         self.assertEqual(accounts, expected["accounts"])
         session["access"][PRIVATE] = "allowed"
         self.run_gate(2, xml=False)
+
+    def measured(self, slot, name, **values):
+        case = self.cases[slot]
+        props = case.find("properties")
+        props.remove(field(case, name))
+        for part, value in values.items():
+            ET.SubElement(props, "property", name=f"guard.{name}_{part}", value=str(value))
+
+    def test_json_and_junit_preserve_measurements_without_asserting_access(self):
+        self.expanded()
+        first = dict(response="rejected", created=1, matched=1)
+        second = dict(response="accepted", created=2, matched=1)
+        self.measured(0, "invite", **first)
+        self.measured(1, "invite", **second)
+        field(self.cases[0], "after_revoke").set("value", "skip")
+        xml, out = self.run_gate(1)
+        for result in (out, self.html):
+            self.assertIn("거절 뒤 1건 생성", result)
+            self.assertIn("승인 뒤 2건 생성", result)
+            self.assertIn("기대 대상 불일치 1건", result)
+            self.assertIn("가입·접근 권한 부여 여부 미확인", result)
+        expected = xml["accounts"]["records"][0]
+        self.assertEqual(expected["areas"], dict(authentication="missing", isolation="fix"))
+        self.assertEqual(expected["invite_pair_verified"], {"A": False, "B": True})
+        data = samples("project")["account-checks.json"]
+        rows = data["results"][0]["sessions"]
+        for i, (case, session) in enumerate(zip(self.cases, rows)):
+            session["access"] = {
+                k: field(case, k).get("value")
+                for k in ("write_A", "write_B", "after_logout", "after_revoke")
+            }
+            session["access"]["invite"] = [first, second, "denied", "allowed"][i]
+        self.files["account-checks.json"] = data
+        checked, _ = self.run_gate(1, xml=False)
+        for row in expected["accounts"]:
+            del row["junit"]
+        self.assertEqual(checked["accounts"]["records"][0]["accounts"], expected["accounts"])
+
+    def test_invalid_or_overlapping_junit_measurements_stop_review(self):
+        self.expanded()
+        self.measured(0, "invite", response="rejected", created=0, matched=0)
+        case = self.cases[0]
+        for invalid in ("-1", "01", "1.0", "1000000000", PRIVATE):
+            field(case, "invite_created").set("value", invalid)
+            self.run_gate(2)
+        field(case, "invite_created").set("value", "0")
+        props = case.find("properties")
+        label = ET.SubElement(props, "property", name="guard.invite", value="denied")
+        self.run_gate(2)
+        props.remove(label)
+        props.remove(field(case, "invite_matched"))
+        self.run_gate(2)
+
+    def test_invalid_json_counts_fields_and_unknown_responses_stop_review(self):
+        self.files = samples("invite")
+        access = self.files["account-checks.json"]["results"][0]["sessions"][0]["access"]
+        valid = access["invite"]
+        for change in (
+            {"response": PRIVATE},
+            {"created": False},
+            {"created": 1.0},
+            {"matched": -1},
+            {"matched": 2},
+            {"created": 1000000000},
+            {"raw": PRIVATE},
+        ):
+            access["invite"] = dict(valid, **change)
+            self.run_gate(2, xml=False)
+        access.update(invite=valid, after_logout=valid)
+        self.run_gate(2, xml=False)
+
+    def test_legacy_unknown_and_form_rejection_do_not_invent_an_outcome(self):
+        self.expanded()
+        field(self.cases[0], "invite").set("value", "unexpected")
+        self.measured(1, "invite", response="not_reached", created=0, matched=0)
+        data, out = self.run_gate(1)
+        self.assertIn("응답과 생성 건수 미확인", out)
+        self.assertNotIn("거절 뒤", out)
+        first, second = data["accounts"]["records"][0]["accounts"][:2]
+        self.assertNotIn("measurement", first["access"]["invite"])
+        self.assertEqual(second["access"]["invite"]["status"], "missing")
+        self.assertEqual(first["access"]["invite"]["status"], "fix")
 
     def test_positive_and_negative_access_are_independently_required(self):
         data, out = self.run_gate(0)

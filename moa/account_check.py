@@ -1,7 +1,7 @@
 """Measure only the local exercise's own, isolated Django test database and responses."""
 
 from django.urls import reverse
-from guard_access import observe_change, observe_read
+from guard_access import observe_read
 
 
 def change(browser, actor, model, route, match, *, data=None, **kwargs):
@@ -11,12 +11,15 @@ def change(browser, actor, model, route, match, *, data=None, **kwargs):
     request = result.wsgi_request
     # A form rejected by the CSRF middleware did not exercise the role check.
     reached_view = request.user.pk == actor.pk and getattr(request, "csrf_processing_done", False)
-    return observe_change(
-        accepted=reached_view and result.status_code == 302,
-        rejected=reached_view and result.status_code == (403 if route == "invite" else 404),
-        created=new.count(),
-        matched=new.filter(**match).count(),
-    )
+    if not reached_view:
+        response = "not_reached"
+    elif result.status_code == 302:
+        response = "accepted"
+    elif result.status_code == (403 if route == "invite" else 404):
+        response = "rejected"
+    else:
+        response = "unknown"
+    return dict(response=response, created=new.count(), matched=new.filter(**match).count())
 
 
 def read_quote(browser, actor, quote, *, ended=False):

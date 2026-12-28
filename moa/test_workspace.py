@@ -108,8 +108,12 @@ def test_files(directory, browser, report_folder, run_info):
     )
     browser.submit("visibility", {"share": "team"}, pk=file.pk)
     shared = team.get(link)
-    before = shared.status_code == 200 and shared.content == content and other.get(link).status_code == 404
-    only_owner = team.post(reverse("visibility", args=[file.pk]), {"share": "private"}).status_code == 404
+    before = (
+        shared.status_code == 200 and shared.content == content and other.get(link).status_code == 404
+    )
+    only_owner = (
+        team.post(reverse("visibility", args=[file.pk]), {"share": "private"}).status_code == 404
+    )
     browser.submit("visibility", {"share": "private"}, pk=file.pk)
     after = team.get(link).status_code == 404 and other.get(link).status_code == 404
     owner = browser.get(link)
@@ -133,7 +137,8 @@ def test_form_rejection_is_not_a_permission_check(directory, browser, monkeypatc
     browser.force_login(admin)
     monkeypatch.setattr(browser, "submit", lambda route, data: browser.post(reverse(route)))
     result = change(browser, admin, Invitation, "invite", dict(company=admin.membership.company))
-    assert result == "error" and not Invitation.objects.exists()
+    assert result == dict(response="not_reached", created=0, matched=0)
+    assert not Invitation.objects.exists()
 
 
 def test_denial_response_does_not_hide_insert(directory, browser, monkeypatch):
@@ -148,7 +153,8 @@ def test_denial_response_does_not_hide_insert(directory, browser, monkeypatch):
 
     monkeypatch.setattr(browser, "submit", inconsistent_response)
     result = change(browser, admin, Invitation, "invite", dict(company=admin.membership.company))
-    assert result == "unexpected" and Invitation.objects.count() == 1
+    assert result == dict(response="rejected", created=1, matched=1)
+    assert Invitation.objects.count() == 1
 
 
 def test_invitation_is_single_use(directory, browser):

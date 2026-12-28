@@ -1,6 +1,6 @@
 """Compare release receipts and incident evidence without contacting deployment systems."""
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 from typing import Optional
 
@@ -8,6 +8,8 @@ from guard_inputs import choice, identifier, positive_number, require
 from guard_scope import ENVIRONMENTS
 
 REMEDIES = {
+    "restricted": "교체 키 권한 제한",
+    "alert_received": "이상 사용 알림 수신",
     "revoked": "노출 키 폐기",
     "replaced": "키 교체",
     "retired": "이전 키 사용 중단",
@@ -26,6 +28,12 @@ EXPOSURE = {
 }
 RECEIPT = {"build", "artifact", "source", "evidence"}
 STATUS = {"pass": "통과", "fail": "실패", "skip": "미실시"}
+DEFENSE = ("restricted", "alert_received", "revoked", "functional")
+CHECK_LABELS = {**STATUS, "missing": "미확인", "conflict": "증빙 충돌"}
+
+
+def describe_defense(checks):
+    return " · ".join(f"{REMEDIES[key]} {CHECK_LABELS[checks[key]]}" for key in DEFENSE)
 
 
 def records(data, filename, name):
@@ -191,6 +199,8 @@ class Incident:
         build = self.before["build"]
         history = f"수정 전 빌드 {build}에서 발견" if build else "수정 전 빌드 미확인"
         parts = [f"조치 {self.case}번", destination, EXPOSURE[self.exposure], history, status]
+        if self.exposure == "confirmed":
+            parts.append(describe_defense(self.checks))
         return " · ".join(parts + self.gaps)
 
 
@@ -213,21 +223,25 @@ def assess_incident(case, match, same_project, clean, rollout):
         gaps.append("배포 후 대조 필요")
 
     # Keep every submitted result. Unbound or conflicting rows cannot establish closure.
-    evidence = {before.get("evidence")}
+    evidence = Counter(row.get("evidence") for row in case.get("after", []))
+    evidence[before.get("evidence")] += 1
     submitted = defaultdict(set)
     after = []
     for i, row in enumerate(case.get("after", []), 1):
         problems = receipt_gaps(row, target, "incident_source")
         ref = row.get("evidence")
-        if ref and ref in evidence:
+        if ref and evidence[ref] > 1:
             problems.append("증빙 번호 재사용")
-        evidence.add(ref)
+        if prior:
+            problems.append("수정 전 기록과 연결 미확인")
         if problems:
             gaps.append(f"수정 후 {i}번 " + ", ".join(problems))
         else:
             for key, result in row["checks"].items():
                 submitted[key].add(result)
-        after.append({"record": i, "build": row.get("build"), "checks": row["checks"], "gaps": problems})
+        after.append(
+            {"record": i, "build": row.get("build"), "checks": row["checks"], "gaps": problems}
+        )
 
     required = REMEDIES if exposure == "confirmed" else ("functional",)
     checks = {}
