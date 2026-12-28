@@ -138,6 +138,22 @@ class ParallelTests(unittest.TestCase):
         self.write("volume-checks.json", data)
         self.assertFalse(self.cli(1)["incomplete"])
 
+    def test_suspension_keeps_incomplete_results_alongside_a_known_failure(self):
+        self.load("suspension")
+        self.assertEqual(self.cli(0, "--preview")["checks"]["suspension"]["status"], "planned")
+        job = self.cli(1)["checks"]["suspension"]
+        self.assertEqual(job["counts"]["all_links"]["passed"], 1)
+        self.assertEqual(job["areas"]["suspend_unaffected"], "restore")
+        self.assertIn("링크 2번 · 미리보기 중지 후 열람 허용", self.cli(1, text=True))
+        data = samples("suspension")["suspension-checks.json"]
+        data["results"][0]["links"][0]["copies"]["thumbnail"]["after"] = "skip"
+        self.write("suspension-checks.json", data)
+        self.load("downloads")
+        report = self.cli(2)
+        self.assertEqual(report["decision"], "action")
+        self.assertEqual(report["incomplete"], ["suspension"])
+        self.assertEqual(report["checks"]["suspension"]["counts"]["all_links"]["unknown"], 1)
+
     def test_downloads_are_independent_and_partial_evidence_stays_visible(self):
         self.load("downloads")
         self.assertEqual(self.cli(0, "--preview")["checks"]["downloads"]["status"], "planned")

@@ -1,0 +1,19 @@
+{
+  "project": "demo-quotes",
+  "app": "customer",
+  "environment": "staging",
+  "build": 42,
+  "artifact": "quote-build-42",
+  "rule_version": 1,
+  "source": "test-ci",
+  "run": "suspension-42",
+  "question": {"id": 30, "version": 1},
+  "case": {
+    "id": 13, "tenant": "A",
+    "links": [
+      {"id": 51, "file": 71, "owner": 41, "action": "stop", "variants": ["original", "thumbnail", "download"]},
+      {"id": 52, "file": 72, "owner": 41, "action": "stop", "variants": ["original", "preview"]},
+      {"id": 53, "file": 73, "owner": 42, "action": "keep", "variants": ["original", "preview"]}
+    ]
+  }
+}

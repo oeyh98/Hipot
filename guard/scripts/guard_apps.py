@@ -19,6 +19,7 @@ from guard_revocation import assess_revocation
 from guard_sessions import assess_sessions
 from guard_project import FILENAME, LABELS, ProjectPlan, plan_project, read_inventory
 from guard_sharing import assess_sharing
+from guard_suspension import assess_suspension
 from guard_volume import assess_volume
 
 NAMES = (
@@ -34,6 +35,7 @@ NAMES = (
     "exports",
     "volume",
     "downloads",
+    "suspension",
 )
 APP_FILES = {FILENAME, JUNIT} | {
     f"{name}-{kind}.json" for name in NAMES for kind in ("policy", "checks")
@@ -65,6 +67,7 @@ def assess_feature(name, policy, checks, deployment, rollout, junit):
         "exports": assess_exports,
         "volume": assess_volume,
         "downloads": assess_downloads,
+        "suspension": assess_suspension,
     }[name]
     return check(policy, checks, deployment)
 

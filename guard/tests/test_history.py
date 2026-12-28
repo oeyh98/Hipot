@@ -248,6 +248,47 @@ class HistoryTests(unittest.TestCase):
             changes(self.review(files, fixed), "reopened")[0]["topic"], "volume.mixed_tenants"
         )
 
+    def test_suspension_needs_fresh_evidence_for_the_same_scope_in_any_order(self):
+        files = samples("suspension")
+        policy = files["suspension-policy.json"]
+        links = policy["case"]["links"]
+        row = files["suspension-checks.json"]["results"][0]
+        previous = self.review(files)
+        topics = {"suspension.suspend_copies", "suspension.suspend_unaffected"}
+        self.assertEqual({x["topic"] for x in changes(previous, "baseline")}, topics)
+        row["links"][1]["copies"]["preview"]["after"] = "denied"
+        row["links"][2]["copies"]["original"]["after"] = "allowed"
+        self.assertEqual(changes(self.review(files, previous), "pending")[0]["reason"], "run")
+        policy["run"] = row["run"] = "again"
+        self.assertEqual(changes(self.review(files, previous), "pending")[0]["reason"], "suspension")
+        row["receipt"] += 1
+        for index, field in ((0, "id"), (1, "owner"), (2, "file")):
+            for link in (links[index], row["links"][index]):
+                link[field] += 10
+            changed = self.review(files, previous)
+            self.assertEqual(changed["suspension"]["status"], "verified")
+            self.assertEqual({x["topic"] for x in changes(changed, "pending")}, topics)
+            for link in (links[index], row["links"][index]):
+                link[field] -= 10
+        links[0]["variants"].reverse()
+        links.reverse()
+        fixed = self.review(files, previous)
+        self.assertEqual({x["topic"] for x in changes(fixed, "resolved")}, topics)
+        policy["run"] = row["run"] = "later"
+        row["receipt"] += 1
+        row["links"][1]["copies"]["preview"]["after"] = "allowed"
+        reopened = self.review(files, fixed)
+        self.assertEqual(
+            [x["topic"] for x in changes(reopened, "reopened")], ["suspension.suspend_copies"]
+        )
+
+    def test_suspension_does_not_affect_account_ci_and_omission_cannot_resolve(self):
+        files = {**account(), **samples("suspension")}
+        ledger = self.review(files, flags=("--ci-accounts",))
+        self.assertEqual(ledger["account_gate"]["code"], 0)
+        self.assertEqual(ledger["suspension"]["status"], "fix")
+        self.assertEqual(len(changes(self.review(account(), ledger), "pending")), 2)
+
     def test_downloads_require_the_same_workload_and_fresh_evidence_per_drill(self):
         files = samples("downloads")
         policy = files["downloads-policy.json"]

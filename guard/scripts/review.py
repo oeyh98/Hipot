@@ -24,6 +24,7 @@ from guard_apps import AppsReview, STATES, WEB, assess_apps, review_features  # 
 from guard_ci import AccountGate, account_gate  # noqa: E402
 from guard_documents import DocumentReview  # noqa: E402
 from guard_downloads import result_rows as download_rows  # noqa: E402
+from guard_suspension import result_rows as suspension_rows  # noqa: E402
 import guard_exposure  # noqa: E402
 import guard_purposes  # noqa: E402
 from guard_exports import result_rows as export_rows  # noqa: E402
@@ -239,6 +240,7 @@ class Review:
     exports: Optional[FeatureReview]
     volume: Optional[FeatureReview]
     downloads: Optional[FeatureReview]
+    suspension: Optional[FeatureReview]
     project: Optional[ProjectPlan]
     apps: Optional[AppsReview]
     issues: list
@@ -288,6 +290,7 @@ class Review:
                 self.exports,
                 self.volume,
                 self.downloads,
+                self.suspension,
             )
             if section
         ]
@@ -306,6 +309,7 @@ class Review:
                 or self.exports
                 or self.volume
                 or self.downloads
+                or self.suspension
                 else "제출한 견적서 관련 기록만 검토했습니다. 웹 키는 미검사입니다.",
             )
         if self.keys is None:
@@ -438,6 +442,7 @@ def review(directory, *, apps_mode=False, previous=None):
         reports.get("exports"),
         reports.get("volume"),
         reports.get("downloads"),
+        reports.get("suspension"),
         project,
         apps,
         issues,
@@ -638,6 +643,7 @@ def html_report(report, lines, demo):
             records = [line for line in records if line not in shown]
     for section in (
         report.downloads,
+        report.suspension,
         report.volume,
         report.exports,
         report.admin,
@@ -648,7 +654,13 @@ def html_report(report, lines, demo):
         if not section or not section.evidence:
             continue
         record = section.records[section.evidence - 1]
-        if section is report.downloads:
+        if section is report.suspension:
+            evidence += evidence_html(
+                "파일 일괄 공유 중지",
+                "링크 번호는 승인 목록 순서입니다. 전체 차단은 원본과 등록된 파생본이 모두 막힌 링크만 셉니다.",
+                ((None, "06", *row) for row in suspension_rows(record)),
+            )
+        elif section is report.downloads:
             evidence += evidence_html(
                 "비정상 다운로드 경보",
                 "전송이 완료된 요청만 셉니다. 경보와 수신 시간은 각 시험에서 기준을 처음 넘은 시점부터 계산합니다.",
@@ -757,6 +769,7 @@ def html_report(report, lines, demo):
                 report.exports,
                 report.volume,
                 report.downloads,
+                report.suspension,
                 report.sources,
                 report.gate,
             )
@@ -841,6 +854,7 @@ def ledger_data(report, demo, now):
                 report.exports,
                 report.volume,
                 report.downloads,
+                report.suspension,
                 report.project,
             )
         )
@@ -866,6 +880,7 @@ def ledger_data(report, demo, now):
         **({"exports": asdict(report.exports)} if report.exports else {}),
         **({"volume": asdict(report.volume)} if report.volume else {}),
         **({"downloads": asdict(report.downloads)} if report.downloads else {}),
+        **({"suspension": asdict(report.suspension)} if report.suspension else {}),
         "project": asdict(report.project) if report.project else None,
         "apps": asdict(report.apps) if report.apps else None,
         "recommendation": report.presentation()[0],
@@ -972,6 +987,7 @@ def main():
         "exports": "개인정보 내보내기 권한과 한도",
         "volume": "개인정보 대량 조회 경보와 담당자 수신",
         "downloads": "같은 파일 반복·여러 파일 연속 다운로드 경보와 담당자 수신",
+        "suspension": "파일 일괄 공유 중지와 정상 열람 유지",
         "noise": "대량 조회 경보의 정상 조회·고객사별·사용자별 오탐 검증",
         "ai": "AI 견적서 요약과 외부 발송 승인",
         "project": "프로젝트 기능별 검사 범위와 누락 자료",

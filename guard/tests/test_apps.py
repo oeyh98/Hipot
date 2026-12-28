@@ -112,6 +112,17 @@ class AppsTests(unittest.TestCase):
         for app in apps["targets"]:
             self.assertEqual("volume" in app["reports"], app["folder"] == 10)
 
+    def test_suspension_is_limited_to_the_approved_app(self):
+        files = samples("suspension")
+        for entry in (files["suspension-policy.json"], files["suspension-checks.json"]["results"][0]):
+            entry.update(environment="production", artifact="customer-42")
+        self.files.update({"apps/10/" + key: value for key, value in files.items()})
+        apps, ledger, out = self.review()
+        self.assertNotIn("suspension", ledger)
+        self.assertEqual(out.count("링크 2번 · 미리보기 중지 후 열람 허용"), 1)
+        for app in apps["targets"]:
+            self.assertEqual("suspension" in app["reports"], app["folder"] == 10)
+
     def test_downloads_are_scoped_to_the_approved_app(self):
         files = samples("downloads")
         for entry in (files["downloads-policy.json"], files["downloads-checks.json"]["results"][0]):

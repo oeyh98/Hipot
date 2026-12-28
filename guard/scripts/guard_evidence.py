@@ -37,6 +37,12 @@ DOWNLOAD_AREAS = {
     "download_repeat": "같은 파일 반복 다운로드",
     "download_distinct": "여러 파일 연속 다운로드",
 }
+SUSPENSION_AREAS = {
+    "suspend_links": "대상 링크의 원본 차단",
+    "suspend_copies": "대상 링크의 파생본 차단",
+    "suspend_unaffected": "무관한 파일 공유 유지",
+    "suspend_owner": "소유자 열람 유지",
+}
 VOLUME_CONTROLS = {
     "at_limit": "기준과 같은 조회량",
     "mixed_tenants": "서로 다른 고객사의 조회",
@@ -45,6 +51,7 @@ VOLUME_CONTROLS = {
 CHANNELS = {"screen": "화면", "api": "API 응답", "analytics": "분석 이벤트"}
 PURPOSE_AREAS = {f"purpose_{key}": f"{label} 필드 사용 목적" for key, label in CHANNELS.items()}
 AREA_LABELS = {
+    **SUSPENSION_AREAS,
     **DOWNLOAD_AREAS,
     **PURPOSE_AREAS,
     **VOLUME_AREAS,
@@ -162,6 +169,7 @@ def select_evidence(policy, project, rows, deployment, filename, version, evalua
             "exports-policy.json": "개인정보 내보내기",
             "volume-policy.json": "대량 조회 경보",
             "downloads-policy.json": "다운로드 경보",
+            "suspension-policy.json": "파일 일괄 공유 중지",
         }.get(filename, "견적서")
         target = {
             "app": APPS.get(policy["app"], "웹"),

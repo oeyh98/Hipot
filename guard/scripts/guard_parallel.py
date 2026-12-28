@@ -41,6 +41,7 @@ LABELS = {
     "exports": "개인정보 내보내기 권한과 한도",
     "volume": "대량 조회 경보",
     "downloads": "비정상 다운로드 경보",
+    "suspension": "파일 일괄 공유 중지",
     "ai": "AI 열람·발송",
 }
 FEATURES = {
@@ -55,6 +56,7 @@ FEATURES = {
     "exports": (),
     "volume": (),
     "downloads": (),
+    "suspension": (),
     "ai": ("ai",),
     "web": ("web",),
 }
@@ -251,8 +253,11 @@ def submitted(fd, names, deployment, inventory, name):
             data["grant_counts"] = row["grant_counts"]
         if name == "sessions":
             data["session_counts"] = row["session_counts"]
-        if name in ("admin", "exports", "volume", "downloads"):
+        if name in ("admin", "exports", "volume", "downloads", "suspension"):
             data["notes"] = row["notes"]
+        if name == "suspension":
+            data["counts"] = row["counts"]
+            data["incomplete"] = row["incomplete"]
         if name == "downloads":
             data["windows"] = row["windows"]
             data["timing"] = row["timing"]
@@ -264,7 +269,7 @@ def submitted(fd, names, deployment, inventory, name):
         if name == "admin":
             data["blocked"] = row["blocked"]
     if inventory and not decision:
-        if name == "downloads" and policy:
+        if name in ("downloads", "suspension") and policy:
             state = inventory["features"].get("files", "unknown")
             if state == "unused":
                 status = "conflict"
@@ -363,6 +368,7 @@ def run(scan, *, preview=False, root=Path(".")):
         name
         for name, row in checks.items()
         if row["status"] not in ("verified", "excluded", "complete", "planned", "fix", "restore")
+        or row.get("incomplete")
         or any(info["incomplete"] for info in row.get("purposes", {}).values())
         or any(
             value not in ("verified", "excluded", "fix", "restore")
@@ -438,7 +444,7 @@ def summary(report, source_summary):
         if name in ("admin", "exports", "volume"):
             for notes in row.get("notes", {}).values():
                 yield "  " + " · ".join(notes)
-        if name == "downloads":
+        if name in ("downloads", "suspension"):
             for part, notes in row.get("notes", {}).items():
                 yield "  " + " · ".join([AREA_LABELS[part], *notes])
         if "exposure" in row:

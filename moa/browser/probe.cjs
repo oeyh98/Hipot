@@ -97,6 +97,10 @@ async function main() {
       ["수집 확인 158초", "누락 4건", "보충 3건", "잔여 1건", "복구 가능 여부 미확인"]);
     await checkReport(browser, data.previews.revocation,
       ["취소 기록과 재사용 차단 확인", "대상 2번 회수 후 접근 허용", "별도 권한으로 회수 전후 접근 성공"]);
+    await checkReport(browser, data.previews.suspension,
+      ["파일 일괄 공유 중지", "중지 대상 링크 2개 · 전체 차단 1개 · 열람 가능 1개 · 미확인 0개",
+        "링크 2번 · 미리보기 중지 후 열람 허용", "링크 3번 · 원본 정상 열람 차단",
+        "소유자 열람 유지", "대상 7건 · 유지 7건 · 차단 0건 · 미확인 0건"]);
     await checkReport(browser, data.previews.downloads,
       ["비정상 다운로드 경보", "같은 파일 반복 다운로드", "시험 시작 65초 후 최초 초과 · 전송 3회 · 파일 1개",
         "기한 30초 · 경보 4초 · 담당자 수신 25초", "여러 파일 연속 다운로드",

@@ -13,6 +13,7 @@ from guard_evidence import (
     RECOVERY_AREAS,
     REVOCATION_AREAS,
     SESSION_AREAS,
+    SUSPENSION_AREAS,
     VOLUME_AREAS,
     VOLUME_CONTROLS,
     checks_label,
@@ -119,7 +120,9 @@ class Task:
     note: str
 
     def describe(self):
-        if self.feature == "downloads":
+        if self.feature == "suspension":
+            label = "일괄 공유 중지"
+        elif self.feature == "downloads":
             label = "다운로드 경보"
         elif self.feature == "volume":
             label = "누적 조회량"
@@ -266,8 +269,7 @@ def plan_project(inventory, policies, checks, reports, deployment, coverage, key
         for key in SOURCES.keys() | SHARING_TESTS.keys()
     }
     usage["web"] = "used" if deployment is not None or coverage is not None or key_decision else None
-    downloads = reports.get("downloads")
-    if downloads and policies["downloads"]:
+    if any(reports.get(name) and policies[name] for name in ("downloads", "suspension")):
         usage["files"] = "used"
 
     def task(number, key, part):
@@ -339,6 +341,7 @@ def plan_project(inventory, policies, checks, reports, deployment, coverage, key
             ("05", "exports", EXPORT_AREAS),
             ("05", "volume", volume_areas),
             ("06", "downloads", DOWNLOAD_AREAS),
+            ("06", "suspension", SUSPENSION_AREAS),
         ):
             if number == code and reports.get(section):
                 for key, label in labels.items():

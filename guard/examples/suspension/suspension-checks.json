@@ -1,0 +1,40 @@
+{
+  "project": "demo-quotes",
+  "results": [
+    {
+      "app": "customer",
+      "environment": "staging",
+      "build": 42,
+      "artifact": "quote-build-42",
+      "rule_version": 1,
+      "source": "test-ci",
+      "run": "suspension-42",
+      "case_id": 13, "tenant": "A", "receipt": 402,
+      "before_at": 10, "stopped_at": 20, "after_at": 25,
+      "links": [
+        {
+          "id": 51, "file": 71, "owner": 41,
+          "copies": {
+            "original":  {"before": "allowed", "after": "denied", "owner_before": "allowed", "owner_after": "allowed"},
+            "thumbnail": {"before": "allowed", "after": "denied", "owner_before": "allowed", "owner_after": "allowed"},
+            "download":  {"before": "allowed", "after": "denied", "owner_before": "allowed", "owner_after": "allowed"}
+          }
+        },
+        {
+          "id": 52, "file": 72, "owner": 41,
+          "copies": {
+            "original": {"before": "allowed", "after": "denied", "owner_before": "allowed", "owner_after": "allowed"},
+            "preview":  {"before": "allowed", "after": "allowed", "owner_before": "allowed", "owner_after": "allowed"}
+          }
+        },
+        {
+          "id": 53, "file": 73, "owner": 42,
+          "copies": {
+            "original": {"before": "allowed", "after": "denied", "owner_before": "allowed", "owner_after": "allowed"},
+            "preview":  {"before": "allowed", "after": "allowed", "owner_before": "allowed", "owner_after": "allowed"}
+          }
+        }
+      ]
+    }
+  ]
+}

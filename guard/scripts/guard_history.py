@@ -16,6 +16,7 @@ from guard_evidence import (
     RECOVERY_AREAS,
     REVOCATION_AREAS,
     SESSION_AREAS,
+    SUSPENSION_AREAS,
     VOLUME_AREAS,
     VOLUME_CONTROLS,
 )
@@ -25,7 +26,7 @@ from guard_scope import APPS, ENVIRONMENTS
 VERSION = 13
 DRILLS = ("alerts", "volume", "downloads")
 DRILL_PREFIXES = tuple(name + "." for name in DRILLS)
-SINGLE_RECEIPT = ("sessions", "admin", "exports")
+SINGLE_RECEIPT = ("sessions", "admin", "exports", "suspension")
 RECEIPT_PREFIXES = tuple(name + "." for name in SINGLE_RECEIPT)
 PURPOSE_TOPICS = {f"document.{key}": label for key, label in PURPOSE_AREAS.items()}
 RECOVERY_TOPICS = {f"alerts.{key}": label for key, label in RECOVERY_AREAS.items()}
@@ -39,6 +40,7 @@ EVENTS = {
     "resolved": "해결",
 }
 TOPICS = {
+    **{f"suspension.{key}": label for key, label in SUSPENSION_AREAS.items()},
     **{f"downloads.{key}": label for key, label in DOWNLOAD_AREAS.items()},
     **PURPOSE_TOPICS,
     **{f"volume.{key}": label for key, label in VOLUME_AREAS.items()},
@@ -85,6 +87,7 @@ REASONS = {
     "recovery": "같은 중단 구간의 새 복구 증빙 필요",
     "revocation": "같은 초대 사건의 새 회수·정상 접근 증빙 필요",
     "sessions": "같은 기기와 세션 목록의 새 시험 증빙 필요",
+    "suspension": "같은 공유 중지 대상·대조 파일·소유자의 새 시험 증빙 필요",
     "admin": "같은 관리자와 인증 요건의 새 시험 증빙 필요",
     "exports": "같은 사용자와 역할별 내보내기 한도의 새 시험 증빙 필요",
     "exposure": "같은 노출 사건에 대한 새 재검사 증빙 필요",
@@ -489,11 +492,23 @@ class Tracker:
                 scope = dict(policy["case"])
                 if name == "sessions":
                     scope["sessions"] = sorted(scope["sessions"], key=lambda session: session["id"])
+                elif name == "suspension":
+                    scope["links"] = [
+                        dict(link, variants=sorted(link["variants"]))
+                        for link in sorted(scope["links"], key=lambda link: link["id"])
+                    ]
                 elif name == "admin":
                     scope["required"] = sorted(scope["required"])
                 row = checks[name]["results"][report.evidence - 1]
                 for part, status in record["areas"].items():
                     if part in conflicts or status not in ("fix", "restore", "verified"):
+                        continue
+                    if (
+                        name == "suspension"
+                        and status == "verified"
+                        and inventory
+                        and inventory["features"].get("files") != "used"
+                    ):
                         continue
                     observation = self.add(
                         f"{name}.{part}", status, policy, question["id"], identity=(question, scope)
