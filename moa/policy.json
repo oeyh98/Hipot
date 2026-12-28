@@ -3,6 +3,20 @@
   "app": "customer",
   "environment": "development",
   "build": 1,
+  "keys": [
+    {
+      "ref": "sample-1",
+      "purpose": "public",
+      "state": "current",
+      "allowed": [
+        {"app": "customer", "environment": "development", "api": "guide", "operation": "read", "data": "public"}
+      ],
+      "granted": [
+        {"app": "customer", "environment": "development", "api": "guide", "operation": "read", "data": "public"}
+      ]
+    },
+    {"ref": "sample-2", "purpose": "server"}
+  ],
   "account": {
     "question": {
       "id": 18,

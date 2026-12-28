@@ -7,6 +7,7 @@ from django.contrib.auth.models import User
 from django.test import Client
 from django.urls import reverse
 from workspace.models import Company, Membership, Quote
+from frontend import render
 from pilot import artifact
 
 
@@ -18,7 +19,7 @@ def run_info():
             app="customer",
             environment="development",
             build=1,
-            artifact=artifact(),
+            artifact=artifact(render()),
             rule_version=1,
             source="moa-tests",
             run=os.environ["MOA_BATCH"] + "-" + area,
@@ -43,7 +44,7 @@ def directory(db):
     return records
 
 
-@pytest.fixture
+@pytest.fixture(scope="session")
 def report_folder():
     return Path(os.environ["MOA_REPORTS"])
 

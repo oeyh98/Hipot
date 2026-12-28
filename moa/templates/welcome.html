@@ -16,4 +16,8 @@
 <button>회원으로 가입</button>{% else %}<div><label for="id_password">비밀번호</label>{{form.password}}{{form.password.errors}}</div><button>로그인</button>{% endif %}
 </form>
 {% if joining %}<a href="/">로그인으로 돌아가기</a>{% else %}<a href="/join/">초대 코드로 가입하기 →</a>{% endif %}
+{% if request.resolver_match.url_name == "home" %}
+<details id="demo-guide"><summary>데모에서 무엇을 해 볼 수 있나요?</summary><p aria-live="polite">데모에서 두 회사의 견적서와 첨부 파일을 비교해 보세요.</p></details>
+<script type="module" src="{% url 'demo-asset' 'main.js' %}"></script>
+{% endif %}
 </section></div>{% endblock %}

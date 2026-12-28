@@ -1,4 +1,5 @@
 from datetime import timedelta
+import json
 import secrets
 import pytest
 from django.contrib.auth.models import User
@@ -9,6 +10,30 @@ from django.urls import reverse
 from django.utils import timezone
 from workspace.models import Attachment, Membership, Invitation
 from pilot import write
+
+
+@pytest.mark.django_db
+def test_served_modules_match_the_inspected_build(browser, report_folder):
+    page = browser.get("/")
+    assert b'src="/assets/main.js"' in page.content
+    assert "script-src 'self'" in page["Content-Security-Policy"]
+    assert "script-src" not in browser.get("/join/")["Content-Security-Policy"]
+    for name in ("main.js", "chunk.js", "main.js.map"):
+        response = browser.get("/assets/" + name)
+        assert response.status_code == 200
+        assert response.content == (report_folder.parent / "dist" / name).read_bytes()
+        if name.endswith(".map"):
+            mapping = json.loads(response.content)
+            assert mapping["file"] == "main.js" and mapping["version"] == 3
+            assert mapping["sourcesContent"][0].startswith("const guideId")
+        else:
+            assert response["Content-Type"].startswith("text/javascript")
+        if name == "main.js":
+            assert b'import("./chunk.js")' in response.content
+            assert b"sourceMappingURL=main.js.map" in response.content
+            assert b"__MOA_GUIDE_ID__" not in response.content
+    assert browser.get("/assets/policy.json").status_code == 404
+    assert browser.get("/assets/src/main.js").status_code == 404
 
 
 def publish(folder, run_info, area, checks, **extras):

@@ -47,7 +47,13 @@ def verify(guard, reports, html):
                 key for key, area in ledger["project"]["areas"].items() if area["status"] == "verified"
             }
             self.assertEqual(confirmed, {"02", "03", "06"})
-            self.assertNotEqual(ledger["scope"]["state"], "complete")
+            self.assertEqual(ledger["scope"]["state"], "complete")
+            self.assertEqual(ledger["scope"]["targets"][0]["checked_files"], 3)
+            self.assertEqual(ledger["project"]["areas"]["01"]["status"], "missing")
+            self.assertEqual(ledger["keys"]["decision"], "hold")
+            (key,) = ledger["keys"]["findings"]
+            self.assertEqual((key["purpose"], key["decision"]), ("공개용", "allowed"))
+            self.assertIn("API 응답 미검사", " ".join(ledger["keys"]["gaps"]))
             self.assertTrue(ledger["redacted"])
             self.assertEqual(ledger["account_gate"]["code"], 0)
             record = ledger["accounts"]["records"][0]
@@ -60,6 +66,11 @@ def verify(guard, reports, html):
             document = html.read_text(encoding="utf-8")
             self.assertIn("모아 · 로컬 실습 결과", document)
             self.assertIn("배포 보류", document)
+            self.assertIn("모아 빌드 회귀 검사", document)
+            self.assertIn("12개 기대 결과 일치", document)
+            self.assertIn("검사 중지", document)
+            self.assertIn("해결 보류", document)
+            self.assertNotIn("MOA_FIXTURE_ONLY_", document + original.read_text())
             for private in ("demo-admin-", "sample attachment", "guard.subject", "csrfmiddlewaretoken"):
                 self.assertNotIn(private, document + original.read_text(encoding="utf-8"))
 
@@ -94,22 +105,12 @@ def verify(guard, reports, html):
             replay = self.replay(0)
             self.assertEqual(replay["project"]["areas"]["06"]["status"], "missing")
 
-        def test_synthetic_web_block_overrides_no_account_errors(self):
-            # Only this temporary copy gets a synthetic file and a reference, never a credential.
-            manifest = self.inputs / "deployment.json"
-            deployment = json.loads(manifest.read_text())
-            (target,) = deployment["targets"]
-            target.update(source="fixture-web", run="fixture-1", rule_version=1)
-            result = dict(target, files=[{"id": "fixture-bundle", "status": "checked", "refs": ["marker"]}])
-            target["files"] = [{"id": "fixture-bundle", "kind": "js"}]
-            manifest.write_text(json.dumps(deployment))
-            project = deployment["project"]
-            (self.inputs / "coverage.json").write_text(
-                json.dumps({"project": project, "results": [result]})
-            )
-            (self.inputs / "key-policy.json").write_text(
-                json.dumps({"project": project, "keys": [{"ref": "marker", "purpose": "server"}]})
-            )
+        def test_web_block_overrides_no_account_errors(self):
+            # Reclassify the observed guide ID in a copy of the owner policy only.
+            path = self.inputs / "key-policy.json"
+            policy = json.loads(path.read_text())
+            policy["keys"][0] = {"ref": "sample-1", "purpose": "server"}
+            path.write_text(json.dumps(policy))
             replay = self.replay(0)
             self.assertEqual(replay["keys"]["decision"], "block")
             self.assertEqual(replay["project"]["areas"]["01"]["status"], "fix")

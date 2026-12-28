@@ -15,7 +15,10 @@ from django.utils import timezone
 from django.utils.http import content_disposition_header
 from django.views.decorators.http import require_POST, require_GET
 from django import forms
+from frontend import render as render_assets
 from .models import Company, Membership, Invitation, Quote, Attachment
+
+DEMO_ASSETS = render_assets()
 
 
 def local_headers(get_response):
@@ -25,6 +28,8 @@ def local_headers(get_response):
         response["Content-Security-Policy"] = (
             "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
         )
+        if request.path == "/" and not request.user.is_authenticated:
+            response["Content-Security-Policy"] += "; script-src 'self'"
         return response
 
     return middleware
@@ -59,6 +64,14 @@ def files_for(request):
     return Attachment.objects.filter(quote__company=member(request).company).filter(
         Q(shared=True) | Q(owner=request.user)
     )
+
+
+@require_GET
+def demo_asset(request, name):
+    if name not in DEMO_ASSETS:
+        raise Http404
+    mime = "application/json" if name.endswith(".map") else "text/javascript"
+    return HttpResponse(DEMO_ASSETS[name], content_type=mime + "; charset=utf-8")
 
 
 @require_GET
@@ -216,6 +229,7 @@ def download(request, pk):
 
 urlpatterns = [
     path("", home, name="home"),
+    path("assets/<str:name>", demo_asset, name="demo-asset"),
     path("demo/", preview, name="demo"),
     path("switch/", switch, name="switch"),
     path("login/", signin, name="login"),
