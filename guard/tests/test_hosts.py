@@ -31,9 +31,12 @@ class HostTests(unittest.TestCase):
 
     def test_scan_skill_runs_in_project_and_never_requests_paths(self):
         doc = (ROOT / "skills/scan/SKILL.md").read_text(encoding="utf-8")
-        run, preview = re.findall(r"^python3 .+$", doc, re.MULTILINE)
+        run, preview, build, plan, demo = re.findall(r"^python3 .+$", doc, re.MULTILINE)
         self.assertEqual(shlex.split(run), ["python3", "-I", "-B", "<GUARD>/scripts/scan.py"])
         self.assertEqual(preview, run + " --preview")
+        self.assertEqual(build, run + " --build")
+        self.assertEqual(plan, build + " --preview")
+        self.assertEqual(demo, run + " --demo-build")
         with TemporaryDirectory(prefix="guard scan ") as folder:
             work = Path(folder)
             (work / "package.json").write_text('{"dependencies":{"next":"*"}}')

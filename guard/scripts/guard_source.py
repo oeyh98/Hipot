@@ -112,7 +112,9 @@ def identify(inventory, name, content):
                 inventory.stacks.add(PY_PACKAGES[package[1].lower()])
 
 
-def read_source(directory, name, before):
+def read_regular(directory, name, before, limit):
+    if not regular(before) or before.st_size > limit:
+        raise OSError
     fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
     with os.fdopen(fd, "rb") as stream:
         current = os.fstat(fd)
@@ -122,13 +124,18 @@ def read_source(directory, name, before):
             or before.st_size != current.st_size
         ):
             raise OSError
-        data = stream.read(MAX_FILE + 1)
+        data = stream.read(limit + 1)
         if len(data) != current.st_size or current.st_mtime_ns != os.fstat(fd).st_mtime_ns:
             raise OSError
-        if b"\0" in data:
-            raise ValueError
-        data.decode("utf-8")
         return data
+
+
+def read_source(directory, name, before):
+    data = read_regular(directory, name, before, MAX_FILE)
+    if b"\0" in data:
+        raise ValueError
+    data.decode("utf-8")
+    return data
 
 
 def sources(inventory, *, preview=False):

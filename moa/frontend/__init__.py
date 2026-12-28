@@ -16,14 +16,25 @@ def marker(number):
 
 def render(*, entry=1, chunk=None, source_note=None):
     """Only the default build is served. Variants are created inside isolated tests."""
+    return _modules(
+        marker(entry),
+        marker(chunk) if chunk is not None else None,
+        marker(source_note) if source_note is not None else None,
+    )
+
+
+def _modules(guide, chunk, source_note, *, annotation=None):
+    """Shared renderer. The probe adapter supplies only generated, nonfunctional labels."""
     source = (SRC / "main.js").read_text(encoding="utf-8")
     lazy = (SRC / "chunk.js").read_text(encoding="utf-8")
     if chunk is not None:
-        lazy += f"\n// build annotation {marker(chunk)}\n"
+        lazy += f"\n// build annotation {chunk}\n"
     if source_note is not None:
-        source += f"\n// build annotation {marker(source_note)}\n"
+        source += f"\n// build annotation {source_note}\n"
     # Strip the trailing build annotation, retaining the original input in the map.
-    main = source.partition("\n// build annotation ")[0].rstrip().replace("__MOA_GUIDE_ID__", marker(entry))
+    main = source.partition("\n// build annotation ")[0].rstrip().replace("__MOA_GUIDE_ID__", guide)
+    if annotation is not None:
+        main += f"\n// test build {annotation}"
     mapping = {
         "version": 3,
         "file": "main.js",

@@ -1,8 +1,8 @@
 PYTHON ?= python3
 
-.PHONY: check test-guard evaluate moa browser serve-moa
+.PHONY: check test-guard evaluate moa probe browser serve-moa
 
-check: test-guard moa
+check: test-guard probe moa
 
 test-guard:
 	"$(PYTHON)" -I -B -m unittest discover -s guard/tests
@@ -12,6 +12,9 @@ evaluate:
 
 moa:
 	"$(PYTHON)" -I -B moa/run.py check
+
+probe:
+	"$(PYTHON)" -I -B moa/probe_build.py
 
 browser:
 	"$(PYTHON)" -I -B moa/run.py check --browser
