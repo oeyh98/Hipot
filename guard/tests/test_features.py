@@ -1,4 +1,4 @@
-"""Exercise the shared offline account and sharing reviews with synthetic evidence."""
+"""Exercise offline account, sharing and operations reviews using synthetic evidence."""
 
 from copy import deepcopy
 import json
@@ -49,9 +49,10 @@ class ReviewCase(unittest.TestCase):
             self.assertNotIn(PRIVATE, raw + html)
             self.assertNotIn("91033781", raw + html + run.stdout)
             ledger = json.loads(raw)
-            self.assertEqual(ledger["version"], 6)
+            self.assertEqual(ledger["version"], 7)
             self.assertTrue(ledger["redacted"])
-            self.assertIsNone(ledger["scope"])
+            if "deployment.json" not in self.files:
+                self.assertIsNone(ledger["scope"])
             self.assertEqual(ledger["recommendation"], run.stdout.splitlines()[1])
             self.assertIn(ledger["recommendation"], html)
             result = ledger[self.section]
@@ -305,6 +306,188 @@ class SharingTests(ReviewCase):
     def test_no_record_is_not_a_pass(self):
         self.files.pop("sharing-checks.json")
         self.assertIn("sharing-checks.json 미제출", self.review("missing")[1])
+
+
+class OperationsTests(ReviewCase):
+    section = "operations"
+
+    def setUp(self):
+        self.files = samples("operations")
+        self.policy = self.files["operations-policy.json"]
+        self.results = self.files["operations-checks.json"]["results"]
+        self.row = self.results[0]
+        self.row["grants"].pop()
+        self.row["components"][1]["version"] = "pdf-42"
+        self.row["limits"]["tenant_per_hour"] = 100
+        self.row["checks"]["tenant_limit"] = "pass"
+        self.row["drill"].update(seconds=300, followup="pass")
+
+    def test_verified_area_results_and_sensitive_input(self):
+        for obj in (self.row, self.policy):
+            obj["components"][0]["version"] = PRIVATE
+            obj["grants"][0]["actor"] = PRIVATE
+        self.row["receipt"]["evidence"] = PRIVATE
+        self.row["components"].reverse()
+        result, _, ledger = self.review("verified")
+        self.assertEqual(result["question"]["id"], 20)
+        self.assertEqual(
+            result["records"][0]["areas"],
+            dict.fromkeys(("deployment", "supply", "limits", "detection"), "verified"),
+        )
+        self.assertIsNone(ledger["keys"])
+
+    def test_mixed_deployment_and_independent_key_block(self):
+        self.files.update(samples("fix"))
+        _, _, ledger = self.review("verified")
+        self.assertEqual(ledger["keys"]["decision"], "clear")
+        self.row["visibility"] = "public"
+        result, _, ledger = self.review("fix")
+        self.assertIn(result["title"], ledger["recommendation"])
+        self.files["coverage.json"]["results"][0]["web"]["ssr"] = [PRIVATE]
+        self.files["key-policy.json"] = {
+            "project": "demo-fix",
+            "keys": [{"ref": PRIVATE, "purpose": "server"}],
+        }
+        _, out, ledger = self.review("fix")
+        self.assertIn("배포 차단", ledger["recommendation"])
+        self.assertIn("공개 범위 초과", out)
+
+    def test_release_matches_one_approved_source_and_one_web_record(self):
+        receipt = self.row["receipt"]
+        receipt["artifact"] = PRIVATE
+        self.review("retest")
+        receipt.update(artifact="demo-web-42", source=PRIVATE)
+        self.review("unverified")
+        receipt.pop("source")
+        self.review("missing")
+        receipt["source"] = "demo-release"
+        self.files.update(samples("fix"))
+        web = self.files["rollout.json"]["results"]
+        web[0]["evidence"] = PRIVATE
+        self.assertIn("rollout.json", self.review("conflict")[1])
+        web[0]["evidence"] = "release-42"
+        web.append(deepcopy(web[0]))
+        self.review("conflict")
+        web.pop()
+        self.files["deployment.json"]["targets"][0]["deploy_source"] = PRIVATE
+        self.review("conflict")
+
+    def test_permissions_bind_actor_operation_and_environment(self):
+        granted = self.row["grants"]
+        for name, value in (("actor", PRIVATE), ("environment", "production"), ("operation", PRIVATE)):
+            with self.subTest(field=name):
+                granted[0][name] = value
+                self.assertIn("미승인 권한 1건", self.review("fix")[1])
+                granted[0] = deepcopy(self.policy["grants"][0])
+        granted.clear()
+        self.review("verified")
+        self.row.pop("grants")
+        self.review("missing")
+
+    def test_components_and_patches(self):
+        items = self.row["components"]
+        items[0]["patch"] = "fail"
+        self.assertIn("패키지 1번 보안 패치 실패", self.review("fix")[1])
+        items[0].pop("patch")
+        self.review("missing")
+        items[0]["patch"] = "pass"
+        items[1]["version"] = PRIVATE
+        self.review("fix")
+        items[1].update(version="pdf-42", kind="action")
+        self.review("fix")
+        items[1]["kind"] = "image"
+        items.append(dict(items[0], id=77))
+        self.assertIn("미승인 구성요소", self.review("fix")[1])
+        items.pop()
+        items.pop()
+        self.review("missing")
+        items.clear()
+        self.policy["components"].clear()
+        self.review("missing")
+
+    def test_each_limit_needs_configuration_and_behavior(self):
+        limits = self.row["limits"]
+        for key, maximum in self.policy["limits"].items():
+            with self.subTest(limit=key):
+                limits[key] = maximum + 1
+                self.review("fix")
+                limits[key] = "unlimited"
+                self.review("fix")
+                limits.pop(key)
+                self.review("missing")
+                limits[key] = maximum - 1
+        self.review("verified")
+        self.row["checks"]["normal_job"] = "fail"
+        self.review("restore")
+        self.row["checks"]["tenant_limit"] = "fail"
+        result, out, _ = self.review("fix")
+        self.assertEqual(len(result["actions"]), 2)
+        self.assertIn("정상 PDF 발급 실패", out)
+
+    def test_no_recorded_observation_is_optional(self):
+        for name in self.row["checks"]:
+            with self.subTest(test=name):
+                self.row["checks"][name] = "skip"
+                self.review("missing")
+                self.row["checks"][name] = "fail"
+                self.review("restore" if name in ("healthy", "normal_job") else "fix")
+                self.row["checks"][name] = "pass"
+
+    def test_drill_timing_and_followup_are_independent(self):
+        drill = self.row["drill"]
+        drill["seconds"] = 301
+        self.assertIn("수신 기한 초과", self.review("fix")[1])
+        drill["seconds"] = 0
+        self.review("verified")
+        drill["followup"] = "skip"
+        self.assertIn("후속 조치 미실시", self.review("missing")[1])
+        drill["followup"] = "fail"
+        self.review("fix")
+        drill["followup"] = "pass"
+        drill.pop("seconds")
+        self.review("missing")
+        drill["received"] = "fail"
+        self.review("fix")
+        drill.update(received="pass", seconds=1, id=12)
+        self.review("conflict")
+
+    def test_invalid_nested_fields_secrets_and_duplicate_ids(self):
+        self.row["build"] = 41
+        for obj, name, value in (
+            (self.policy["limits"], "monthly_krw", "unlimited"),
+            (self.row["limits"], "concurrent", True),
+            (self.row["drill"], "seconds", -1),
+            (self.row["drill"], "raw_log", PRIVATE),
+            (self.row["grants"][0], "token", PRIVATE),
+            (self.row["components"][0], "id", 2),
+            (self.row["components"][0], "kind", PRIVATE),
+            (self.row["receipt"], "url", PRIVATE),
+            (self.row, "grants", self.row["grants"] * 2),
+        ):
+            with self.subTest(field=name):
+                original = deepcopy(obj)
+                obj[name] = value
+                self.review("invalid")
+                obj.clear()
+                obj.update(original)
+
+    def test_only_current_trusted_run_is_eligible(self):
+        self.row["build"] = 41
+        self.review("retest")
+        self.row.update(build=42, source=PRIVATE)
+        self.review("unverified")
+        self.results.append(dict(self.row, source="test-ci"))
+        self.row["visibility"] = "public"
+        self.review("conflict")
+        self.files.pop("operations-policy.json")
+        self.review("missing")
+
+    def test_unrelated_policy_and_missing_results(self):
+        self.files.update(samples("accounts"))
+        self.review("invalid")
+        self.files = samples("operations")
+        self.files.pop("operations-checks.json")
+        self.assertIn("operations-checks.json 미제출", self.review("missing")[1])
 
 
 if __name__ == "__main__":

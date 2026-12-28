@@ -23,6 +23,7 @@ from guard_evidence import FeatureReview, OUTCOMES  # noqa: E402
 from guard_followup import Followup, assess_followup, previous_secrets, read_incidents  # noqa: E402
 from guard_inputs import choice, identifier, load, require  # noqa: E402
 from guard_keys import KeyReview, assess_web  # noqa: E402
+from guard_operations import assess_operations  # noqa: E402
 from guard_scope import Scope, compare_scope  # noqa: E402
 from guard_sharing import assess_sharing  # noqa: E402
 from guard_web import read_web  # noqa: E402
@@ -216,6 +217,7 @@ class Review:
     documents: Optional[DocumentReview]
     accounts: Optional[FeatureReview]
     sharing: Optional[FeatureReview]
+    operations: Optional[FeatureReview]
     issues: list
     sources: dict
     rejected: int
@@ -223,13 +225,17 @@ class Review:
     redacted: bool
 
     def release_summary(self):
-        features = [section for section in (self.accounts, self.documents, self.sharing) if section]
+        features = [
+            section
+            for section in (self.accounts, self.documents, self.sharing, self.operations)
+            if section
+        ]
         features.sort(key=lambda section: list(OUTCOMES).index(section.status))
         feature_lines = [line for section in features for line in section.summary()]
         if features and not self.followup:
             return (
                 feature_lines,
-                "제출한 견적서 회귀 검사만 검토했습니다. 운영 환경과 웹 키는 미검사입니다.",
+                "제출한 견적서 관련 기록만 검토했습니다. 웹 키는 미검사입니다.",
             )
         if self.keys is None:
             lines, note = self.scope.summary(), SCOPE_NOTE
@@ -271,17 +277,21 @@ def review(directory):
     )
     followup = assess_followup(deployment, scope, keys, rollout, incidents) if has_scope_input else None
     policies = {
-        name: load(directory / f"{name}-policy.json") for name in ("document", "account", "sharing")
+        name: load(directory / f"{name}-policy.json")
+        for name in ("document", "account", "sharing", "operations")
     }
     documents = assess_documents(
         policies["document"], load(directory / "document-checks.json"), deployment
     )
     accounts = assess_accounts(policies["account"], load(directory / "account-checks.json"), deployment)
     sharing = assess_sharing(policies["sharing"], load(directory / "sharing-checks.json"), deployment)
+    operations = assess_operations(
+        policies["operations"], load(directory / "operations-checks.json"), deployment, rollout
+    )
     for field in ("project", "app", "environment", "build", "artifact"):
         targets = {policy[field] for policy in policies.values() if policy and field in policy}
         require(len(targets) <= 1, f"견적서 승인 기준의 {field} 불일치. 대상별로 폴더를 분리하세요.")
-    has_feature_input = any((documents, accounts, sharing))
+    has_feature_input = any((documents, accounts, sharing, operations))
     groups = defaultdict(list)
     sources = {}
     for filename, source in SOURCES.items():
@@ -298,7 +308,7 @@ def review(directory):
             groups[obs.key].append(obs)
     require(
         sources or has_scope_input or has_feature_input,
-        "검토할 파일이 없습니다. security-reports/에 웹 배포 자료, 계정·견적서·공유 검사 자료"
+        "검토할 파일이 없습니다. security-reports/에 웹 배포 자료, 계정·견적서·공유·운영 검사 자료"
         " 또는 기존 지적 보고서를 넣으세요.",
     )
     revision, results = read_checks(load(directory / "recheck.json"), groups)
@@ -334,6 +344,7 @@ def review(directory):
         documents,
         accounts,
         sharing,
+        operations,
         issues,
         sources,
         len(groups) - len(issues),
@@ -485,13 +496,14 @@ def archive(folder, report, demo, document):
             }
         )
     ledger = {
-        "version": 6,
+        "version": 7,
         "created": now.isoformat(),
         "demo": demo,
         "revision": None if report.redacted else report.revision,
         "redacted": report.redacted,
         "scope": None
-        if any((report.documents, report.accounts, report.sharing)) and not report.followup
+        if any((report.documents, report.accounts, report.sharing, report.operations))
+        and not report.followup
         else {
             **asdict(report.scope),
             "checked": report.scope.checked,
@@ -504,6 +516,7 @@ def archive(folder, report, demo, document):
         "documents": asdict(report.documents) if report.documents else None,
         "accounts": asdict(report.accounts) if report.accounts else None,
         "sharing": asdict(report.sharing) if report.sharing else None,
+        "operations": asdict(report.operations) if report.operations else None,
         "recommendation": report.release_summary()[0][0],
         "sources": report.sources,
         "rejected": report.rejected,
@@ -516,7 +529,7 @@ def archive(folder, report, demo, document):
 
 def main():
     parser = argparse.ArgumentParser(
-        description="가입·로그인, 견적서 조회·공유, 외부 연동, 웹 키와 사고 조치 증빙을 검토합니다."
+        description="가입·로그인, 견적서 조회·공유·운영, 외부 연동, 웹 키와 사고 조치 증빙을 검토합니다."
     )
     parser.add_argument("directory", nargs="?", type=Path, help="보고서 폴더 (기본 security-reports)")
     demos = parser.add_mutually_exclusive_group()
@@ -526,6 +539,7 @@ def main():
         "document": "견적서 조회와 전달 필드",
         "accounts": "회원 가입·로그인과 고객사 관리자 격리",
         "sharing": "공개 입력·파일 공유·외부 연동",
+        "operations": "PDF 배포·공급망·사용량·보안 알림",
     }.items():
         flag = f"--demo-{name}" if name else "--demo"
         demos.add_argument(flag, dest="example", action="store_const", const=name, help=f"{label} 예시")

@@ -1,0 +1,55 @@
+{
+  "project": "demo-fix",
+  "app": "customer",
+  "environment": "production",
+  "build": 42,
+  "artifact": "demo-web-42",
+  "rule_version": 1,
+  "source": "test-ci",
+  "run": "suite-operations-42",
+  "question": {
+    "id": 20,
+    "version": 1
+  },
+  "deploy_source": "demo-release",
+  "visibility": "authenticated",
+  "grants": [
+    {
+      "actor": "build",
+      "environment": "staging",
+      "operation": "publish"
+    },
+    {
+      "actor": "release",
+      "environment": "production",
+      "operation": "publish"
+    }
+  ],
+  "components": [
+    {
+      "id": 1,
+      "kind": "package",
+      "version": "2.5.1"
+    },
+    {
+      "id": 2,
+      "kind": "image",
+      "version": "pdf-42"
+    },
+    {
+      "id": 3,
+      "kind": "action",
+      "version": "action-9"
+    }
+  ],
+  "limits": {
+    "user_per_hour": 15,
+    "tenant_per_hour": 100,
+    "concurrent": 4,
+    "monthly_krw": 200000
+  },
+  "drill": {
+    "id": 11,
+    "max_seconds": 300
+  }
+}

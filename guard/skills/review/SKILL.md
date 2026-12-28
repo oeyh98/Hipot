@@ -1,6 +1,6 @@
 ---
 name: review
-description: 제출된 회원 가입·로그인, 고객사별 관리자와 회원의 접근, 견적서 조회와 파일 공유, 공개 입력, 웹훅·OAuth 연동, 웹 키와 사고 조치 증빙을 검토한다. 보안 보고서 정리와 재점검에 사용한다.
+description: 제출된 회원 가입·로그인, 고객사별 관리자와 회원의 접근, 견적서 조회와 파일 공유, 공개 입력, 웹훅·OAuth 연동, 웹 키와 사고 조치, 배포 환경과 공급망, 사용량 한도와 보안 알림 증빙을 검토한다. 보안 보고서 정리와 재점검에 사용한다.
 ---
 
 # 보안 조치 검토
@@ -16,7 +16,7 @@ description: 제출된 회원 가입·로그인, 고객사별 관리자와 회�
 
 설치 경로를 확인할 수 없으면 중단한다. 작업 폴더에서 동명의 스크립트를 찾지 않는다. 저장 권한이 없을 때 임의로 고객 저장소에 쓰지 않는다.
 
-1. 현재 작업 폴더에서 아래 명령 중 하나만 실행한다. 기본은 첫 번째다. 가상 예시는 `demo`(웹 키), `demo fix`(수정 배포), `demo document`(조회), `demo accounts`(가입·로그인 및 관리자), `demo sharing`(입력·파일·연동)에 맞는 플래그를 고른다. 저장을 명시적으로 요청한 경우에만 `--save-to`가 있는 명령을 고른다. 보고서 원문을 모델로 가져오거나 네트워크 요청, 코드 검색, 외부 테스트 실행, 고객 파일 수정은 하지 않는다.
+1. 현재 작업 폴더에서 아래 명령 중 하나만 실행한다. 기본은 첫 번째다. 가상 예시는 `demo`(웹 키), `demo fix`(수정 배포), `demo document`(조회), `demo accounts`(가입·로그인 및 관리자), `demo sharing`(입력·파일·연동), `demo operations`(배포·공급망·한도·알림)에 맞는 플래그를 고른다. 저장을 명시적으로 요청한 경우에만 `--save-to`가 있는 명령을 고른다. 보고서 원문을 모델로 가져오거나 네트워크 요청, 코드 검색, 외부 테스트 실행, 고객 파일 수정은 하지 않는다.
 
 ```sh
 python3 -I -B "<GUARD>/scripts/review.py"
@@ -25,17 +25,20 @@ python3 -I -B "<GUARD>/scripts/review.py" --demo-fix
 python3 -I -B "<GUARD>/scripts/review.py" --demo-document
 python3 -I -B "<GUARD>/scripts/review.py" --demo-accounts
 python3 -I -B "<GUARD>/scripts/review.py" --demo-sharing
+python3 -I -B "<GUARD>/scripts/review.py" --demo-operations
 python3 -I -B "<GUARD>/scripts/review.py" --save-to "<DATA>"
 python3 -I -B "<GUARD>/scripts/review.py" --demo --save-to "<DATA>"
 python3 -I -B "<GUARD>/scripts/review.py" --demo-fix --save-to "<DATA>"
 python3 -I -B "<GUARD>/scripts/review.py" --demo-document --save-to "<DATA>"
 python3 -I -B "<GUARD>/scripts/review.py" --demo-accounts --save-to "<DATA>"
 python3 -I -B "<GUARD>/scripts/review.py" --demo-sharing --save-to "<DATA>"
+python3 -I -B "<GUARD>/scripts/review.py" --demo-operations --save-to "<DATA>"
 ```
 
 2. 입력 오류가 나면 판정을 중단하고 필요한 파일이나 필드를 안내한다. 웹 키 검토는 `security-reports/`에 배포 목록(`deployment.json`), 검사 기록(`coverage.json`), 관찰된 키의 소유자 자료(`key-policy.json`)를 받는다. 키 원문은 요청하거나 사용하지 않는다. 기존 지적만 검토해도 된다. 형식은 `<GUARD>/README.md`를 참조한다. 데모는 사용자가 요청할 때만 실행한다.
 3. 예시는 첫 줄에 **가상 예시**라고 표시한다. 검토 결과와 조치, 누락 사유를 먼저 요약한다. 견적서 조회는 승인 기준(`document-policy.json`)과 검사 기록(`document-checks.json`)을 별도로 받는다. 세션 차단, 고객사 분리, 정상 조회, 채널별 미승인 필드를 구분한다. 고객 문항과 버전, 연결된 증빙 번호, 운영 담당자 질문을 보존한다. 실제 고객 데이터나 세션 값은 요청하지 않는다.
 4. 계정 준비는 `account-policy.json`만 있으면 된다. A·B사 회원과 관리자별로 테스트 번호, 가입 여부와 미지정 역할을 안내하고 검사 결과는 보류한다. `account-checks.json`이 있으면 가입·로그인 결과, 소속과 역할, 자기 회사와 타사 조회를 각각 설명한다. 실제 로그인 정보는 요청하지 않는다.
 5. 입력·공유·연동 검토는 `sharing-policy.json`과 `sharing-checks.json`을 받는다. 미사용 근거가 없는 항목을 임의로 제외하지 않는다.
-6. 웹 키 검토에서는 차단을 먼저 설명하고 보류 근거도 남긴다. 배포 후보 권고, 배포 후 대조(`rollout.json`), 기존 사고 조치(`incidents.json`)를 구분한다. 파일 검사만으로 키 노출을 판단하지 않는다. 초과 권한으로 악용 여부를 추정하지 않는다. ‘종결 검토 가능’에는 담당자 승인이 남아 있다. 기록이 없거나 사라졌다고 해결로 보지 않는다.
-7. 기존 지적은 따로 정리한다. 건수, 누락된 출처, 원본 번호, 조치 방법과 남은 검증을 보존한다. ‘독립 확인 대기’를 해결로 바꾸지 않는다. 많으면 5건씩 안내한다. 저장했다면 `<DATA>` 아래 새 폴더와 파일을 알려주고 기존 지적만 검토한 보고서에는 원문 제목과 식별자가 담길 수 있다고 안내한다.
+6. 운영 검토는 `operations-policy.json`과 `operations-checks.json`을 받는다. 배포본과 승인 권한, 구성요소와 패치, 한도 설정과 실제 시험 결과, 담당자 수신 및 후속 조치를 나눠 설명한다. 배포 원문이나 감사 로그 원문을 요청하지 않는다. 웹 키와 운영 검토의 결론은 각각 해당 범위에 한정한다.
+7. 웹 키 검토에서는 차단을 먼저 설명하고 보류 근거도 남긴다. 배포 후보 권고, 배포 후 대조(`rollout.json`), 기존 사고 조치(`incidents.json`)를 구분한다. 파일 검사만으로 키 노출을 판단하지 않는다. 초과 권한으로 악용 여부를 추정하지 않는다. ‘종결 검토 가능’에는 담당자 승인이 남아 있다. 기록이 없거나 사라졌다고 해결로 보지 않는다.
+8. 기존 지적은 따로 정리한다. 건수, 누락된 출처, 원본 번호, 조치 방법과 남은 검증을 보존한다. ‘독립 확인 대기’를 해결로 바꾸지 않는다. 많으면 5건씩 안내한다. 저장했다면 `<DATA>` 아래 새 폴더와 파일을 알려주고 기존 지적만 검토한 보고서에는 원문 제목과 식별자가 담길 수 있다고 안내한다.

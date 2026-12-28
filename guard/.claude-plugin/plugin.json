@@ -1,6 +1,6 @@
 {
   "name": "guard",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "author": {"name": "Guard contributors"},
-  "description": "회원·관리자 고객사 격리, 견적서 입력·공유·연동, 웹 키와 사고 조치 증빙을 한국어로 검토합니다."
+  "description": "웹 키, 회원·관리자 권한, 견적서 공유, 배포·공급망, 사용 한도와 보안 알림 증빙을 한국어로 검토합니다."
 }

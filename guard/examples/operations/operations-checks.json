@@ -1,0 +1,83 @@
+{
+  "project": "demo-fix",
+  "results": [
+    {
+      "app": "customer",
+      "environment": "production",
+      "build": 42,
+      "artifact": "demo-web-42",
+      "rule_version": 1,
+      "source": "test-ci",
+      "run": "suite-operations-42",
+      "receipt": {
+        "build": 42,
+        "artifact": "demo-web-42",
+        "source": "demo-release",
+        "evidence": "release-42"
+      },
+      "visibility": "authenticated",
+      "grants": [
+        {
+          "actor": "build",
+          "environment": "staging",
+          "operation": "publish"
+        },
+        {
+          "actor": "release",
+          "environment": "production",
+          "operation": "publish"
+        },
+        {
+          "actor": "build",
+          "environment": "production",
+          "operation": "publish"
+        }
+      ],
+      "components": [
+        {
+          "id": 1,
+          "kind": "package",
+          "version": "2.5.1",
+          "patch": "pass"
+        },
+        {
+          "id": 2,
+          "kind": "image",
+          "version": "pdf-41",
+          "patch": "pass"
+        },
+        {
+          "id": 3,
+          "kind": "action",
+          "version": "action-9",
+          "patch": "pass"
+        }
+      ],
+      "limits": {
+        "user_per_hour": 15,
+        "tenant_per_hour": "unlimited",
+        "concurrent": 4,
+        "monthly_krw": 200000
+      },
+      "drill": {
+        "id": 11,
+        "received": "pass",
+        "seconds": 360,
+        "followup": "skip"
+      },
+      "checks": {
+        "healthy": "pass",
+        "inventory": "pass",
+        "normal_job": "pass",
+        "user_limit": "pass",
+        "tenant_limit": "fail",
+        "concurrency": "pass",
+        "budget_alert": "pass",
+        "fail_closed": "pass",
+        "role_audit": "pass",
+        "export_audit": "pass",
+        "redaction": "pass"
+      }
+    }
+  ]
+}
