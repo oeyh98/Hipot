@@ -1,5 +1,6 @@
 """Release recommendations from pre-existing, redacted evidence. No credential use."""
 
+from collections import Counter
 from dataclasses import dataclass, field
 
 from guard_gitleaks import scan_summary
@@ -118,6 +119,15 @@ def previous_coverage(ledger):
         return {}
     if not isinstance(targets, list) or not isinstance(surfaces, list) or len(targets) != len(surfaces):
         return {}
+    # A submission belongs to one app/environment or the unmatched list, never both.
+    # Count references before filtering out unknown apps and conflicting records.
+    unmatched = ledger["scope"].get("unmatched")
+    if not isinstance(unmatched, list):
+        return {}
+    references = Counter(n for n in unmatched if type(n) is int)
+    for target in targets:
+        if isinstance(target, dict) and isinstance(target.get("evidence"), list):
+            references.update(n for n in target["evidence"] if type(n) is int)
     found = {}
     for number, (target, surface) in enumerate(zip(targets, surfaces), 1):
         if not isinstance(target, dict) or not isinstance(surface, dict):
@@ -136,6 +146,7 @@ def previous_coverage(ledger):
             or len(evidence) != 1
             or type(evidence[0]) is not int
             or not 1 <= evidence[0] <= submitted
+            or references[evidence[0]] != 1
             or type(surface.get("target")) is not int
             or surface["target"] != number
             or surface.get("app") != app

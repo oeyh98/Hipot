@@ -935,6 +935,8 @@ class HistoryTests(unittest.TestCase):
             lambda row: row["scope"]["targets"][0].update(evidence=[PRIVATE]),
             lambda row: row["scope"]["targets"][0].update(evidence=[True]),
             lambda row: row["scope"]["targets"][0].update(evidence=[9]),
+            lambda row: row["scope"].update(unmatched=None),
+            lambda row: row["scope"].pop("unmatched"),
             lambda row: row["scope"]["targets"][0].update(build=41),
             lambda row: row["scope"]["targets"][0].update(rule_version=2),
         ):
@@ -944,6 +946,36 @@ class HistoryTests(unittest.TestCase):
             self.assertEqual(result["keys"]["decision"], "hold")
             for text in self.display:
                 self.assertIn("이전 범위 비교 불가", text)
+                self.assertNotIn("브라우저 기록 7/7 →", text)
+
+    def test_shared_prior_record_suppresses_only_conflicting_comparisons(self):
+        files = samples("multi")
+        rows = files["coverage.json"]["results"]
+        rows[2].update(build=42, artifact="share-42", run="demo-share-42")
+        prev = self.review(files)
+        prev["scope"]["targets"][1]["evidence"] = [1]
+        for row in rows:
+            row["web"].pop("api")
+        result = self.review(files, prev)
+        self.assertEqual(result["keys"]["decision"], "block")
+        for text in self.display:
+            self.assertEqual(text.count("이전 범위 비교 불가"), 2)
+            self.assertEqual(text.count("브라우저 기록 7/7 → 6/7"), 1)
+            self.assertIn("공유 페이지 · 운영 · 빌드 42 · 브라우저 기록 7/7 → 6/7", text)
+
+    def test_prior_record_must_not_also_be_unmatched_or_in_a_conflict(self):
+        files = samples("multi")
+        first = self.review(files)
+        files["coverage.json"]["results"][0]["web"].pop("api")
+        for change in (
+            lambda scope: scope.update(unmatched=[1]),
+            lambda scope: scope["targets"][2].update(evidence=[3, 1]),
+        ):
+            prev = deepcopy(first)
+            change(prev["scope"])
+            self.review(files, prev)
+            for text in self.display:
+                self.assertEqual(text.count("이전 범위 비교 불가"), 1)
                 self.assertNotIn("브라우저 기록 7/7 →", text)
 
     def test_coverage_matches_app_and_environment_when_target_order_changes(self):
