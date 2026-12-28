@@ -1,0 +1,16 @@
+[
+  {
+    "id": "DOC-17",
+    "control": "tenant",
+    "title": "견적서 목록의 고객사별 자료 분리",
+    "severity": "high",
+    "verdict": "confirmed"
+  },
+  {
+    "id": "WEB-03",
+    "control": "public-build",
+    "title": "웹 배포본에서 서버 전용 설정 제거",
+    "severity": "critical",
+    "verdict": "confirmed"
+  }
+]

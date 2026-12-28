@@ -1,0 +1,6 @@
+{
+  "name": "guard",
+  "version": "0.1.0",
+  "author": {"name": "Guard contributors"},
+  "description": "외부 보안 감사와 내부 코드 리뷰 결과를 합쳐 수정 우선순위와 재검증 상태를 한국어로 정리합니다."
+}

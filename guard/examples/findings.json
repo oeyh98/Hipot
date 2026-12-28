@@ -1,0 +1,13 @@
+[
+  {
+    "fingerprint": "DOC-17",
+    "title": "문서 목록의 조직 권한 검사",
+    "verdict": "confirmed",
+    "severity": {"overall_severity": "medium"}
+  },
+  {
+    "fingerprint": "DOC-21",
+    "title": "폐기된 기능에 대한 예전 지적",
+    "verdict": "rejected"
+  }
+]

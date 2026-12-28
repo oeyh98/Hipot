@@ -1,0 +1,23 @@
+{
+  "revision": "demo-build-42",
+  "results": [
+    {
+      "id": "DOC-17",
+      "control": "tenant",
+      "evidence": "CI-201",
+      "checks": {"isolated": "pass", "authorized": "fail"}
+    },
+    {
+      "id": "WEB-03",
+      "control": "public-build",
+      "evidence": "CI-202",
+      "checks": {"clean": "pass", "revoked": "pass", "functional": "pass"}
+    },
+    {
+      "id": "LIB-04",
+      "control": "dependency",
+      "evidence": "CI-203",
+      "checks": {"version": "pass"}
+    }
+  ]
+}
