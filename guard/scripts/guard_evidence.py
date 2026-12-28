@@ -1,0 +1,228 @@
+"""Match redacted quote test evidence to one independently approved requirement."""
+
+from dataclasses import dataclass
+from typing import Optional
+
+from guard_inputs import choice, identifier, positive_number, require
+from guard_scope import APPS, ENVIRONMENTS, MATCH_FIELDS, binding_gaps
+
+BINDING = {"app", "environment", *MATCH_FIELDS}
+STATUS = {"pass": "통과", "fail": "실패", "skip": "미실시", "missing": "미제출"}
+
+
+def validate_binding(row, where):
+    identifier(row, "app", where)
+    choice(row.get("environment"), ENVIRONMENTS, f"{where} environment")
+    for name in ("build", "rule_version"):
+        if name in row:
+            positive_number(row[name], f"{where} {name}")
+    for name in ("artifact", "source", "run"):
+        if name in row:
+            identifier(row, name, where)
+
+
+def read_policy(policy, filename, extra_fields):
+    if policy is None:
+        return
+    where = filename
+    require(
+        isinstance(policy, dict) and policy.keys() <= BINDING | {"project", "question"} | extra_fields,
+        f"{where}의 필드를 확인하세요.",
+    )
+    identifier(policy, "project", where)
+    validate_binding(policy, where)
+    question = policy.get("question")
+    require(
+        isinstance(question, dict) and question.keys() == {"id", "version"},
+        f"{where}의 question에 id와 version이 필요합니다.",
+    )
+    for name in ("id", "version"):
+        positive_number(question[name], f"{where} question.{name}")
+
+
+def read_results(data, filename, checks_allowed, extra_fields):
+    if data is None:
+        return None, []
+    require(
+        isinstance(data, dict)
+        and data.keys() == {"project", "results"}
+        and isinstance(data["results"], list),
+        f"{filename}의 project와 results 배열을 확인하세요.",
+    )
+    project = identifier(data, "project", filename)
+    for n, row in enumerate(data["results"], 1):
+        where = f"{filename} {n}번"
+        require(
+            isinstance(row, dict) and row.keys() <= BINDING | {"checks"} | extra_fields,
+            f"{where}의 필드를 확인하세요.",
+        )
+        validate_binding(row, where)
+        checks = row.get("checks", {})
+        require(
+            isinstance(checks, dict) and checks.keys() <= checks_allowed.keys(),
+            f"{where}의 checks를 확인하세요.",
+        )
+        for value in checks.values():
+            choice(value, ("pass", "fail", "skip"), f"{where} checks")
+    return project, data["results"]
+
+
+def select_evidence(policy, project, rows, deployment, filename, version, evaluate):
+    """Keep historical outcomes but only accept a uniquely matching CI record."""
+    target, gaps, records = None, [], []
+    if policy:
+        target = {
+            "app": APPS.get(policy["app"], "웹"),
+            "environment": ENVIRONMENTS[policy["environment"]],
+            "build": policy.get("build"),
+        }
+        if policy.get("rule_version") != version:
+            gaps.append(f"지원하는 견적서 검사 기준은 {version}판입니다.")
+        if deployment is not None and (
+            deployment["project"] != policy["project"]
+            or not any(
+                all(
+                    row.get(key) == policy.get(key)
+                    for key in ("app", "environment", "build", "artifact")
+                )
+                for row in deployment["targets"]
+            )
+        ):
+            gaps.append("배포 목록과 견적서 검토 대상 불일치")
+    else:
+        gaps.append(f"승인 기준 {filename} 미제출")
+    if not rows:
+        gaps.append(f"검사 기록 {filename.replace('-policy.json', '-checks.json')} 미제출")
+
+    matched, unverified = [], []
+    for n, row in enumerate(rows, 1):
+        reasons = []
+        if not policy:
+            reasons.append("승인 기준 없음")
+        else:
+            if (row["app"], row["environment"]) != (policy["app"], policy["environment"]):
+                reasons.append("앱·환경 불일치")
+            reasons.extend(binding_gaps(policy, row, policy["project"] == project))
+        details, outcome = evaluate(row, n)
+        record = {
+            "number": n,
+            "build": row.get("build"),
+            "rule_version": row.get("rule_version"),
+            **details,
+            "outcome": outcome,
+            "gaps": reasons,
+        }
+        records.append(record)
+        if not reasons:
+            matched.append(record)
+        elif (
+            policy
+            and policy["project"] == project
+            and all(
+                row.get(field) is not None and row[field] == policy.get(field)
+                for field in ("app", "environment", "build", "artifact", "rule_version")
+            )
+        ):
+            unverified.append(record)
+    evidence = None
+    if not policy or not rows:
+        status = "missing"
+    elif gaps:
+        status = "retest"
+    elif len(matched) > 1:
+        status = "conflict"
+        gaps.append("동일한 빌드와 실행 번호에 여러 기록이 제출됐습니다.")
+    elif not matched:
+        status = "unverified" if unverified else "retest"
+        if len(unverified) == 1 and unverified[0]["outcome"] == "verified":
+            gaps.append("제출 결과 통과 · 독립 확인 대기")
+    else:
+        record = matched[0]
+        evidence = record["number"]
+        status = record["outcome"]
+        if status in ("verified", "excluded") and any(
+            other["outcome"] in {"fix", "restore", "conflict"} for other in unverified
+        ):
+            status = "conflict"
+            gaps.append("같은 산출물에 실패 보고도 있습니다. 실행 출처와 결과를 함께 대조하세요.")
+    for record in matched:
+        if record["number"] != evidence:
+            record["gaps"].append("검토 대상 또는 실행 기록 확인 필요")
+    return status, target, records, evidence, gaps
+
+
+OUTCOMES = {
+    "fix": "보호 조치 수정 필요",
+    "restore": "정상 기능 복구 필요",
+    "conflict": "검사 기록 충돌",
+    "missing": "증빙 부족",
+    "unverified": "독립 확인 대기",
+    "retest": "이번 버전 재검증 필요",
+    "verified": "제출된 검사 기준 충족",
+    "excluded": "적용 제외",
+}
+GUIDANCE = {
+    "conflict": "기능 사용 여부와 검사 기록의 출처를 대조하세요.",
+    "missing": "미확인 항목의 승인 기준과 검사 기록을 보완하세요.",
+    "unverified": "승인한 출처와 실제 검사 실행 번호를 대조하세요.",
+    "retest": "이번 빌드와 기준에 맞는 검사 기록을 연결하세요.",
+}
+
+
+def worst_status(statuses):
+    return next(status for status in OUTCOMES if status in statuses)
+
+
+@dataclass
+class FeatureReview:
+    title: str
+    status: str
+    rule: str
+    rule_version: int
+    question: Optional[dict]
+    target: Optional[dict]
+    records: list
+    evidence: Optional[int]
+    gaps: list
+    actions: list
+
+    def summary(self):
+        lines = [f"{self.title} · {OUTCOMES[self.status]}", *self.actions]
+        if self.question:
+            lines.append(
+                f"고객 요구서 문항 {self.question['id']}번 {self.question['version']}판 · {self.question['text']}"
+            )
+            target = self.target
+            lines.append(
+                f"{target['app']} · {target['environment']} · 빌드 {target['build'] or '미확인'} · {self.rule} {self.rule_version}판"
+            )
+        lines.extend(self.gaps)
+        for row in self.records:
+            if row["number"] == self.evidence:
+                lines.append(f"검사 기록 {self.evidence}번")
+                lines.extend(row["details"])
+            else:
+                lines.append(f"검사 기록 {row['number']}번 · 이번 판정 제외 · " + ", ".join(row["gaps"]))
+        return lines
+
+
+def feature_review(policy, project, rows, deployment, filename, evaluate, *, title, rule, question):
+    status, target, records, evidence, gaps = select_evidence(
+        policy, project, rows, deployment, filename, 1, evaluate
+    )
+    actions = list(records[evidence - 1]["actions"]) if evidence else []
+    if status in GUIDANCE:
+        actions.append(GUIDANCE[status])
+    requirement = dict(policy["question"], text=question) if policy else None
+    return FeatureReview(
+        title,
+        status,
+        rule,
+        1,
+        requirement,
+        target,
+        records,
+        evidence,
+        gaps,
+        list(dict.fromkeys(actions)),
+    )

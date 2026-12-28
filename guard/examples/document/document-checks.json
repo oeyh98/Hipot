@@ -1,0 +1,27 @@
+{
+  "project": "demo-quotes",
+  "results": [
+    {
+      "app": "customer",
+      "environment": "staging",
+      "build": 42,
+      "artifact": "quote-build-42",
+      "rule_version": 1,
+      "source": "test-ci",
+      "run": "suite-42",
+      "checks": {
+        "active": "pass",
+        "anonymous": "pass",
+        "expired": "pass",
+        "revoked": "fail",
+        "isolated": "pass",
+        "authorized": "pass"
+      },
+      "observed": {
+        "screen": ["quote_id", "company", "amount"],
+        "api": ["quote_id", "company", "amount", "email"],
+        "analytics": ["event", "email"]
+      }
+    }
+  ]
+}
