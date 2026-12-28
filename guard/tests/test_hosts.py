@@ -19,7 +19,7 @@ class HostTests(unittest.TestCase):
         self.assertEqual(codex["name"], "guard")
         for key in ("name", "version", "description"):
             self.assertEqual(codex[key], claude[key])
-        for name in ("init", "lab", "gitleaks"):
+        for name in ("init", "lab", "gitleaks", "scan"):
             skill = ROOT / "skills" / name
             self.assertIn(
                 "disable-model-invocation: true", (skill / "SKILL.md").read_text(encoding="utf-8")
@@ -28,6 +28,32 @@ class HostTests(unittest.TestCase):
                 "allow_implicit_invocation: false",
                 (skill / "agents/openai.yaml").read_text(encoding="utf-8"),
             )
+
+    def test_scan_skill_runs_in_project_and_never_requests_paths(self):
+        doc = (ROOT / "skills/scan/SKILL.md").read_text(encoding="utf-8")
+        run, preview = re.findall(r"^python3 .+$", doc, re.MULTILINE)
+        self.assertEqual(shlex.split(run), ["python3", "-I", "-B", "<GUARD>/scripts/scan.py"])
+        self.assertEqual(preview, run + " --preview")
+        with TemporaryDirectory(prefix="guard scan ") as folder:
+            work = Path(folder)
+            (work / "package.json").write_text('{"dependencies":{"next":"*"}}')
+            (work / "private-marker.js").write_text("process.env.NEXT_PUBLIC_TEST_SIGNING_KEY")
+            for command in (run, preview):
+                args = [p.replace("<GUARD>", str(ROOT)) for p in shlex.split(command)[1:]]
+                p = subprocess.run(
+                    [sys.executable, *args], cwd=work, capture_output=True, text=True, timeout=20
+                )
+                self.assertFalse(p.stderr)
+                self.assertIn("Next.js", p.stdout)
+                self.assertNotIn("private-marker", p.stdout)
+                self.assertNotIn("NEXT_PUBLIC", p.stdout)
+                if command == preview:
+                    self.assertEqual(p.returncode, 0)
+                    self.assertIn("검사를 실행하지 않았습니다", p.stdout)
+                else:
+                    self.assertIn(p.returncode, (1, 2))
+                    self.assertIn("1행 · 공개 환경변수", p.stdout)
+            self.assertEqual(len(list(work.iterdir())), 2)
 
     def test_init_skill_example_can_preview_create_and_review(self):
         doc = (ROOT / "skills/init/SKILL.md").read_text(encoding="utf-8")

@@ -1,0 +1,237 @@
+"""Guard's explicit local source check. No project commands, raw reports or network access."""
+
+import argparse
+from contextlib import nullcontext
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+from time import monotonic
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+from guard_inputs import load, parse_json, require  # noqa: E402
+from guard_source import Inventory, WEB, sources  # noqa: E402
+
+# Never resolve a scanner from the working tree or a package manager's project PATH.
+BIN_DIRS = ("/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/home/linuxbrew/.linuxbrew/bin")
+TOOL_BUDGET = 90
+MAX_HITS = 500
+HIT_CODE = 17
+PUBLIC_NAME = re.compile(
+    rb"\b(?:NEXT_PUBLIC|VITE|NUXT_PUBLIC|REACT_APP)_(?:[A-Z0-9_]*_)?"
+    rb"(?:SECRET(?:_KEY)?|PRIVATE_KEY|SIGNING_KEY|SERVICE_ROLE_KEY|PASSWORD)\b",
+    re.IGNORECASE,
+)
+GAPS = {
+    "no_project": "현재 폴더에 지원하는 프로젝트 설정 파일 없음",
+    "no_files": "검사 가능한 소스·설정 파일 없음",
+    "invalid_manifest": "package.json 형식 확인 필요",
+    "link": "링크 제외",
+    "unreadable": "읽기 실패·특수 파일 또는 검사 중 변경",
+    "encoding": "일반 UTF-8 텍스트 아님",
+    "limit": "파일 수·크기 또는 폴더 탐색 한도 초과",
+    "tool_missing": "지정된 설치 경로에 Gitleaks 실행 파일 없음",
+    "tool_error": "Gitleaks 실행 또는 결과 검증 실패",
+    "timeout": "Gitleaks 시간 한도 초과",
+    "truncated": "표시 한도 초과로 생략한 후보",
+}
+KINDS = {
+    "public_name": "공개 환경변수에 서버 전용으로 의심되는 이름",
+    "generic": "Gitleaks API 키 후보",
+    "pattern": "Gitleaks 비밀값 후보",
+}
+SCOPE_NOTE = "현재 소스·설정만 대상입니다. 배포 파일, 브라우저 전달, 실제 권한·사용 여부는 미확인입니다."
+
+
+def executable():
+    project = Path.cwd()
+    for folder in BIN_DIRS:
+        try:
+            path = (Path(folder) / "gitleaks").resolve(strict=True)
+            if not path.is_relative_to(project) and path.is_file() and os.access(path, os.X_OK):
+                return path
+        except (OSError, RuntimeError):
+            continue
+    return None
+
+
+def gitleaks(tool, work, content, timeout):
+    # stdin has no path and cannot inherit a repository config. Never relay tool output.
+    proc = subprocess.run(
+        [
+            str(tool),
+            "stdin",
+            "--no-banner",
+            "--no-color",
+            "--log-level=error",
+            "--redact=100",
+            "--ignore-gitleaks-allow",
+            "--max-decode-depth=0",
+            "--report-format=json",
+            "--report-path=-",
+            f"--exit-code={HIT_CODE}",
+        ],
+        input=content,
+        capture_output=True,
+        cwd=work,
+        env={},
+        timeout=timeout,
+    )
+    require(not proc.stderr and proc.returncode in (0, HIT_CODE), "tool")
+    rows = parse_json(proc.stdout, "tool")
+    require(isinstance(rows, list) and bool(rows) == (proc.returncode == HIT_CODE), "tool")
+    last = content.count(b"\n") + 1
+    findings = []
+    for row in rows:
+        require(isinstance(row, dict) and row.get("Secret") == "REDACTED", "tool")
+        line, rule = row.get("StartLine"), row.get("RuleID")
+        require(
+            type(line) is int and 1 <= line <= last and isinstance(rule, str) and rule.strip(), "tool"
+        )
+        findings.append((line, "generic" if rule == "generic-api-key" else "pattern"))
+    return sorted(findings)
+
+
+def scan(*, preview=False):
+    inventory = Inventory()
+    hits = []
+
+    def record(number, line, kind):
+        if len(hits) < MAX_HITS:
+            hits.append(dict(file=number, line=line, kind=kind))
+        else:
+            inventory.gaps["truncated"] += 1
+
+    tool = None if preview else executable()
+    checked = web_files = names_checked = 0
+    deadline = monotonic() + TOOL_BUDGET
+    with TemporaryDirectory(prefix="guard-scan-") if tool else nullcontext() as work:
+        for number, path, data in sources(inventory, preview=preview):
+            web = path.suffix.lower() in WEB
+            web_files += web
+            if preview:
+                continue
+            if web:
+                names_checked += 1
+                for line, text in enumerate(data.split(b"\n"), 1):
+                    if PUBLIC_NAME.search(text):
+                        record(number, line, "public_name")
+            if tool is None:
+                inventory.gaps["tool_missing"] = 1
+                continue
+            remaining = deadline - monotonic()
+            if remaining <= 0:
+                inventory.gaps["timeout"] += 1
+                continue
+            try:
+                rows = gitleaks(tool, work, data, min(remaining, 8))
+            except subprocess.TimeoutExpired:
+                inventory.gaps["timeout"] += 1
+            except (OSError, ValueError):
+                inventory.gaps["tool_error"] += 1
+            else:
+                checked += 1
+                for line, kind in rows:
+                    record(number, line, kind)
+    total = len(inventory.paths)
+    if not total and not inventory.gaps:
+        inventory.gaps["no_files"] += 1
+    measured = checked + names_checked > 0
+    code = 2 if inventory.gaps else 1 if hits else 0
+    report = dict(
+        guard_version=load(ROOT / "plugin.json")["version"],
+        mode="preview" if preview else "source",
+        stacks=sorted(inventory.stacks),
+        files=total,
+        excluded=dict(inventory.excluded),
+        checks={
+            "gitleaks": dict(selected=total, checked=checked),
+            "public_names": dict(selected=web_files, checked=names_checked),
+        },
+        gaps=dict(inventory.gaps),
+        candidates=len(hits) + inventory.gaps["truncated"] if measured else None,
+        findings=hits if measured else None,
+        not_checked=["deployment", "browser", "grants", "usage"],
+        exit_code=code,
+    )
+    return report, inventory.paths
+
+
+def summary(report, paths=None):
+    preview = report["mode"] == "preview"
+    label = "미리보기" if preview else "로컬 소스 검사"
+    yield f"[Guard · {label}]"
+    yield f"프로젝트 단서 · {', '.join(report['stacks']) or '미확인'}"
+    excluded = report["excluded"]
+    yield (
+        f"선택 {report['files']}개 · 기본 제외 항목 {excluded.get('ignored', 0)}개"
+        f" · 그 외 형식 {excluded.get('other', 0)}개"
+    )
+    for key, title in (("gitleaks", "Gitleaks"), ("public_names", "공개 환경변수 이름")):
+        check = report["checks"][key]
+        if check["selected"]:
+            yield f"{title} · " + (
+                f"예정 {check['selected']}개"
+                if preview
+                else f"실행 {check['checked']}/{check['selected']}개"
+            )
+    for reason, count in report["gaps"].items():
+        yield f"확인 필요 · {GAPS[reason]}" + (f" {count}건" if count > 1 else "")
+    if preview:
+        yield "검사를 실행하지 않았습니다."
+    else:
+        hits = report["findings"] or []
+        if report["findings"] is None:
+            yield "미검사"
+        else:
+            state = "검사 또는 결과 일부 미완료" if report["gaps"] else "선택 범위 실행 완료"
+            yield f"{state} · 확인할 후보 {report['candidates']}건"
+        for item in hits if paths is not None else hits[:20]:
+            number = item["file"]
+            where = (
+                json.dumps(str(paths[number - 1]), ensure_ascii=True)
+                if paths is not None
+                else f"파일 {number}번"
+            )
+            yield f"{where} · {item['line']}행 · {KINDS[item['kind']]}"
+        if len(hits) > 20 and paths is None:
+            yield f"추가 후보 {len(hits) - 20}건"
+        if hits:
+            yield "소유자와 용도를 확인하세요."
+            if paths is None:
+                yield "상대 경로는 로컬 터미널에서 --locations로 재검사하세요."
+    yield SCOPE_NOTE
+
+
+class Parser(argparse.ArgumentParser):
+    def error(self, message):
+        self.exit(2, "검사 중단 — 옵션을 확인하세요. 사용법은 --help로 확인하세요.\n")
+
+
+def main():
+    parser = Parser(description="현재 프로젝트의 로컬 소스 검사", allow_abbrev=False)
+    parser.add_argument("--preview", action="store_true", help="대상과 검사 계획만 확인")
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument("--json", action="store_true", help="파일명과 원문을 제외한 결과")
+    output.add_argument("--locations", action="store_true", help="로컬에서 후보의 상대 경로 표시")
+    args = parser.parse_args()
+    try:
+        if os.name != "posix" or Path.cwd() in (Path("/"), Path.home().resolve()):
+            parser.exit(2, "검사 중단 — macOS 또는 Linux의 프로젝트 폴더에서 실행하세요.\n")
+        report, paths = scan(preview=args.preview)
+        if args.json:
+            print(json.dumps(report, ensure_ascii=False, sort_keys=True))
+        else:
+            print("\n".join(summary(report, paths if args.locations else None)))
+        return report["exit_code"]
+    except (OSError, ValueError, RuntimeError):
+        print("검사 중단 — 로컬 작업 폴더와 Guard 설치 상태를 확인하세요.", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,203 @@
+"""Local source inventory for scan. Do not follow project links or import project code."""
+
+from collections import Counter
+from dataclasses import dataclass, field
+from itertools import islice
+import os
+from pathlib import Path
+import re
+import stat
+
+from guard_inputs import parse_json
+
+# A root manifest is required before descending into the working directory.
+MANIFESTS = {
+    "package.json": "Node.js",
+    "pnpm-workspace.yaml": "pnpm",
+    "pyproject.toml": "Python",
+    "requirements.txt": "Python",
+    "manage.py": "Django",
+    "pom.xml": "Maven",
+    "build.gradle": "Gradle",
+    "build.gradle.kts": "Gradle",
+    "settings.gradle": "Gradle",
+    "settings.gradle.kts": "Gradle",
+    "go.mod": "Go",
+    "Cargo.toml": "Rust",
+}
+JS_PACKAGES = {
+    "next": "Next.js",
+    "vite": "Vite",
+    "nuxt": "Nuxt",
+    "react": "React",
+    "vue": "Vue",
+    "svelte": "Svelte",
+}
+PY_PACKAGES = {"django": "Django", "fastapi": "FastAPI", "flask": "Flask"}
+WEB = {".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts", ".vue", ".svelte", ".html"}
+EXTENSIONS = WEB | {
+    ".py",
+    ".java",
+    ".kt",
+    ".kts",
+    ".go",
+    ".rs",
+    ".gradle",
+    ".properties",
+    ".json",
+    ".yaml",
+    ".yml",
+    ".toml",
+    ".xml",
+}
+EXCLUDED = {
+    "node_modules",
+    "vendor",
+    "__pycache__",
+    "venv",
+    "site-packages",
+    "build",
+    "dist",
+    "target",
+    "out",
+    "coverage",
+    "runtime",
+    "security-reports",
+    "package-lock.json",
+    "npm-shrinkwrap.json",
+    "pnpm-lock.yaml",
+}
+MAX_FILE = 1024 * 1024
+MAX_TOTAL = 32 * MAX_FILE
+MAX_FILES = 2000
+MAX_ENTRIES = 50000
+MAX_DEPTH = 24
+
+
+@dataclass
+class Inventory:
+    stacks: set = field(default_factory=set)
+    paths: list = field(default_factory=list)
+    gaps: Counter = field(default_factory=Counter)
+    excluded: Counter = field(default_factory=Counter)
+    entries: int = 0
+    size: int = 0
+
+
+def regular(info):
+    return stat.S_ISREG(info.st_mode) and info.st_nlink == 1
+
+
+def identify(inventory, name, content):
+    """Return only known labels. Package names, scripts and scripts' output are untrusted."""
+    if name not in MANIFESTS:
+        return
+    inventory.stacks.add(MANIFESTS[name])
+    if name == "package.json":
+        try:
+            manifest = parse_json(content, "package.json")
+            if not isinstance(manifest, dict):
+                raise ValueError
+            for key in ("dependencies", "devDependencies", "peerDependencies", "optionalDependencies"):
+                group = manifest.get(key, {})
+                if not isinstance(group, dict):
+                    raise ValueError
+                inventory.stacks.update(label for dep, label in JS_PACKAGES.items() if dep in group)
+        except ValueError:
+            inventory.gaps["invalid_manifest"] += 1
+    elif name == "requirements.txt":
+        for row in content.decode("utf-8-sig").splitlines():
+            package = re.match(r"^\s*([a-zA-Z0-9._-]+)(?=[\[<>=!~;@\s]|$)", row)
+            if package and package[1].lower() in PY_PACKAGES:
+                inventory.stacks.add(PY_PACKAGES[package[1].lower()])
+
+
+def read_source(directory, name, before):
+    fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+    with os.fdopen(fd, "rb") as stream:
+        current = os.fstat(fd)
+        if (
+            not regular(current)
+            or not os.path.samestat(before, current)
+            or before.st_size != current.st_size
+        ):
+            raise OSError
+        data = stream.read(MAX_FILE + 1)
+        if len(data) != current.st_size or current.st_mtime_ns != os.fstat(fd).st_mtime_ns:
+            raise OSError
+        if b"\0" in data:
+            raise ValueError
+        data.decode("utf-8")
+        return data
+
+
+def sources(inventory, *, preview=False):
+    """Yield bounded UTF-8 input one file at a time. Only manifests are opened in preview."""
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+
+    def walk(directory, parent, depth):
+        remaining = MAX_ENTRIES - inventory.entries
+        with os.scandir(directory) as entries:
+            names = sorted(e.name for e in islice(entries, remaining + 1))
+        if len(names) > remaining:
+            inventory.gaps["limit"] += 1
+            inventory.entries = MAX_ENTRIES
+            return
+        inventory.entries += len(names)
+        if not depth:
+            roots = set(names).intersection(MANIFESTS)
+            if not any(regular(os.stat(n, dir_fd=directory, follow_symlinks=False)) for n in roots):
+                inventory.gaps["no_project"] += 1
+                return
+        for name in names:
+            if name.startswith(".") or name.lower() in EXCLUDED:
+                inventory.excluded["ignored"] += 1
+                continue
+            path = parent / name
+            try:
+                info = os.stat(name, dir_fd=directory, follow_symlinks=False)
+                if stat.S_ISLNK(info.st_mode):
+                    inventory.gaps["link"] += 1
+                    continue
+                if stat.S_ISDIR(info.st_mode):
+                    if depth >= MAX_DEPTH or inventory.entries >= MAX_ENTRIES:
+                        inventory.gaps["limit"] += 1
+                        continue
+                    child = os.open(name, flags, dir_fd=directory)
+                    try:
+                        if not os.path.samestat(info, os.fstat(child)):
+                            raise OSError
+                        yield from walk(child, path, depth + 1)
+                    finally:
+                        os.close(child)
+                    continue
+                if name not in MANIFESTS and path.suffix.lower() not in EXTENSIONS:
+                    inventory.excluded["other"] += 1
+                    continue
+                if not regular(info):
+                    inventory.gaps["link" if info.st_nlink > 1 else "unreadable"] += 1
+                    continue
+                if (
+                    info.st_size > MAX_FILE
+                    or inventory.size + info.st_size > MAX_TOTAL
+                    or len(inventory.paths) >= MAX_FILES
+                ):
+                    inventory.gaps["limit"] += 1
+                    continue
+                inventory.size += info.st_size
+                read = not preview or name in ("package.json", "requirements.txt")
+                data = read_source(directory, name, info) if read else None
+                if name in MANIFESTS:
+                    identify(inventory, name, data)
+                inventory.paths.append(path)
+                yield len(inventory.paths), path, data
+            except OSError:
+                inventory.gaps["unreadable"] += 1
+            except ValueError:
+                inventory.gaps["encoding"] += 1
+
+    root = os.open(".", flags)
+    try:
+        yield from walk(root, Path(), 0)
+    finally:
+        os.close(root)

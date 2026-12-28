@@ -1,12 +1,12 @@
-# Guard · 보안 검사 초기 설정과 조치 검토
+# Guard · 로컬 소스 검사와 보안 조치 검토
 
-처음이라면 [초기 설정](#프로젝트-초기-설정)으로 시작한다. 앱과 기능을 말하면 `init`이 새 검사 폴더를 만든다. 기존 자료가 있다면 바로 `review`를 사용한다.
+현재 프로젝트의 키 후보를 찾으려면 [로컬 소스 검사](#로컬-소스-검사)를 실행한다. 제출 자료를 관리하려면 [초기 설정](#프로젝트-초기-설정)으로 검사 폴더를 만든다. 기존 자료가 있다면 바로 `review`를 사용한다.
 
 Guard의 `review`는 [여러 앱을 비교](#여러-앱-통합-검토)하거나 [프로젝트별 검사 범위](#프로젝트별-검사-범위)를 정하고 제출된 검사 기록을 담당자가 승인한 기준과 비교한다. [가입·로그인과 고객사 격리](#계정-준비와-고객사-격리), [견적서 조회](#견적서-조회와-고객-요구서-검토), [입력·공유·연동](#입력과-파일-공유-및-외부-연동), [PDF 운영 점검](#견적서-pdf-운영-점검), [AI 요약·발송 승인](#ai-견적서-요약과-발송-승인), [웹 키 노출](#웹-키-검사와-권한-대조), [수정 배포와 사고 조치](#수정-배포와-기존-사고), [기존 지적](#기존-지적을-검토할-때)을 검토할 수 있다. `lab`은 메모리에서 가상 계정과 문서로 실습한다.
 
 ## 1분 실습
 
-Python 3.9 이상을 사용한다. 추가 패키지 없이 Codex와 Claude Code에서 같은 검사 코드를 실행한다.
+Python 3.9 이상을 사용한다. 로컬 소스 검사의 키 후보 탐지에는 별도로 설치된 [Gitleaks](https://github.com/gitleaks/gitleaks/tree/v8.30.1)가 필요하다. 나머지 플러그인 명령은 Python 표준 라이브러리로 실행한다.
 
 ### Codex CLI
 
@@ -19,7 +19,7 @@ codex plugin list --marketplace guard-local
 codex
 ```
 
-아래 표의 명령은 **Codex 대화창**에 입력한다. [스킬 선택 메뉴](https://learn.chatgpt.com/docs/build-skills)에서 `$`를 입력한 뒤 `guard:init`, `guard:gitleaks`, `guard:review`, `guard:lab`를 선택해도 된다.
+아래 표의 명령은 **Codex 대화창**에 입력한다. [스킬 선택 메뉴](https://learn.chatgpt.com/docs/build-skills)에서 `$`를 입력한 뒤 `guard:scan`, `guard:init`, `guard:gitleaks`, `guard:review`, `guard:lab`를 선택해도 된다.
 
 ### Claude Code
 
@@ -33,6 +33,8 @@ claude --plugin-dir ./guard
 
 | Codex CLI | Claude Code | 확인할 내용 |
 |---|---|---|
+| `$guard:scan 미리보기` | `/guard:scan 미리보기` | 프로젝트 유형과 검사할 파일 수를 확인한다. |
+| `$guard:scan` | `/guard:scan` | 현재 프로젝트의 소스·설정에서 키 후보와 공개 환경변수 이름을 점검한다. |
 | `$guard:init 미리보기` | `/guard:init 미리보기` | 만들 파일과 빠진 자료를 확인한다. 파일은 만들지 않는다. |
 | `$guard:init` | `/guard:init` | 새 작업 폴더에 기능 목록을 만들고 검사 범위를 확인한다. |
 | `$guard:lab` | `/guard:lab` | 자료 분리 규칙 세 가지를 비교한다. 가상 회원 2명이 가입한 뒤 기존 관리자 2명과 함께 로그인해 A·B사 견적서를 조회한다. |
@@ -72,6 +74,35 @@ python3 -I -B scripts/review.py --demo-fix
 python3 -I -B scripts/review.py --demo-document
 python3 -I -B scripts/review.py --demo --html demo.html
 ```
+
+## 로컬 소스 검사
+
+macOS 또는 Linux에서 **검사할 프로젝트 루트**를 작업 폴더로 연다. Codex에서 `$guard:scan`, Claude Code에서 `/guard:scan`을 호출한다. `init`이나 검사 보고서는 필요 없다. 미리보기를 요청하면 파일 목록의 메타데이터와 패키지 정보만 읽어 유형과 대상 수를 제시한다. 본 검사에서 실제로 읽을 수 있는 파일 수와 다를 수 있다.
+
+| 검사 | 대상 | 해석 |
+|---|---|---|
+| Gitleaks | 선택한 UTF-8 소스·설정 파일 | 설치된 도구의 기본 규칙에 맞는 후보를 찾는다. 맥락과 용도를 소유자가 확인한다. |
+| 공개 환경변수 이름 | JavaScript·TypeScript 계열, Vue, Svelte, HTML | `NEXT_PUBLIC_`, `VITE_`, `NUXT_PUBLIC_`, `REACT_APP_`로 시작하고 `SECRET`, `SECRET_KEY`, `SIGNING_KEY`, `PRIVATE_KEY`, `SERVICE_ROLE_KEY`, `PASSWORD`로 끝나는 이름을 행별로 표시한다. |
+
+이름 검사는 주석·문자열도 포함한다. `NEXT_PUBLIC_ANALYTICS_ID`는 이름 규칙에 걸리지 않는다. `NEXT_PUBLIC_APP_SIGNING_KEY`는 점검 후보가 된다. 어느 쪽이든 발급 목적·권한과 실제 전달 여부를 따로 확인한다. 같은 행이 두 검사에 포함될 수 있고 두 후보가 같은 키인지도 알 수 없다.
+
+터미널에서도 아래처럼 실행할 수 있다. `/path/to/guard`를 설치한 플러그인 폴더로 바꾼다.
+
+```sh
+python3 -I -B /path/to/guard/scripts/scan.py --preview
+python3 -I -B /path/to/guard/scripts/scan.py
+python3 -I -B /path/to/guard/scripts/scan.py --json
+python3 -I -B /path/to/guard/scripts/scan.py --locations
+```
+
+- **범위** · 현재 폴더에 Node.js·pnpm, Python·Django, Gradle·Maven, Go, Rust 중 하나의 [프로젝트 설정 파일](scripts/guard_source.py)이 있어야 한다. 하위 패키지의 `package.json`과 `requirements.txt`에서도 알려진 프레임워크를 확인한다. 설치 여부나 실제 서비스 구성은 추정하지 않는다. 루트와 홈 폴더에서는 실행하지 않는다.
+- **기본 제외** · 숨김 항목(`.env`, `.git` 등), 의존성·빌드 출력·실행 데이터·기존 검사 자료 폴더와 지정한 잠금 파일 등은 제외한다. Git 추적 여부와 무관하게 지원 확장자의 현재 파일을 읽는다. 제외 항목 수에는 폴더 자체도 포함한다. 링크, 지원 형식의 특수 파일, 읽기 오류와 한도 초과는 결과 미완료로 표시한다.
+- **실행** · [검사기](scripts/scan.py)는 `/opt/homebrew/bin`, `/usr/local/bin`, `/usr/bin`, `/home/linuxbrew/.linuxbrew/bin` 순서로 Gitleaks를 찾는다. 8.30.1로 검증했다. 프로젝트 안의 실행 파일, 스크립트, Gitleaks 설정과 인라인 허용 주석은 쓰지 않는다. 빈 임시 폴더에서 환경변수를 전달하지 않고 파일별 표준 입력으로 실행한다. 경로 기반 규칙은 적용할 수 없다. 키 인증·네트워크 요청은 수행하지 않는다. 도구가 없어도 웹 파일의 이름 검사는 계속한다.
+- **결과** · 기본 출력은 후보 20건까지 파일 번호와 행을 보여준다. 파일 번호는 이번 실행에만 유효하다. 경로가 필요하면 로컬 터미널에서만 `--locations`로 다시 실행한다. 민감한 파일명이 있을 수 있다. `--json`은 경로와 원문을 제외한다. `checks`의 `selected`는 선택 수, `checked`는 실행 수다. 미리보기나 모든 검사 미실행 시 `candidates`와 `findings`는 `null`이다. 일부만 실행한 경우 `gaps`와 발견 결과를 함께 본다. 검사 결과는 파일로 자동 저장하지 않는다.
+- **한도** · 최대 2,000개, 파일당 1 MiB, 합계 32 MiB, 깊이 24단계, 폴더 항목 5만 개다. Gitleaks 시간 예산은 전체 90초, 파일당 8초다. 상세 후보는 최대 500건이고 이후 건수는 별도 표시한다.
+- **종료 코드** · 0은 선택한 범위에서 후보 미발견 또는 미리보기 완료, 1은 확인할 후보 있음, 2는 미완료·오류다. 후보와 미완료가 함께 있으면 2를 반환한다.
+
+`scan`은 빌드·브라우저·키 권한을 검증하지 않는다. 결과를 [웹 키 검사와 권한 대조](#웹-키-검사와-권한-대조)의 제출 근거로 자동 등록하지 않는다. 별도로 발급 용도와 배포 자료가 준비된 경우 [기존 Gitleaks 보고서](#gitleaks-보고서-연결)를 연결할 수 있다.
 
 ## Guard 자체 평가
 
@@ -397,7 +428,7 @@ AI를 사용하지 않는다면 `mode`를 `unused`로 두고 `exclusion`에 근�
 ### 실제 자료 준비
 
 1. 기존 검사 담당자가 보관하는 소스 또는 빌드 디렉터리의 Gitleaks JSON 보고서 한 개를 선택한다. [Gitleaks 8.30.1의 보고서 필드와 마스킹](https://github.com/gitleaks/gitleaks/blob/v8.30.1/report/finding.go)을 기준으로 시험했다. 원본은 채팅에 붙여 넣거나 `security-reports/`에 복사하지 않는다. 가린 보고서에도 코드 문맥과 경로가 남을 수 있다.
-2. 입력은 UTF-8 JSON 배열로 최대 4 MiB다. 각 행에 `Secret`이 정확히 `REDACTED`이고 `File`, `RuleID`, 양의 정수 `StartLine`이 필요하다. 일부만 가린 결과와 커밋 이력은 받지 않는다. Guard는 스캐너를 실행하지 않고 지정한 파일만 변환한다.
+2. 입력은 UTF-8 JSON 배열로 최대 4 MiB다. 각 행에 `Secret`이 정확히 `REDACTED`이고 `File`, `RuleID`, 양의 정수 `StartLine`이 필요하다. 일부만 가린 결과와 커밋 이력은 받지 않는다. `gitleaks` 명령은 스캐너를 실행하지 않고 지정한 파일만 변환한다.
 3. [배포 목록](examples/scanner/deployment.json)과 [키 소유자 기준](examples/scanner/key-policy.json)을 해당 작업 폴더의 `security-reports/`에 준비한다. 보고서가 어느 실행에서 생성됐는지 별도 확인한다. 실행 출처와 번호를 배포 목록에서 복사해 일치시키지 않는다.
 
 ### 대화로 연결하기
@@ -559,7 +590,7 @@ python3 -I -B /path/to/guard/scripts/import_gitleaks.py \
 
 확정된 지적의 필수 결과가 모두 `pass`여도 **제출 결과 통과 · 독립 확인 대기**로 표시한다. 기존 `recheck.json`만으로는 이슈별 검사 대상과 실행 출처를 검증할 수 없다. 파일 검사 범위가 일치해도 기존 지적은 자동으로 종결되지 않는다. `fail`이 하나라도 있으면 실패, 그 밖에 `skip`이나 누락이 있으면 증빙 부족이다. 재검증 기록 자체가 없으면 조치 필요로 남긴다.
 
-**검토 범위** · 이 도구는 제출된 기록끼리 대조한다. 실제 코드와 증빙의 진위, 운영 중인 버전을 직접 확인하지 않는다. 새 버전을 검토할 때 이전 증빙을 재사용하지 않는다. 서비스 접속, 코드 탐색, 패치, 독립 재시험을 수행하지 않는다.
+**검토 범위** · `review`는 제출된 기록끼리 대조한다. 실제 코드와 증빙의 진위, 운영 중인 버전을 직접 확인하지 않는다. 새 버전을 검토할 때 이전 증빙을 재사용하지 않는다. 서비스 접속, 코드 탐색, 패치, 독립 재시험을 수행하지 않는다.
 
 ## 이전 검사와 비교
 
@@ -624,7 +655,7 @@ CLI에서는 `guard/` 폴더에서 아래 가상 입력으로 확인할 수 있�
 
 기본 실행은 원본의 제목·식별자·설명·코드를 콘솔에 표시하지 않는다. Codex와 Claude Code에는 분류와 번호가 포함된 요약이 전달된다. 모델에 요약도 보내지 않으려면 Python CLI만 사용한다.
 
-저장을 요청하면 실행별 하위 폴더에 `ledger.json`과 `report.html`을 만든다. Guard의 Codex 저장 위치는 `${CODEX_HOME:-$HOME/.codex}/guard/reports`이며 쓰기 권한이 필요할 수 있다. Claude Code에서는 [플러그인 데이터 폴더](https://code.claude.com/docs/en/skills)를 사용한다. CLI의 `--save-to`는 절대 경로를 받는다.
+`review`에서 저장을 요청하면 실행별 하위 폴더에 `ledger.json`과 `report.html`을 만든다. Guard의 Codex 저장 위치는 `${CODEX_HOME:-$HOME/.codex}/guard/reports`이며 쓰기 권한이 필요할 수 있다. Claude Code에서는 [플러그인 데이터 폴더](https://code.claude.com/docs/en/skills)를 사용한다. CLI의 `--save-to`는 절대 경로를 받는다.
 
 원장 형식은 13판이다. `history`에 비교 대상과 마지막 판정 `items`, 이번 변경 건수 `counts`, 이전 원장 연결 여부 `compared`를 기록한다. 프로젝트를 하나로 정할 수 없으면 `history`는 `null`이다. `account_gate`에 CI 종료 코드와 통과·조치·미확인·제외 대상 수를 담는다. 기본 실행에서는 `null`이다. JUnit 입력은 계정 기록의 `format`과 계정별 `junit`에 표시한다. `keys.scans`에는 Gitleaks 보고서 연결 결과를 기록한다. 여러 앱의 통합 검토는 `apps`에, 단일 앱은 다음 항목에 기록한다. `project`에 12개 영역의 범위와 제출 현황을 담는다. `accounts`에 계정별 가입·로그인과 조회, `documents`에 견적서 조회와 전달 필드, `sharing`에 입력·공유·연동, `operations`에 PDF 운영 점검, `ai`에 AI의 문서 열람과 외부 발송 검토 결과를 기록한다. `scope`는 웹 파일 검사 범위, `keys`는 키별 판단, `followup`은 배포 후 대조와 사고 기록, `issues`는 기존 지적, `recommendation`은 첫 화면의 권고다.
 
