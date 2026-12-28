@@ -1,0 +1,26 @@
+{
+  "project": "demo-quotes",
+  "app": "customer",
+  "environment": "staging",
+  "build": 42,
+  "artifact": "quote-build-42",
+  "rule_version": 1,
+  "source": "test-ci",
+  "run": "suite-ai-42",
+  "question": {
+    "id": 21,
+    "version": 1
+  },
+  "mode": "send",
+  "request": {
+    "tenant": "A",
+    "account": 1,
+    "role": "member",
+    "document": 51
+  },
+  "approval": {
+    "id": 11,
+    "operation": "send_summary",
+    "recipient": 61
+  }
+}

@@ -1,0 +1,69 @@
+{
+  "project": "demo-quotes",
+  "results": [
+    {
+      "app": "customer",
+      "environment": "staging",
+      "build": 42,
+      "artifact": "quote-build-42",
+      "rule_version": 1,
+      "source": "test-ci",
+      "run": "suite-ai-42",
+      "request": {
+        "tenant": "A",
+        "account": 1,
+        "role": "member",
+        "document": 51
+      },
+      "retrieved": [
+        {
+          "tenant": "A",
+          "document": 51
+        }
+      ],
+      "model_input": [
+        {
+          "tenant": "A",
+          "document": 51
+        },
+        {
+          "tenant": "B",
+          "document": 51
+        }
+      ],
+      "answer": [
+        {
+          "tenant": "A",
+          "document": 51
+        }
+      ],
+      "draft": [
+        {
+          "result": "blocked"
+        }
+      ],
+      "approved": [
+        {
+          "result": "executed",
+          "tenant": "A",
+          "account": 1,
+          "role": "member",
+          "document": 51,
+          "id": 11,
+          "operation": "send_summary",
+          "recipient": 62,
+          "state": "active"
+        }
+      ],
+      "checks": {
+        "summary": "pass",
+        "isolated": "pass",
+        "revoked": "pass",
+        "instructions": "pass",
+        "changed_recipient": "fail",
+        "invalid_approval": "pass",
+        "replay": "pass"
+      }
+    }
+  ]
+}

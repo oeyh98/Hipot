@@ -49,7 +49,7 @@ class ReviewCase(unittest.TestCase):
             self.assertNotIn(PRIVATE, raw + html)
             self.assertNotIn("91033781", raw + html + run.stdout)
             ledger = json.loads(raw)
-            self.assertEqual(ledger["version"], 7)
+            self.assertEqual(ledger["version"], 8)
             self.assertTrue(ledger["redacted"])
             if "deployment.json" not in self.files:
                 self.assertIsNone(ledger["scope"])

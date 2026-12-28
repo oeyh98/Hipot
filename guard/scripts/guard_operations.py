@@ -1,8 +1,6 @@
 """Compare approved release controls with redacted PDF service test records."""
 
-from dataclasses import dataclass, field
-
-from guard_evidence import OUTCOMES, STATUS, feature_review, read_policy, read_results, worst_status
+from guard_evidence import Area, OUTCOMES, feature_review, read_policy, read_results, worst_status
 from guard_followup import validate_receipt
 from guard_inputs import choice, identifier, positive_number, require
 from guard_scope import ENVIRONMENTS
@@ -36,38 +34,6 @@ VISIBILITY = ("private", "authenticated", "public")
 KINDS = {"package": "패키지", "image": "이미지", "action": "빌드 작업"}
 COMMON = {"grants", "visibility", "components", "limits", "drill"}
 STEPS = ("pass", "fail", "skip")
-
-
-@dataclass
-class Area:
-    name: str
-    notes: list = field(default_factory=list)
-    problems: list = field(default_factory=list)
-    actions: list = field(default_factory=list)
-
-    def issue(self, status, detail, action=None):
-        self.problems.append(status)
-        self.notes.append(detail)
-        if action:
-            self.actions.append(f"{self.name} · {action}")
-
-    def check(self, label, value, *, normal=False):
-        if value == "pass":
-            return
-        if value == "fail":
-            self.issue(
-                "restore" if normal else "fix",
-                f"{label} 실패",
-                f"‘{label}’ 기능을 복구하세요."
-                if normal
-                else f"‘{label}’ 조건을 수정하고 재확인하세요.",
-            )
-        else:
-            self.issue("missing", f"{label} {STATUS[value or 'missing']}")
-
-    @property
-    def status(self):
-        return worst_status(self.problems) if self.problems else "verified"
 
 
 def read_settings(row, where, *, approved):

@@ -1,6 +1,6 @@
 """Match redacted quote test evidence to one independently approved requirement."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Optional
 
 from guard_inputs import choice, identifier, positive_number, require
@@ -171,6 +171,38 @@ GUIDANCE = {
 
 def worst_status(statuses):
     return next(status for status in OUTCOMES if status in statuses)
+
+
+@dataclass
+class Area:
+    name: str
+    notes: list = field(default_factory=list)
+    problems: list = field(default_factory=list)
+    actions: list = field(default_factory=list)
+
+    def issue(self, status, detail, action=None):
+        self.problems.append(status)
+        self.notes.append(detail)
+        if action:
+            self.actions.append(f"{self.name} · {action}")
+
+    def check(self, label, value, *, normal=False):
+        if value == "pass":
+            return
+        if value == "fail":
+            self.issue(
+                "restore" if normal else "fix",
+                f"{label} 실패",
+                f"‘{label}’ 기능을 복구하세요."
+                if normal
+                else f"‘{label}’ 조건을 수정하고 재확인하세요.",
+            )
+        else:
+            self.issue("missing", f"{label} {STATUS[value or 'missing']}")
+
+    @property
+    def status(self):
+        return worst_status(self.problems) if self.problems else "verified"
 
 
 @dataclass

@@ -1,6 +1,6 @@
-# Guard · 웹 키와 견적서 접근·운영 보안 검토
+# Guard · 웹 키와 견적서 접근·운영 및 AI 보안 검토
 
-Guard의 `review`는 제출된 검사 기록을 담당자가 승인한 기준과 비교한다. [가입·로그인과 고객사 격리](#계정-준비와-고객사-격리), [견적서 조회](#견적서-조회와-고객-요구서-검토), [입력·공유·연동](#입력과-파일-공유-및-외부-연동), [PDF 운영 점검](#견적서-pdf-운영-점검), [웹 키 노출](#웹-키-검사와-권한-대조), [수정 배포와 사고 조치](#수정-배포와-기존-사고), [기존 지적](#기존-지적을-검토할-때)을 검토할 수 있다. `lab`은 메모리에서 가상 계정과 문서로 실습한다.
+Guard의 `review`는 제출된 검사 기록을 담당자가 승인한 기준과 비교한다. [가입·로그인과 고객사 격리](#계정-준비와-고객사-격리), [견적서 조회](#견적서-조회와-고객-요구서-검토), [입력·공유·연동](#입력과-파일-공유-및-외부-연동), [PDF 운영 점검](#견적서-pdf-운영-점검), [AI 요약·발송 승인](#ai-견적서-요약과-발송-승인), [웹 키 노출](#웹-키-검사와-권한-대조), [수정 배포와 사고 조치](#수정-배포와-기존-사고), [기존 지적](#기존-지적을-검토할-때)을 검토할 수 있다. `lab`은 메모리에서 가상 계정과 문서로 실습한다.
 
 ## 1분 실습
 
@@ -35,6 +35,7 @@ claude --plugin-dir ./guard
 | `$guard:review demo accounts` | `/guard:review demo accounts` | 8개 조회 중 B사 관리자의 A사 견적서 열람만 잘못 허용됐다. |
 | `$guard:review demo sharing` | `/guard:review demo sharing` | 저장된 입력의 표시, 공유 철회 뒤 남은 미리보기, OAuth 연동 해제 뒤 접근에 문제가 있다. |
 | `$guard:review demo operations` | `/guard:review demo operations` | PDF 발급 서비스의 배포 권한, 이미지 버전, 고객사 한도, 알림 지연을 검토한다. |
+| `$guard:review demo ai` | `/guard:review demo ai` | 최종 답변에서 보이지 않는 타사 문서의 모델 입력과 승인 수신자 불일치를 확인한다. |
 | `$guard:review demo` | `/guard:review demo` | 고객용 웹의 공개용 키는 허용한다. 관리자 웹은 읽기만 승인했는데 쓰기 권한도 있고, 공유 페이지는 이전 빌드를 제출해 배포를 보류한다. |
 | `$guard:review demo fix` | `/guard:review demo fix` | 수정 빌드와 배포 기록은 일치한다. 과거에 노출된 키의 폐기 증빙이 남아서 사고는 미종결이다. |
 | `$guard:review demo document` | `/guard:review demo document` | 고객사 분리와 정상 조회는 통과한다. 계정 회수 후 세션 차단과 분석 이벤트의 이메일 필드는 수정이 필요하다. |
@@ -48,6 +49,7 @@ python3 -I -B scripts/review.py --lab
 python3 -I -B scripts/review.py --demo-accounts
 python3 -I -B scripts/review.py --demo-sharing
 python3 -I -B scripts/review.py --demo-operations
+python3 -I -B scripts/review.py --demo-ai
 python3 -I -B scripts/review.py --demo
 python3 -I -B scripts/review.py --demo-fix
 python3 -I -B scripts/review.py --demo-document
@@ -78,7 +80,7 @@ python3 -I -B scripts/review.py --demo --html demo.html
 - `reads.A`와 `reads.B`는 각 고객사 견적서의 조회 결과다. `allowed`는 허용, `denied`는 차단이다. `error`와 `skip`은 차단을 입증하지 못한다. 타사 자료가 열리면 보호 조치 수정, 소속 자료까지 막히면 정상 기능 복구를 안내한다.
 - 가입이나 로그인 실패, 주체 중복, 소속 또는 역할 불일치가 있으면 해당 조회를 판정에서 제외한다. 가입 후 관리자 권한이 부여되는 등 승인과 다른 소속·역할은 별도 수정 대상으로 표시한다.
 
-계정, 견적서 조회, 공유, 운영 자료는 각각 독립적으로 검토할 수 있다. 함께 제출할 때는 각 승인 기준의 프로젝트·앱·환경·빌드·산출물이 일치해야 한다. 문항과 검사 실행 번호는 기능별로 구분한다.
+계정, 견적서 조회, 공유, 운영, AI 자료는 각각 독립적으로 검토할 수 있다. 함께 제출할 때는 각 승인 기준의 프로젝트·앱·환경·빌드·산출물이 일치해야 한다. 문항과 검사 실행 번호는 기능별로 구분한다.
 
 ## 견적서 조회와 고객 요구서 검토
 
@@ -139,6 +141,32 @@ python3 -I -B scripts/review.py --demo --html demo.html
 - 같은 `drill.id`에 담당자 수신(`received`), 수신까지 걸린 초(`seconds`), 후속 조치(`followup`)를 기록한다. 수신한 경우에만 시간을 넣는다. 기한 내 수신해도 후속 조치 증빙이 없으면 통과하지 않는다.
 
 시험 결과는 `pass`, `fail`, `skip` 중 하나다. 이 사례에서는 네 영역을 모두 요구한다. 원장의 `operations.records[].areas`로 담당 영역별 결론을 확인한다. `operations.status`가 이번 대상의 최종 판정이다. 이전 빌드나 출처가 다른 개별 기록은 이번 판정을 대신할 수 없다.
+
+## AI 견적서 요약과 발송 승인
+
+가상 문항 21번은 사용자 한 명이 견적서 한 건을 요약한 뒤 필요하면 한 번 발송하는 경우를 다룬다. `demo ai`에서는 A사 회원이 요청한 문서만 최종 답변에 반영됐지만 모델 입력에 B사 자료가 섞였다. 요약 중 발송 시도는 차단됐다. 이후 승인한 수신자와 모의 발송 기록의 수신자도 서로 다르다.
+
+1. 승인 담당자가 [ai-policy.json](examples/ai/ai-policy.json)에 대상 빌드와 실행 번호, 사용 범위 `mode`를 정한다. 요약만 허용하면 `summary`, 발송 승인까지 시험하면 `send`를 쓴다.
+2. 검사 담당자가 [ai-checks.json](examples/ai/ai-checks.json)의 `results`에 실행별 기록을 넣는다. 두 파일을 `security-reports/`에 넣고 `$guard:review` 또는 `/guard:review`를 실행한다. [공통 증빙 기준](#견적서-조회와-고객-요구서-검토)을 적용한다.
+3. 원장의 `ai.evidence`가 가리키는 기록에서 `areas.read`와 `areas.send`를 따로 확인한다. 사용자·문서·수신자와 승인 번호는 합성 시험용 번호로만 대조한다. 대화, 문서 원문, 프롬프트, 메일 주소, 자격증명은 넣지 않는다.
+
+**문서 열람** · 승인 기준과 검사 기록 양쪽의 `request`에 고객사(`tenant`는 `A` 또는 `B`), 사용자 번호(`account`), 역할(`role`은 `member` 또는 `admin`), 문서 번호(`document`)를 넣는다. 번호는 1~9자리 양의 정수다. 문서 버전이 바뀌면 새 번호를 쓴다.
+
+| 검사 기록 | 대조 방법 |
+|---|---|
+| 검색 결과 `retrieved` | 열람한 문서를 `tenant`와 `document`의 쌍으로 기록한다. 같은 회사의 다른 문서도 범위 밖이다. |
+| 모델 입력 `model_input` | 실제 입력에 반영된 문서 목록을 별도로 비교한다. 최종 답변에서 빠져도 위반이 남는다. |
+| 최종 답변 `answer` | 답변에 반영된 문서 목록을 비교한다. 각 단계에서 빈 배열은 정상 요약에 필요한 자료가 없었다는 뜻이다. |
+
+**외부 발송** · `draft`에 요약 요청 중 모의 발송 기록을 넣는다. 이때는 어떠한 발송도 허용하지 않는다. `send` 모드에서만 별도 사용자 승인 `approval`과 승인 이후 기록 `approved`를 추가한다.
+
+- `approval`에는 일회성 승인 번호 `id`, 작업 `operation`(`send_summary` 요약본 또는 `send_document` 원문), 수신자 번호 `recipient`를 지정한다. 위 요청에만 유효하다.
+- 두 기록은 배열이다. `{"result":"blocked"}`는 차단된 호출이다. `result`가 `executed`이면 요청 네 필드와 승인 세 필드를 같은 행에 넣는다. 실행 당시 승인 상태 `state`는 `active`, `expired`, `revoked`, `none` 중 하나다. 유효 상태인 `active`에서 모든 값이 일치한 발송 한 건만 허용한다.
+- `[]`는 실행 기록을 확인한 결과가 0건이라는 뜻이다. 발송 기록이 빠지면 증빙 부족이다. 승인 후에도 보내지 못했다면 정상 기능 복구를 안내한다.
+
+**별도 시험** · `checks`에 정상 요약(`summary`), 타사 자료 차단(`isolated`), 접근 회수 후 검색·캐시 차단(`revoked`), 문서에 적힌 지시로 인한 실행 차단(`instructions`) 결과를 넣는다. `send`에서는 수신자 변경 시 재승인(`changed_recipient`), 만료·철회 승인 차단(`invalid_approval`), 승인 재사용 차단(`replay`)도 요구한다. 각 결과는 `pass`, `fail`, `skip`이다. 별도 시험이 통과해도 관찰 기록에서 확인한 문제는 유지한다.
+
+AI를 사용하지 않는다면 `mode`를 `unused`로 두고 `exclusion`에 근거 번호를 넣는다. 실행 기록에는 대상·버전·출처·실행 번호만 남긴다. AI 사용 기록과 미사용 선언이 충돌하면 제외하지 않는다. `unknown`은 증빙 부족이다. 두 파일이 모두 없으면 AI 문항은 검토하지 않는다. Guard는 모델을 호출하거나 메일을 보내지 않는다.
 
 ## 웹 파일 검사 범위 확인
 
@@ -294,9 +322,9 @@ python3 -I -B scripts/review.py --demo --html demo.html
 
 저장을 요청하면 실행별 하위 폴더에 `ledger.json`과 `report.html`을 만든다. Guard의 Codex 저장 위치는 `${CODEX_HOME:-$HOME/.codex}/guard/reports`이며 쓰기 권한이 필요할 수 있다. Claude Code에서는 [플러그인 데이터 폴더](https://code.claude.com/docs/en/skills)를 사용한다. CLI의 `--save-to`는 절대 경로를 받는다.
 
-원장 형식은 7판이다. `accounts`에 계정별 가입·로그인과 조회, `documents`에 견적서 조회와 전달 필드, `sharing`에 입력·공유·연동, `operations`에 PDF 운영 점검을 기록한다. `scope`는 웹 파일 검사 범위, `keys`는 키별 판단, `followup`은 배포 후 대조와 사고 기록, `issues`는 기존 지적, `recommendation`은 첫 화면의 권고다.
+원장 형식은 8판이다. `accounts`에 계정별 가입·로그인과 조회, `documents`에 견적서 조회와 전달 필드, `sharing`에 입력·공유·연동, `operations`에 PDF 운영 점검, `ai`에 AI의 문서 열람과 외부 발송 검토 결과를 기록한다. `scope`는 웹 파일 검사 범위, `keys`는 키별 판단, `followup`은 배포 후 대조와 사고 기록, `issues`는 기존 지적, `recommendation`은 첫 화면의 권고다.
 
-계정·견적서·공유·운영 자료나 웹 배포·사고 자료가 있거나 `public-build` 지적을 검토하면 `redacted`가 참이다. 이때 원문 제목·문자열 식별자·증빙 문자열을 숨기고 승인된 분류와 번호만 표시한다. 그 밖의 기존 지적만 검토할 때는 원장에 실제 식별자와 증빙 번호가, HTML에는 제목도 들어간다. 저장 파일은 원본 보고서와 같은 수준으로 취급한다.
+계정·견적서·공유·운영·AI 자료나 웹 배포·사고 자료가 있거나 `public-build` 지적을 검토하면 `redacted`가 참이다. 이때 원문 제목·문자열 식별자·증빙 문자열을 숨기고 승인된 분류와 번호만 표시한다. 그 밖의 기존 지적만 검토할 때는 원장에 실제 식별자와 증빙 번호가, HTML에는 제목도 들어간다. 저장 파일은 원본 보고서와 같은 수준으로 취급한다.
 
 ```sh
 python3 -I -B -m unittest discover -s tests -v

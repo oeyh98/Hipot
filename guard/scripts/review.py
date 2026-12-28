@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # Isolated Python (-I) omits the script directory. Only import our bundled modules.
 sys.path.insert(0, str(ROOT / "scripts"))
 from guard_accounts import account_lab, assess_accounts  # noqa: E402
+from guard_ai import assess_ai  # noqa: E402
 from guard_documents import DocumentReview, assess_documents  # noqa: E402
 from guard_evidence import FeatureReview, OUTCOMES  # noqa: E402
 from guard_followup import Followup, assess_followup, previous_secrets, read_incidents  # noqa: E402
@@ -218,6 +219,7 @@ class Review:
     accounts: Optional[FeatureReview]
     sharing: Optional[FeatureReview]
     operations: Optional[FeatureReview]
+    ai: Optional[FeatureReview]
     issues: list
     sources: dict
     rejected: int
@@ -227,7 +229,7 @@ class Review:
     def release_summary(self):
         features = [
             section
-            for section in (self.accounts, self.documents, self.sharing, self.operations)
+            for section in (self.accounts, self.documents, self.sharing, self.operations, self.ai)
             if section
         ]
         features.sort(key=lambda section: list(OUTCOMES).index(section.status))
@@ -278,7 +280,7 @@ def review(directory):
     followup = assess_followup(deployment, scope, keys, rollout, incidents) if has_scope_input else None
     policies = {
         name: load(directory / f"{name}-policy.json")
-        for name in ("document", "account", "sharing", "operations")
+        for name in ("document", "account", "sharing", "operations", "ai")
     }
     documents = assess_documents(
         policies["document"], load(directory / "document-checks.json"), deployment
@@ -288,10 +290,11 @@ def review(directory):
     operations = assess_operations(
         policies["operations"], load(directory / "operations-checks.json"), deployment, rollout
     )
+    ai = assess_ai(policies["ai"], load(directory / "ai-checks.json"), deployment)
     for field in ("project", "app", "environment", "build", "artifact"):
         targets = {policy[field] for policy in policies.values() if policy and field in policy}
         require(len(targets) <= 1, f"견적서 승인 기준의 {field} 불일치. 대상별로 폴더를 분리하세요.")
-    has_feature_input = any((documents, accounts, sharing, operations))
+    has_feature_input = any((documents, accounts, sharing, operations, ai))
     groups = defaultdict(list)
     sources = {}
     for filename, source in SOURCES.items():
@@ -308,7 +311,7 @@ def review(directory):
             groups[obs.key].append(obs)
     require(
         sources or has_scope_input or has_feature_input,
-        "검토할 파일이 없습니다. security-reports/에 웹 배포 자료, 계정·견적서·공유·운영 검사 자료"
+        "검토할 파일이 없습니다. security-reports/에 웹 배포 자료, 계정·견적서·공유·운영·AI 검사 자료"
         " 또는 기존 지적 보고서를 넣으세요.",
     )
     revision, results = read_checks(load(directory / "recheck.json"), groups)
@@ -345,6 +348,7 @@ def review(directory):
         accounts,
         sharing,
         operations,
+        ai,
         issues,
         sources,
         len(groups) - len(issues),
@@ -496,13 +500,13 @@ def archive(folder, report, demo, document):
             }
         )
     ledger = {
-        "version": 7,
+        "version": 8,
         "created": now.isoformat(),
         "demo": demo,
         "revision": None if report.redacted else report.revision,
         "redacted": report.redacted,
         "scope": None
-        if any((report.documents, report.accounts, report.sharing, report.operations))
+        if any((report.documents, report.accounts, report.sharing, report.operations, report.ai))
         and not report.followup
         else {
             **asdict(report.scope),
@@ -517,6 +521,7 @@ def archive(folder, report, demo, document):
         "accounts": asdict(report.accounts) if report.accounts else None,
         "sharing": asdict(report.sharing) if report.sharing else None,
         "operations": asdict(report.operations) if report.operations else None,
+        "ai": asdict(report.ai) if report.ai else None,
         "recommendation": report.release_summary()[0][0],
         "sources": report.sources,
         "rejected": report.rejected,
@@ -529,7 +534,7 @@ def archive(folder, report, demo, document):
 
 def main():
     parser = argparse.ArgumentParser(
-        description="가입·로그인, 견적서 조회·공유·운영, 외부 연동, 웹 키와 사고 조치 증빙을 검토합니다."
+        description="가입·로그인, 견적서 조회·공유·운영, AI 요약·발송, 외부 연동, 웹 키와 사고 조치 증빙을 검토합니다."
     )
     parser.add_argument("directory", nargs="?", type=Path, help="보고서 폴더 (기본 security-reports)")
     demos = parser.add_mutually_exclusive_group()
@@ -540,6 +545,7 @@ def main():
         "accounts": "회원 가입·로그인과 고객사 관리자 격리",
         "sharing": "공개 입력·파일 공유·외부 연동",
         "operations": "PDF 배포·공급망·사용량·보안 알림",
+        "ai": "AI 견적서 요약과 외부 발송 승인",
     }.items():
         flag = f"--demo-{name}" if name else "--demo"
         demos.add_argument(flag, dest="example", action="store_const", const=name, help=f"{label} 예시")
