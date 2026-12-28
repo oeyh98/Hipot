@@ -1,13 +1,15 @@
 """Bound, redacted browser evidence from the offline Playwright test adapter."""
 
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 from tempfile import TemporaryDirectory
 
 import guard_build as build
-from guard_inputs import require
+from guard_inputs import parse_json, require
 
 BROWSER = Path(__file__).resolve().parents[1] / "browser"
 PHASES = ("success", "failure")
@@ -32,12 +34,23 @@ GAPS = {
 }
 
 
+def validate_reading(item, slots):
+    require(isinstance(item, dict) and item.keys() == {"slots", "unknown"}, "record")
+    values = item["slots"]
+    require(type(item["unknown"]) is bool and isinstance(values, list), "record")
+    require(all(type(v) is int and 0 <= v <= slots for v in values), "record")
+    require(values == sorted(set(values)), "record")
+
+
 def validate(data, slots):
-    require(
-        isinstance(data, dict) and data.keys() == {"version", "build_sha256", "observed", "controls"},
-        "record",
-    )
-    require(type(data["version"]) is int and data["version"] == 1, "record")
+    require(isinstance(data, dict) and type(data.get("version")) is int, "record")
+    require(data["version"] in (1, 2), "record")
+    fields = {"version", "build_sha256", "observed", "controls"}
+    if data["version"] == 2:
+        fields.add("measurement")
+        name = data.get("measurement")
+        require(isinstance(name, str) and re.fullmatch("[0-9a-f]{32}", name), "record")
+    require(data.keys() == fields, "record")
     for key in ("observed", "controls"):
         group = data[key]
         require(isinstance(group, dict) and group.keys() == set(PHASES), "record")
@@ -46,11 +59,7 @@ def validate(data, slots):
                 continue
             require(isinstance(readings, dict) and readings.keys() <= FIELDS, "record")
             for item in readings.values():
-                require(isinstance(item, dict) and item.keys() == {"slots", "unknown"}, "record")
-                values = item["slots"]
-                require(type(item["unknown"]) is bool and isinstance(values, list), "record")
-                require(all(type(v) is int and 0 <= v <= slots for v in values), "record")
-                require(values == sorted(set(values)), "record")
+                validate_reading(item, slots)
 
 
 def evaluate(data, gaps):
@@ -95,10 +104,13 @@ def check(root=Path("."), *, preview=False, demo=False, runtime_error=False):
     )
 
 
-def check_bound(root, bundle, fingerprint, *, preview=False, demo=False, runtime_error=False):
+def check_bound(
+    root, bundle, fingerprint, *, preview=False, demo=False, runtime_error=False, with_digest=False
+):
     """Reuse the exact build observation, including its private receipt fingerprint."""
     gaps = set()
     surfaces = {}
+    digest = None
     try:
         if runtime_error:
             gaps.add("runtime")
@@ -106,18 +118,22 @@ def check_bound(root, bundle, fingerprint, *, preview=False, demo=False, runtime
             gaps.add("binding")
         else:
             with build.folder(root / "security-reports") as reports:
-                data = build.metadata(reports, "browser-probe.json")
+                raw = build.metadata_bytes(reports, "browser-probe.json")
+                data = parse_json(raw, "record")
             validate(data, bundle["slots"])
             if data["build_sha256"] != fingerprint:
                 gaps.add("binding")
-            elif not preview:
-                surfaces = evaluate(data, gaps)
+            else:
+                if data["version"] == 2:
+                    digest = sha256(raw).hexdigest()
+                if not preview:
+                    surfaces = evaluate(data, gaps)
     except (OSError, ValueError):
         gaps.add("record")
     leaks = sorted({n for result in surfaces.values() for n in result["server"]})
     block = bool(leaks) or bundle["decision"] == "block"
     incomplete = bool(gaps or bundle["gaps"])
-    return dict(
+    result = dict(
         mode="browser-demo" if demo else "browser-preview" if preview else "browser",
         synthetic=True,
         build=bundle,
@@ -127,6 +143,7 @@ def check_bound(root, bundle, fingerprint, *, preview=False, demo=False, runtime
         decision="block" if block else "hold" if incomplete else "preview" if preview else "clear",
         exit_code=2 if incomplete else 1 if block else 0,
     )
+    return (result, digest) if with_digest else result
 
 
 def launch_demo(receipt):
@@ -154,7 +171,7 @@ def launch_demo(receipt):
     return result.stdout
 
 
-def demo():
+def demo(evaluate_records=check):
     with TemporaryDirectory(prefix="guard-browser-") as temp:
         root = Path(temp)
         reports = root / "security-reports"
@@ -179,11 +196,14 @@ def demo():
         raw = json.dumps(receipt).encode()
         (reports / "build-probe.json").write_bytes(raw)
         try:
-            result = launch_demo(raw)
+            result = parse_json(launch_demo(raw), "runtime")
+            require(isinstance(result, dict) and result.keys() == {"browser", "egress"}, "runtime")
+            require(isinstance(result["browser"], str), "runtime")
         except (OSError, subprocess.TimeoutExpired, ValueError):
-            return check(root, demo=True, runtime_error=True)
-        (reports / "browser-probe.json").write_bytes(result)
-        return check(root, demo=True)
+            return evaluate_records(root, demo=True, runtime_error=True)
+        (reports / "browser-probe.json").write_bytes(result["browser"].encode())
+        (reports / "egress-probe.json").write_bytes(json.dumps(result["egress"]).encode())
+        return evaluate_records(root, demo=True)
 
 
 def summary(report):

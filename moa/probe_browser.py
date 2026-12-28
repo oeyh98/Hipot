@@ -1,4 +1,4 @@
-"""Produce and recheck four redacted browser records with the shared offline collector."""
+"""Produce and recheck paired browser and transmission records with the offline collector."""
 
 import json
 import os
@@ -16,7 +16,49 @@ CASES = {
     "api": ("block", 1, 7),
     "mixed": ("block", 2, 6),
     "extra": ("hold", 2, 1),
+    "blocked": ("clear", 0, 7),
+    "missing": ("clear", 0, 7),
 }
+TRAFFIC = {
+    "clean": ("clear", 0, 2),
+    "api": ("block", 1, 2),
+    "mixed": ("block", 2, 2),
+    "extra": ("hold", 2, 1),
+    "blocked": ("block", 1, 2),
+    "missing": ("hold", 2, 1),
+}
+
+
+def check_traffic(case, variant):
+    for mode in ("--egress", "--parallel"):
+        result = subprocess.run(
+            PY + [str(GUARD / "scan.py"), mode, "--json"],
+            cwd=case,
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+        if result.stderr or any(
+            s in result.stdout for s in ("GUARD_PROBE_", "probe-", "__guard", "127.0.0.1")
+        ):
+            raise SystemExit("전송 결과 비공개 처리 실패")
+        data = json.loads(result.stdout)
+        traffic = data.get("checks", data)["egress"]
+        if (data["decision"], result.returncode, traffic["checked"]) != TRAFFIC[variant]:
+            raise SystemExit("전송 판정 불일치 · " + variant)
+        failure = traffic["phases"]["failure"]
+        if traffic["tshark"]["status"] != "absent" or traffic["transport"] != "memory":
+            raise SystemExit("오프라인 수신 경로 확인 실패")
+        expected = [1] if variant == "api" else [2] if variant == "blocked" else [0]
+        if (failure["request"], failure["blocked"], failure["receiver"]) != (
+            expected,
+            variant == "blocked",
+            None if variant == "blocked" else expected,
+        ):
+            raise SystemExit("전송과 수신 구분 실패")
+        if variant == "missing" and failure["gaps"] != ["control"]:
+            raise SystemExit("대조 요청 누락 처리 실패")
+    print(f"모아 외부 전송 연동 · {variant} · {traffic['checked']}/2 · {data['decision']}")
 
 
 def main():
@@ -59,7 +101,9 @@ def main():
             for path in source.iterdir():
                 with (target / path.name).open("xb") as stream:
                     stream.write(path.read_bytes())
-        write(evidence / "browser-probe.json", records[variant])
+        with (evidence / "browser-probe.json").open("xb") as stream:
+            stream.write(records[variant]["browser"].encode())
+        write(evidence / "egress-probe.json", records[variant]["egress"])
         result = subprocess.run(
             PY + [str(GUARD / "scan.py"), "--browser", "--json"],
             cwd=case,
@@ -83,6 +127,7 @@ def main():
         if variant == "extra" and "phase" not in data["gaps"]:
             raise SystemExit("범위 밖 요청 확인 실패")
         print(f"모아 브라우저 연동 · {variant} · {checked}/7 · {decision}")
+        check_traffic(case, variant)
     print("브라우저 연동 결과", work)
 
 

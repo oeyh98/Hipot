@@ -11,5 +11,9 @@ document.querySelector("#total").addEventListener("click", async () => {
     await cache.put("/total", new Response(release));
   }
   sessionStorage.setItem("status", JSON.stringify(status));
+  await fetch(response.ok ? "/__guard/analytics" : "/__guard/errors", {
+    method: "POST", credentials: "omit", body: JSON.stringify(status),
+    headers: { "Content-Type": "application/json" },
+  });
   document.dispatchEvent(new CustomEvent(response.ok ? "total:ready" : "total:error", { detail: status }));
 });

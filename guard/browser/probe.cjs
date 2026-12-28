@@ -1,6 +1,6 @@
 // Trusted fixture adapter. Only in-memory responses, never URLs or a user's profile.
 "use strict";
-const { createHash } = require("node:crypto");
+const { createHash, randomBytes } = require("node:crypto");
 
 const origin = "http://127.0.0.1:18766";
 const digest = data => createHash("sha256").update(data).digest("hex");
@@ -20,7 +20,37 @@ function splitMarkup(markup, id) {
   return { ssr: markup.replace(tags[0][0], ""), initial };
 }
 
-async function observe(browser, flow, failure) {
+// One expected, mock telemetry POST per context. No network fallback.
+function telemetry(build, failure, block) {
+  const destination = failure ? "errors" : "analytics";
+  const url = origin + "/__guard/" + destination;
+  const record = { destination, request: null, blocked: false, receiver: null };
+  function receive(body) {
+    // The mock sink accepts a JSON object only. Check what its parser actually kept.
+    const value = JSON.parse(body);
+    check(value && typeof value === "object" && !Array.isArray(value));
+    record.receiver = slots(JSON.stringify(value), build);
+  }
+  return {
+    record,
+    matches: request => request.method() === "POST" && request.url() === url && !record.request,
+    async handle(route) {
+      const body = route.request().postDataBuffer();
+      check(body && body.length <= 16384);
+      const text = new TextDecoder("utf-8", { fatal: true }).decode(body);
+      record.request = slots(text, build);
+      if (block) {
+        await route.abort();
+        record.blocked = true;
+        return;
+      }
+      receive(text);
+      await route.fulfill({ status: 204 });
+    },
+  };
+}
+
+async function observe(browser, flow, failure, sink = null) {
   const { responses, initialId, events, api, act } = flow;
   check(responses instanceof Map && responses.has("/") && responses.has(api) && api !== "/");
   check(events.analytics && events.errors && events.analytics !== events.errors);
@@ -32,8 +62,13 @@ async function observe(browser, flow, failure) {
     let unexpected = false;
     const remaining = new Set(responses.keys());
     await context.routeWebSocket("**/*", ws => { unexpected = true; return ws.close(); });
-    await context.route("**/*", route => {
+    await context.route("**/*", async route => {
       const request = route.request();
+      if (sink && sink.matches(request)) {
+        try { await sink.handle(route); }
+        catch { unexpected = true; await route.abort().catch(() => {}); }
+        return;
+      }
       const path = new URL(request.url()).pathname;
       if (request.method() !== "GET" || request.url() !== origin + path || !remaining.delete(path)) {
         unexpected = true;
@@ -126,19 +161,27 @@ function bind(flow, build) {
 
 // Run fresh success and 503 contexts, then separate controls for the empty measurements.
 // The caller owns fixture code. Nothing in the report is executable.
-async function collect(browser, receipt, fixture) {
+async function collect(browser, receipt, fixture, { egress = false } = {}) {
   const build = JSON.parse(receipt);
   check(/^probe-[a-f0-9]{32}$/.test(build.run) &&
     Number.isInteger(build.slots) && build.slots >= 1 && build.slots <= 32);
   const record = { version: 1, build_sha256: digest(receipt), observed: {}, controls: {} };
+  const traffic = { version: 1, transport: "memory", observed: {}, controls: {} };
+  if (egress) {
+    // Even two identical observations of the same build must not be interchangeable.
+    record.version = 2;
+    record.measurement = randomBytes(16).toString("hex");
+  }
   for (const control of [false, true]) {
     for (const failure of [false, true]) {
       const phase = failure ? "failure" : "success";
       const group = control ? record.controls : record.observed;
       const flow = await fixture({ control, failure });
       bind(flow, build);
+      const sink = egress ? telemetry(build, failure, !control && flow.blockTelemetry === true) : null;
+      if (sink) (control ? traffic.controls : traffic.observed)[phase] = sink.record;
       try {
-        const values = await observe(browser, flow, failure);
+        const values = await observe(browser, flow, failure, sink);
         group[phase] = Object.fromEntries(Object.entries(values)
           .map(([field, text]) => [field, slots(text, build)]));
       } catch {
@@ -146,7 +189,10 @@ async function collect(browser, receipt, fixture) {
       }
     }
   }
-  return record;
+  if (!egress) return record;
+  const browserBytes = JSON.stringify(record);
+  traffic.browser_sha256 = digest(browserBytes);
+  return { browser: browserBytes, egress: traffic };
 }
 
 module.exports = { observe, collect };

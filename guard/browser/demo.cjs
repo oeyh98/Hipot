@@ -43,7 +43,7 @@ async function main() {
         api: "/amount.json",
         async act(page) { await page.locator("#total").click(); },
       };
-    });
+    }, { egress: true });
     process.stdout.write(JSON.stringify(record));
   } finally {
     await browser.close();

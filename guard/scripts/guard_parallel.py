@@ -9,6 +9,7 @@ from tempfile import TemporaryDirectory
 
 import guard_browser as browser
 import guard_build as build
+import guard_egress as egress
 from guard_apps import APP_FILES, NAMES, assess_feature
 from guard_ci import JUNIT, parse_junit
 from guard_evidence import AREA_LABELS, OUTCOMES
@@ -25,6 +26,7 @@ LABELS = {
     "source": "로컬 소스",
     "build": "합성 빌드",
     "browser": "브라우저 기록",
+    "egress": "외부 전송 기록",
     "web": "웹 키·권한 기록",
     "account": "인증·권한",
     "document": "문서 조회",
@@ -41,7 +43,8 @@ FEATURES = {
     "web": ("web",),
 }
 WEB = {"coverage.json", "key-policy.json", "incidents.json"}
-PROBES = {"build-probe.json", "browser-probe.json"}
+TRAFFIC = {egress.PROBE, egress.PACKETS}
+PROBES = {"build-probe.json", "browser-probe.json"} | TRAFFIC
 EXTRA = {"apps", "gitleaks", "external.json", "internal.json", "findings.json", "recheck.json"}
 FILES = APP_FILES | PROBES | WEB | EXTRA | {"deployment.json", "rollout.json"}
 IDENTITY = ("project", "app", "environment", "build", "artifact")
@@ -49,7 +52,7 @@ STATUS = {
     **OUTCOMES,
     "planned": "실행 예정",
     "error": "실행 오류 또는 입력 형식 확인 필요",
-    "blocked": "선행 빌드와 연결 불가",
+    "blocked": "선행 검사와 연결 불가",
     "partial": "일부 미확인",
     "complete": "검사 완료",
 }
@@ -100,6 +103,8 @@ def plan(names, inventory, source):
     selected = {"source"} if source else set()
     if names & PROBES:
         selected.update(("build", "browser"))
+    if names & TRAFFIC:
+        selected.add("egress")
     if names & WEB or ("deployment.json" in names and not names & PROBES):
         selected.add("web")
     if JUNIT in names:
@@ -126,7 +131,7 @@ def source_check(scan):
     )
 
 
-def build_chain(root):
+def build_chain(root, traffic):
     # Chain in a single worker. No worker waits on a future from its own pool.
     bundle, fingerprint = build.bound_check(root)
     first = result(
@@ -134,12 +139,15 @@ def build_chain(root):
         "block" if bundle["decision"] == "block" else None,
         data=bundle,
     )
+    chain = dict(build=first, browser=result("blocked"))
+    if traffic:
+        chain["egress"] = result("blocked")
     if not fingerprint or "changed" in bundle["gaps"]:
-        return first, result("blocked")
+        return chain
     try:
-        record = browser.check_bound(root, bundle, fingerprint)
+        record, digest = browser.check_bound(root, bundle, fingerprint, with_digest=True)
         leaks = sorted({slot for surface in record["surfaces"].values() for slot in surface["server"]})
-        second = result(
+        chain["browser"] = result(
             "partial" if record["gaps"] else "complete",
             "block" if leaks else None,
             checked=record["checked"],
@@ -147,8 +155,20 @@ def build_chain(root):
             gaps=record["gaps"],
         )
     except Exception:
-        second = result("error")
-    return first, second
+        chain["browser"] = result("error")
+        return chain
+    # A v2 browser measurement is paired. Losing the companion file is a gap.
+    if traffic or digest:
+        try:
+            data = egress.check_bound(root, record, digest)
+            chain["egress"] = result(
+                "partial" if data["gaps"] else "complete",
+                "block" if data["server"] else None,
+                **data,
+            )
+        except Exception:
+            chain["egress"] = result("error")
+    return chain
 
 
 def identity(policy):
@@ -242,8 +262,8 @@ def collect(root, fd, files, scan, preview, gaps):
         if name == "source":
             jobs[name] = partial(source_check, scan)
         elif name == "build":
-            jobs[name] = partial(build_chain, root)
-        elif name != "browser":
+            jobs[name] = partial(build_chain, root, "egress" in selected)
+        elif name not in ("browser", "egress"):
             jobs[name] = partial(submitted, fd, names, deployment, inventory, name)
     results = {}
     for name, value in execute(jobs).items():
@@ -251,8 +271,10 @@ def collect(root, fd, files, scan, preview, gaps):
             results[name] = result("error")
             if name == "build":
                 results["browser"] = result("blocked")
+                if "egress" in selected:
+                    results["egress"] = result("blocked")
         elif name == "build":
-            results["build"], results["browser"] = value
+            results.update(value)
         elif name == "source":
             results[name] = value
         else:
@@ -332,6 +354,8 @@ def summary(report, source_summary):
         yield "[가상 예시] 같은 테스트 빌드의 기능별 기록 4종"
     yield "[Guard · 병렬 검사] " + DECISIONS[report["decision"]]
     chain = " · 빌드 확인 후 브라우저 기록 대조" if "browser" in report["checks"] else ""
+    if "egress" in report["checks"]:
+        chain = " · 빌드 → 브라우저 → 외부 전송 순으로 대조"
     yield f"선택 {len(report['checks'])}개 · 최대 {LIMIT}개 동시 실행" + chain
     for name, row in report["checks"].items():
         message = LABELS[name] + " · " + STATUS[row["status"]]
@@ -346,6 +370,9 @@ def summary(report, source_summary):
             info = row["access_coverage"]
             message += f" · 권한·세션 판정 가능 {info['checked']}/{info['required']}건"
         yield message
+        if name == "egress" and "phases" in row:
+            for line in egress.details(row):
+                yield "  " + line
         if name == "source" and "data" in row:
             lines = iter(source_summary(row["data"]))
             next(lines)  # The parent already printed the section heading.

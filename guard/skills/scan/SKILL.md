@@ -1,6 +1,6 @@
 ---
 name: scan
-description: 직접 호출하면 현재 프로젝트의 키 후보와 테스트 빌드·브라우저 표식을 확인한다. 병렬 모드는 소스 검사와 준비된 기능별 검사 기록의 대조를 함께 실행한다.
+description: 직접 호출하면 현재 프로젝트의 키 후보, 테스트 빌드·브라우저 표식과 외부 전송 기록을 확인한다. 병렬 모드는 소스 검사와 준비된 기능별 검사 기록의 대조를 함께 실행한다.
 disable-model-invocation: true
 ---
 
@@ -22,8 +22,12 @@ python3 -I -B "<GUARD>/scripts/scan.py" --demo-browser
 python3 -I -B "<GUARD>/scripts/scan.py" --parallel
 python3 -I -B "<GUARD>/scripts/scan.py" --parallel --preview
 python3 -I -B "<GUARD>/scripts/scan.py" --demo-parallel
+python3 -I -B "<GUARD>/scripts/scan.py" --egress
+python3 -I -B "<GUARD>/scripts/scan.py" --egress --preview
+python3 -I -B "<GUARD>/scripts/scan.py" --demo-egress
 ```
 
+- 외부 전송 검사 또는 `egress`는 `--egress`, 미리보기는 `--egress --preview`, `demo egress`는 `--demo-egress`다. 내장 예시만 일회용 오프라인 Chromium과 메모리 모의 수신기를 사용한다. 요청에 포함된 표식, 전송 전 차단과 테스트 수신을 구분한다. 0번은 공개용 대조값이다. TShark 집계는 선택 사항이다. 패킷 수나 이벤트만으로 본문 전달을 추정하지 않는다. 실제 외부 전송·운영 유출을 단정하지 않는다. 패킷 수집이나 원본 열람을 수행하지 않는다.
 - 병렬 검사 또는 `parallel`을 요청하면 `--parallel`을 한 번 실행한다. 미리보기에는 `--preview`를 추가한다. `demo parallel`은 `--demo-parallel`로 내장된 가상 자료만 확인한다. 플러그인이 직접 동시 실행을 관리한다. 각 검사에서 확인한 조치와 미완료 항목, 미선택 범위를 구분한다. 종료 코드 2도 확인한 차단·조치·후보를 먼저 안내한다. 자료를 직접 보충하거나 별도로 앱과 다른 스킬을 실행하지 않는다.
 - 브라우저는 신뢰하는 테스트에서 생성한 관찰 기록을 같은 빌드와 대조한다. 작업 폴더의 앱·스크립트는 실행하지 않는다. 가상 브라우저 예시만 내장 합계 화면을 일회용 오프라인 Chromium에서 실행한다. 누락된 구성요소가 있으면 미완료로 알린다.
 - 브라우저 검사에서는 빌드 파일과 브라우저 위치 수를 따로 표시하고 정상·503 오류 경로, 발견 위치와 미완료 사유를 설명한다. 대조값이 누락된 위치는 통과로 세지 않는다. 브라우저도 빌드와 같은 종료 코드를 사용한다.

@@ -44,6 +44,9 @@ claude --plugin-dir ./guard
 | `$guard:scan demo browser` | `/guard:scan demo browser` | 내장 합계 화면을 오프라인 Chromium에서 열어 정상 응답과 503 오류 경로를 비교한다. |
 | `$guard:scan browser 미리보기` | `/guard:scan browser 미리보기` | 배포 목록, 빌드 기록과 브라우저 기록의 연결만 대조한다. |
 | `$guard:scan browser` | `/guard:scan browser` | 준비된 빌드와 브라우저 기록을 대조해 일곱 위치의 전달 여부를 확인한다. |
+| `$guard:scan demo egress` | `/guard:scan demo egress` | 내장 화면이 만든 요청과 메모리 모의 수신 결과를 비교한다. |
+| `$guard:scan egress 미리보기` | `/guard:scan egress 미리보기` | 빌드·브라우저·전송 기록과 선택한 집계의 연결을 확인한다. |
+| `$guard:scan egress` | `/guard:scan egress` | [외부 전송 검사](#외부-전송-검사)로 요청, 전송 전 차단과 수신 결과를 구분한다. |
 | `$guard:init 미리보기` | `/guard:init 미리보기` | 만들 파일과 빠진 자료를 확인한다. 파일은 만들지 않는다. |
 | `$guard:init` | `/guard:init` | 새 작업 폴더에 기능 목록을 만들고 검사 범위를 확인한다. |
 | `$guard:lab` | `/guard:lab` | 자료 분리 규칙과 가상 계정 4명의 권한을 비교한다. 회원이 초대를 만들거나 회수한 계정으로 자료가 열리는 사례도 확인한다. |
@@ -94,6 +97,7 @@ python3 -I -B scripts/review.py --demo --html demo.html
 |---|---|
 | 지원하는 프로젝트 설정 파일 | [로컬 소스 검사](#로컬-소스-검사) 한 번 |
 | `build-probe.json` 또는 `browser-probe.json` | 합성 빌드를 확인한 뒤 같은 빌드의 브라우저 기록을 대조한다. 한쪽 자료가 빠지면 미완료다. |
+| `egress-probe.json` 또는 `egress-tshark.json` | 같은 브라우저 실행에 연결된 요청과 수신 기록을 대조한다. 실행 시 브라우저 기록이 2판이면 전송 기록이 빠져도 미완료로 표시한다. 미리보기에서는 파일명만 확인한다. |
 | 웹 배포·검사 기록, 키 승인 기준 | 배포 후보에 대한 웹 키·권한 검토 |
 | 기능별 승인 기준, 검사 JSON, 계정 JUnit 또는 기능 목록의 사용 선언 | 인증·권한, 문서 조회, 입력·파일·연동, 배포·공급망·운영, AI 열람·발송을 각자 대조한다. 사용 선언만 있고 근거가 없으면 미확인이다. |
 
@@ -228,6 +232,39 @@ python3 -I -B /path/to/guard/scripts/scan.py --browser --json
 **결과 해석** · `surfaces`의 각 위치에 `complete`, 경로별 `phases`, 서버용 번호 목록 `server`가 있다. 실행 실패나 관찰 누락은 빈 결과와 구분한다. 다른 위치의 관찰 결과는 보존한다. 빌드와 브라우저 어느 한쪽에서 서버용 표식을 확인하면 차단 권고다. 종료 코드는 미발견 또는 미리보기 완료 0, 발견 1, 미완료 2다. 미완료와 발견이 겹치면 차단 권고와 코드 2를 함께 반환한다.
 
 **한계** · 이 검사는 앱의 테스트가 선택한 화면과 동작만 대상으로 한다. 실제 브라우저 HTTP 캐시·쿠키, 임의의 외부 분석 SDK와 전송 완료 여부를 확인하지 않는다. 테스트 프로그램과 입력의 신뢰성은 담당자가 관리한다. 해시는 빌드 기록과 측정의 연결을 확인하며 작성자 신원이나 운영 배포 상태는 보증하지 않는다.
+
+## 외부 전송 검사
+
+**내장 예시** · [브라우저 예시 실행 준비](#브라우저-전달-경로-검사)를 마친 뒤 `guard/`에서 아래 명령을 실행한다. 실제 키와 계정, 대상 주소를 받지 않는다.
+
+```sh
+python3 -I -B scripts/scan.py --demo-egress
+```
+
+정상 응답에서는 서버용 표식이 없다. 503 오류에서는 합계 화면의 오류 보고 요청과 **메모리 모의 수신기**에서 서버용 1번이 확인된다. 종료 코드 1이 정상적인 예시 결과다. 브라우저는 오프라인이며 실제 외부 통신을 하지 않는다.
+
+| 검사 결과 | 해석 |
+|---|---|
+| 요청·수신에 공개용 0번만 있음 | 대조값은 허용한다. 실제 키 권한은 이 실험의 범위 밖이다. |
+| 서버용 번호가 든 요청을 전송 전에 차단 | 요청을 만들 때 이미 서버용 값이 들어가 배포 차단을 권고한다. 수신으로 세지 않는다. |
+| 테스트 수신기에서 서버용 번호 확인 | 해당 테스트에서 수신한 사실을 표시하고 배포 차단을 권고한다. |
+| 요청 누락, 미차단 요청의 수신 누락, 대조값 누락, 기록 충돌 | 미완료로 표시한다. 유효한 발견은 유지한다. |
+
+**기록 연결** · 신뢰하는 합성 테스트에서 [수집기](browser/probe.cjs)의 `collect(browser, receipt, fixture, { egress: true })`를 호출한다. [합계 화면 코드](browser/demo.cjs)가 예시다. 기본 브라우저 검사의 네 컨텍스트에서 정상은 `/__guard/analytics`, 503 오류는 `/__guard/errors`로 같은 테스트 출처의 POST를 한 번씩 만들고 처리가 끝날 때까지 기다린다. 본문은 16 KiB 이하 UTF-8 JSON 객체를 사용한다. 대조 실험에서는 양쪽 모두 공개용 0번만 포함한다. 일반 실험에서 `flow.blockTelemetry`가 참이면 요청을 중단한다. 나머지 전송은 메모리 수신 함수가 JSON을 읽는다. 허용 목록 밖 요청과 중복 요청은 중단하고 해당 실행은 미완료로 남긴다.
+
+반환된 `browser` 문자열을 그대로 UTF-8로 저장하고 `egress` 객체를 JSON으로 저장한다. 두 파일의 위치는 같은 실행 폴더의 `security-reports/browser-probe.json`, `security-reports/egress-probe.json`이다. 브라우저 2판은 매번 새 측정 번호를 사용한다. 원본 바이트의 SHA-256으로 직전 기록과 연결하므로 브라우저 문자열을 다시 직렬화하지 않는다. 브라우저 1판은 기존 `scan browser`로 확인할 수 있다.
+
+```sh
+python3 -I -B "$GUARD/scripts/scan.py" --egress --preview
+python3 -I -B "$GUARD/scripts/scan.py" --egress --json
+python3 -I -B "$GUARD/scripts/scan.py" --parallel
+```
+
+`egress.phases`는 정상과 오류 각각에 대해 `request`와 `receiver`의 표식 번호, 차단 여부 `blocked`, 미확인 사유 `gaps`를 표시한다. 빈 목록은 검사 후 표식 미발견, `null`은 관찰 없음이다. 빌드·브라우저 결과는 별도로 표시한다. 세 검사 중 하나라도 서버용 번호를 확인하면 차단 권고다. 종료 코드는 미발견 0, 발견 1, 하나라도 미완료면 2다. 미리보기는 자료 연결만 확인한다.
+
+**선택 사항인 Wireshark 연동** · 테스트 담당자가 해당 실행에서 관찰한 목적지별 [TShark 필드 출력](https://www.wireshark.org/docs/man-pages/tshark.html)을 집계하는 방식이다. [tshark_summary](scripts/guard_egress.py)에 전송 기록의 원본 바이트와 `analytics`, `errors`별 `frame.number` 단일 열의 바이트를 넘긴다. 대조 실험과 다른 통신은 제외하고 관찰한 프레임이 없는 열은 빈 바이트로 넘긴다. 관찰을 생략했으면 집계를 제출하지 않는다. 열마다 최대 4,096행, 64 KiB다. 반환된 개수와 연결 정보만 `security-reports/egress-tshark.json`에 저장한다.
+
+내장 수신 방식(`memory`)은 두 목적지 모두 프레임이 없어야 한다. 별도 격리 실습의 수신 기록(`isolated`)에서는 차단한 목적지에는 통신이 없고 차단하지 않은 목적지에는 통신이 있었는지만 대조한다. 프레임 개수로 요청 수, 본문이나 수신 여부를 판정하지 않는다. Guard는 TShark를 실행하거나 원본 패킷을 열지 않는다. 선택 집계가 없으면 앱 확인은 계속한다. 제출한 집계가 맞지 않으면 미완료다. 원본 요청, URL, 응답 본문과 인증정보는 제출하지 않는다.
 
 ## Guard 자체 평가
 

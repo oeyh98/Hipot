@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import guard_build  # noqa: E402
 import guard_browser  # noqa: E402
+import guard_egress  # noqa: E402
 import guard_parallel  # noqa: E402
 from guard_inputs import load, parse_json, require  # noqa: E402
 from guard_source import Inventory, WEB, sources  # noqa: E402
@@ -230,6 +231,8 @@ def main():
     mode.add_argument(
         "--demo-browser", action="store_true", help="내장 가상 앱의 오프라인 Chromium 검사"
     )
+    mode.add_argument("--egress", action="store_true", help="합성 요청과 테스트 수신 기록 대조")
+    mode.add_argument("--demo-egress", action="store_true", help="내장 합계 화면과 모의 수신기 검사")
     parser.add_argument("--preview", action="store_true", help="대상과 검사 계획만 확인")
     output = parser.add_mutually_exclusive_group()
     output.add_argument("--json", action="store_true", help="파일명과 원문을 제외한 결과")
@@ -248,6 +251,16 @@ def main():
             )
             report["guard_version"] = load(ROOT / "plugin.json")["version"]
             lines = guard_parallel.summary(report, summary)
+        elif args.egress or args.demo_egress:
+            if args.locations or (args.demo_egress and args.preview):
+                parser.error("")
+            report = (
+                guard_browser.demo(guard_egress.check)
+                if args.demo_egress
+                else guard_egress.check(preview=args.preview)
+            )
+            report["guard_version"] = load(ROOT / "plugin.json")["version"]
+            lines = guard_egress.summary(report)
         elif args.browser or args.demo_browser:
             if args.locations or (args.demo_browser and args.preview):
                 parser.error("")

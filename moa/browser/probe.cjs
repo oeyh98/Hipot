@@ -9,6 +9,8 @@ function fixture(data, variant, { control, failure }) {
   const marker = number => "GUARD_PROBE_V1_" + build.run.slice(6) + "_0" + number + "_END";
   const guide = marker(0);
   const mix = !control && variant === "mixed";
+  const blocked = !control && failure && variant === "blocked";
+  const missing = control && failure && variant === "missing";
   const api = { version: 1, guide };
   if (!control && failure && variant === "api") api.note = marker(1);
   const initial = JSON.stringify({ version: 1, label: control ? guide : "Welcome" });
@@ -27,7 +29,21 @@ function fixture(data, variant, { control, failure }) {
     initialId: "moa-initial",
     events: { analytics: "moa:analytics", errors: "moa:errors" },
     api: "/guide.json",
+    blockTelemetry: blocked,
     async act(page) {
+      // Test-only event adapter. The interactive Moa app has no telemetry endpoint.
+      const detail = control ? guide : blocked ? marker(2) : api.note || guide;
+      if (!missing) {
+        await page.evaluate(({ failure, detail }) => {
+          const key = failure ? "errors" : "analytics";
+          document.addEventListener("moa:" + key, event => {
+            window.__delivery = fetch("/__guard/" + key, {
+              method: "POST", credentials: "omit", headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ event: event.detail.event, detail }),
+            }).then(() => true, () => false);
+          }, { once: true });
+        }, { failure, detail });
+      }
       if (control) {
         await page.evaluate(async value => {
           localStorage.setItem("test", value);
@@ -48,6 +64,7 @@ function fixture(data, variant, { control, failure }) {
       await page.locator("#demo-guide summary").click();
     },
     async after(page) {
+      if (!missing && await page.evaluate(() => window.__delivery) !== !blocked) throw new Error();
       if (!control) return;
       await page.evaluate(({ name, value }) => {
         document.dispatchEvent(new CustomEvent(name, { detail: { value } }));
@@ -61,8 +78,9 @@ async function main() {
   const browser = await chromium.launch({ headless: true, timeout: 15000 });
   try {
     const results = {};
-    for (const variant of ["clean", "api", "mixed", "extra"]) {
-      results[variant] = await collect(browser, data.receipt, opts => fixture(data, variant, opts));
+    for (const variant of ["clean", "api", "mixed", "extra", "blocked", "missing"]) {
+      results[variant] = await collect(browser, data.receipt, opts => fixture(data, variant, opts),
+        { egress: true });
     }
     process.stdout.write(JSON.stringify(results));
   } finally {
