@@ -348,6 +348,10 @@ def review(directory, *, apps_mode=False, previous=None, junit_stream=None):
     deployment = load(directory / "deployment.json")
     coverage = load(directory / "coverage.json")
     scope = compare_scope(deployment, coverage)
+    require(
+        junit_stream is None or len(scope.targets) <= 1,
+        "여러 배포 대상은 표준 입력 대신 앱별 계정 검사 파일을 사용하세요.",
+    )
     incidents = read_incidents(load(directory / "incidents.json"))
     rollout = load(directory / "rollout.json")
     prior_keys = previous_secrets(deployment, incidents)

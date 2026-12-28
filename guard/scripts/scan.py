@@ -177,7 +177,7 @@ def summary(report, paths=None):
     preview = report["mode"] == "preview"
     label = "미리보기" if preview else "로컬 소스 검사"
     if "first_run" in report:
-        yield from guard_start.introduction(report)
+        yield from guard_start.introduction(report, paths)
     else:
         yield f"[Guard · {label}]"
     yield f"프로젝트 단서 · {', '.join(report['stacks']) or '미확인'}"

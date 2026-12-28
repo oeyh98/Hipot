@@ -42,6 +42,7 @@ ACTIONS = {
     "build": "scan build로 테스트 빌드의 표식 전달 여부를 확인하세요.",
     "artifacts": "이번 배포 대상과 로컬 출력 범위를 대조한 뒤 격리 빌드에서 표식 검사를 준비하세요.",
     "artifact_gap": "웹 출력 폴더의 링크·읽기 권한과 집계 한도를 확인하세요.",
+    "packages": "배포할 웹 앱과 아래 패키지별 출력 범위를 대조하세요. 공통 라이브러리는 따로 구분하세요.",
     "scope": "init 미리보기로 이 프로젝트에서 확인할 앱과 기능을 정하세요.",
 }
 
@@ -109,8 +110,9 @@ def guidance(report, inventory):
     gaps = report["gaps"]
     valid = bool(report["stacks"]) and "no_project" not in gaps
     artifacts = inventory.artifacts.report(
-        valid and any(key in gaps for key in ("limit", "link", "unreadable"))
+        inventory.traversal_limited or "link" in gaps or "unreadable" in gaps
     )
+    packages = inventory.artifacts.packages(inventory.paths)
     records = inputs() if valid else None
     if report["candidates"]:
         hits = report["findings"]
@@ -126,12 +128,14 @@ def guidance(report, inventory):
         action = "source_gap"
     elif not records and artifacts["status"] == "partial":
         action = "artifact_gap"
+    elif not records and packages["total"] > 1 and artifacts["total"]:
+        action = "packages"
     else:
         action = records or ("artifacts" if artifacts["total"] else "scope")
-    return dict(artifacts=artifacts, records=records, next_action=action)
+    return dict(artifacts=artifacts, packages=packages, records=records, next_action=action)
 
 
-def introduction(report):
+def introduction(report, paths=None):
     data = report["first_run"]
     count = report["candidates"]
     if count is None:
@@ -143,6 +147,7 @@ def introduction(report):
     yield f"[Guard · 로컬 소스 검사] {status}"
     yield "다음 행동 · " + ACTIONS[data["next_action"]]
     yield guard_artifacts.describe(data["artifacts"])
+    yield from guard_artifacts.describe_packages(data["packages"], paths)
     if data["records"]:
         yield (
             "검사 기록 · 입력 경로 확인 불가"

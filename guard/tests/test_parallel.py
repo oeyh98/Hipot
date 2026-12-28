@@ -493,6 +493,52 @@ class ParallelTests(unittest.TestCase):
         self.assertEqual(result["checks"]["web"]["key_decision"], "block")
         self.assertEqual(result["decision"], "block")
 
+    def test_multi_app_web_block_survives_omissions_and_preserves_app_review_boundary(self):
+        shutil.copytree(ROOT / "examples/multi", self.inputs, dirs_exist_ok=True)
+        result = self.cli(2)
+        self.assertEqual(result["decision"], "block")
+        self.assertIn("multi", result["gaps"])
+        self.assertIn("extra", result["gaps"])
+        self.assertIn("account", result["not_selected"])
+        rows = result["checks"]["web"]["targets"]
+        self.assertEqual([r["decision"] for r in rows], ["clear", "block", "hold", "hold"])
+        text = self.cli(2, text=True)
+        for detail in ("키 차단 · 대상 2번 관리자 웹", "빌드 불일치", "검사 기록 없음", "review apps"):
+            self.assertIn(detail, text)
+        preview = self.cli(2, "--preview")
+        self.assertNotIn("targets", preview["checks"]["web"])
+        self.assertNotIn("multi", preview["gaps"])
+        # The parallel job must not start opening untrusted nested profiles.
+        self.write("apps/20/project-scope.json", {"ignored": PRIVATE})
+        self.assertEqual(self.cli(2), result)
+
+    def test_deferred_scans_never_clear_a_target_or_suppress_a_block(self):
+        data = samples("multi")
+        (self.inputs / "gitleaks").mkdir()
+        self.write("gitleaks/1.json", {"ignored": PRIVATE})
+        for filename in ("deployment.json", "coverage.json", "key-policy.json"):
+            self.write(filename, data[filename])
+        web = self.cli(2)["checks"]["web"]
+        self.assertTrue(web["deferred_scans"])
+        self.assertEqual(web["key_decision"], "block")
+        self.assertEqual([t["decision"] for t in web["targets"]], ["hold", "block", "hold", "hold"])
+        self.assertIn("변환된 Gitleaks 자료", self.cli(2, text=True))
+        for name, key in (("deployment.json", "targets"), ("coverage.json", "results")):
+            data[name][key] = data[name][key][:1]
+            self.write(name, data[name])
+        single = self.cli(2)["checks"]["web"]
+        self.assertEqual(single["status"], "partial")
+        self.assertEqual(single["key_decision"], "hold")
+
+    def test_multi_app_deployment_does_not_claim_unsubmitted_key_checks(self):
+        data = samples("multi")["deployment.json"]
+        data["targets"][0]["app"] = PRIVATE
+        self.write("deployment.json", data)
+        result = self.cli(2)
+        self.assertEqual(result["decision"], "hold")
+        self.assertEqual([r["decision"] for r in result["checks"]["web"]["targets"]], ["missing"] * 4)
+        self.assertIn("키 미검사", self.cli(2, text=True))
+
     def test_unreadable_deployment_manifest_cannot_clear(self):
         self.write("deployment.json", {})
         self.load("accounts")

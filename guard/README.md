@@ -9,7 +9,7 @@
 ```text
 [Guard · 로컬 소스 검사] 선택한 범위에서 후보 1건
 다음 행동 · 해당 변수의 용도를 확인하세요. 서버 전용이면 공개 변수에서 분리한 뒤 scan으로 다시 확인하세요.
-웹 산출물 · 후보 2개 (JS 1개 · 소스맵 1개) · 내용과 배포 여부 미확인
+웹 산출물 · 파일 2개 (JS 1개 · 소스맵 1개) · 내용과 배포 여부 미확인
 ```
 
 첫 줄은 소스의 단서 수다. 아래 산출물 개수는 출력 폴더에서 센 파일 수다. 이름만으로 실제 노출이나 침해를 판단할 수 없다. **미검사는 후보 0건과 다르다.** 일부 미완료라면 확인된 후보와 빠진 검사를 함께 본다.
@@ -31,23 +31,24 @@ Python 3.9 이상을 사용한다. 로컬 소스 검사의 키 후보 탐지에�
 
 ### Codex CLI
 
-HQ 루트라면 먼저 `cd career/projects/sec-plugin`으로 이동한다. 배포 ZIP을 풀었다면 `.agents/`와 `guard/`가 함께 있는 폴더에서 시작한다. [Codex 로컬 마켓플레이스](https://developers.openai.com/plugins/build/plugins#add-a-marketplace-from-the-cli)로 한 번 등록한 뒤 새 세션을 연다. 설치한 플러그인은 이후 다른 작업 폴더에서도 사용할 수 있다.
+ZIP을 검사할 프로젝트 밖에 풀고 `.agents/`와 `guard/`가 함께 있는 폴더에서 시작한다. [Codex 로컬 마켓플레이스](https://developers.openai.com/plugins/build/plugins#add-a-marketplace-from-the-cli)로 한 번 등록한다. 아래 `/path/to/project`는 검사할 프로젝트의 실제 루트 경로로 바꾼다.
 
 ```sh
 codex plugin marketplace add .
 codex plugin add guard@guard-local
 codex plugin list --marketplace guard-local
-codex
+cd "/path/to/project" && codex
 ```
 
 아래 표의 명령은 **Codex 대화창**에 입력한다. [스킬 선택 메뉴](https://learn.chatgpt.com/docs/build-skills)에서 `$`를 입력한 뒤 `guard:scan`, `guard:init`, `guard:gitleaks`, `guard:review`, `guard:lab`를 선택해도 된다.
 
 ### Claude Code
 
-같은 폴더에서 [Claude Code 로컬 플러그인](https://code.claude.com/docs/en/plugins/create)으로 불러온다.
+`.agents/`와 `guard/`가 함께 있는 설치 폴더의 절대 경로를 저장한다. `/path/to/project`를 검사할 프로젝트 루트로 바꿔 [Claude Code 로컬 플러그인](https://code.claude.com/docs/en/plugins/create)으로 불러온다.
 
 ```sh
-claude --plugin-dir ./guard
+GUARD_HOME="$PWD"
+cd "/path/to/project" && claude --plugin-dir "$GUARD_HOME/guard"
 ```
 
 ### 실행 예시
@@ -166,7 +167,9 @@ JSON의 `checks`에서 작업별 결과, `incomplete`에서 미완료 항목, `g
 | 1 | 선택된 검사를 마쳤고 확인할 문제나 후보가 있음 |
 | 2 | 검사 누락, 입력 오류, 실행 실패 또는 대상 불일치. 확인된 차단·조치도 함께 살펴본다. |
 
-한 번에 앱·환경·빌드 한 조합을 대상으로 한다. 여러 앱, 변환한 Gitleaks 자료, 기존 감사 이슈가 있으면 별도 `review`가 필요하다. 사고 종결·이력 비교·배포 승인과 계정 CI 판정은 기존 [검토와 저장](#저장과-검증), [계정 CI](#계정-회귀-검사와-ci)에서 각각 확인한다. 병렬 검사는 작업 폴더에 보고서를 만들지 않는다.
+여러 배포 대상의 웹 키·권한 기록은 앱·환경과 빌드를 대조하고 대상별로 표시한다. `checks.web.targets`에서 `block`은 차단, `hold`는 보류, `clear`는 해당 제출 범위에서 기준 충족, `missing`은 키 자료 미검사를 뜻한다. 예를 들어 관리자 웹에서 서버용 값이 확인되면 다른 앱에 기록이 빠졌어도 차단 권고를 유지한다. 앱별 하위 폴더는 병렬 검사에서 열지 않는다. 여러 대상이면 `gaps`에 `multi`를 기록하고 종료 2로 남긴다. `apps/`에 준비한 자료는 [여러 앱 통합 검토](#여러-앱-통합-검토)로, 최상위에만 있는 기능 자료는 일반 `review`로 확인한다.
+
+변환된 Gitleaks 자료가 있으면 병렬 검사에서는 별도 대조가 필요하다. 웹 작업의 `deferred_scans`가 참이면 기준 충족 판정을 보류하고 확인된 차단은 유지한다. 기존 감사 지적, 사고 종결·이력 비교·배포 승인과 계정 CI 판정은 [검토와 저장](#저장과-검증), [계정 CI](#계정-회귀-검사와-ci)에서 각각 확인한다. 병렬 검사는 작업 폴더에 보고서를 만들지 않는다.
 
 ## 로컬 소스 검사
 
@@ -200,6 +203,17 @@ python3 -I -B /path/to/guard/scripts/scan.py --locations
 [산출물 집계](scripts/guard_artifacts.py)는 루트와 하위 폴더 중 일반 파일인 `package.json` 또는 `pnpm-workspace.yaml`이 있는 곳의 `dist`, `build`, `out`, `.next/static`, `.output/public`을 대상으로 한다. JS·HTML·CSS·JSON·소스맵·압축본(gz, br)을 물리 파일별로 센다. 숨김 항목, node_modules, vendor를 제외한다. 파일을 열거나 압축을 풀지 않는다. 서버 전용 파일이 섞이거나 예전 출력이 남을 수 있다. 이것만으로 어떤 앱이나 배포에 들어갔는지 확정할 수 없다.
 
 모든 출력 폴더를 합쳐 항목 1만 개, 출력 폴더 아래 12단계까지만 집계한다. 링크·특수 파일·한도 초과·접근 실패가 있으면 부분 집계로 표시한다. 기본 실행의 `--json`에서 `first_run.artifacts.status`는 집계(`counted`), 부분(`partial`), 대상 없음(`skipped`)을 구분한다. `counts`와 `total`은 발견한 파일 수다. 미수행이면 `total`은 `null`이다.
+
+**여러 패키지가 있는 프로젝트**에서는 같은 폴더의 설정 파일 두 개를 패키지 한 곳으로 센다. 일반 출력과 JSON은 패키지명과 경로를 감춘다. `first_run.packages`에는 확인한 패키지 수(`total`), 상태별 수(`states`), 최대 200곳의 상세(`rows`)와 생략한 수(`omitted`)가 있다. `manifest`는 이번 소스 검사에서 선택한 설정 파일의 번호이며 대상을 읽을 수 없으면 `null`이다. 기본 화면은 부분 집계와 출력 파일이 있는 패키지를 우선해 최대 8곳을 표시한다. 로컬 터미널의 `--locations`는 상세에 남은 패키지의 상대 경로를 함께 표시한다. 해당 출력은 공유하지 않는다.
+
+| 상태 | 확인한 범위 |
+|---|---|
+| `observed` | 기본 폴더에서 대상 파일을 한 개 이상 집계했고 집계 중 누락이 없었다. |
+| `empty` | 기본 폴더가 있지만 대상 형식을 찾지 못했다. |
+| `absent` | 기본 출력 폴더를 찾지 못했다. |
+| `partial` | 링크, 읽기 오류 또는 탐색 한도 때문에 일부만 집계했다. 발견한 파일 수는 전체 합계에 포함한다. |
+
+패키지 번호는 이번 실행에만 유효하다. 루트 설정과 공통 라이브러리도 포함될 수 있다. 배포 앱·환경과의 대응은 프로젝트 담당자가 확인한다. 출력이 없는 패키지를 보안 문제로 판단하지 않는다.
 
 [다음 행동](scripts/guard_start.py)은 `security-reports/` 바로 아래의 알려진 입력에 한해 이름과 파일 종류를 확인한다. `first_run.records`는 해당 자료에 맞춘 안내 코드이고 `first_run.next_action`은 최종 추천 코드다. 본문과 빌드 일치 여부는 지정한 검토에서 확인한다. 자료의 진위는 별도 확인이 필요하다. 집계와 입력 안내는 소스 검사 종료 코드에 영향을 주지 않는다.
 

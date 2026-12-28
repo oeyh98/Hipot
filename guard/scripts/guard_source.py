@@ -79,6 +79,7 @@ MAX_DEPTH = 24
 @dataclass
 class Inventory:
     artifacts: Optional[Artifacts] = None
+    traversal_limited: bool = False
     stacks: set = field(default_factory=set)
     paths: list = field(default_factory=list)
     gaps: Counter = field(default_factory=Counter)
@@ -156,6 +157,7 @@ def sources(inventory, *, preview=False):
             names = sorted(e.name for e in islice(entries, remaining + 1))
         if len(names) > remaining:
             inventory.gaps["limit"] += 1
+            inventory.traversal_limited = True
             inventory.entries = MAX_ENTRIES
             return
         inventory.entries += len(names)
@@ -165,7 +167,7 @@ def sources(inventory, *, preview=False):
                 inventory.gaps["no_project"] += 1
                 return
         if inventory.artifacts is not None:
-            inventory.artifacts.inspect(directory, names)
+            inventory.artifacts.inspect(directory, names, parent)
         for name in names:
             if name.startswith(".") or name.lower() in EXCLUDED:
                 inventory.excluded["ignored"] += 1
@@ -179,6 +181,7 @@ def sources(inventory, *, preview=False):
                 if stat.S_ISDIR(info.st_mode):
                     if depth >= MAX_DEPTH or inventory.entries >= MAX_ENTRIES:
                         inventory.gaps["limit"] += 1
+                        inventory.traversal_limited = True
                         continue
                     child = os.open(name, flags, dir_fd=directory)
                     try:

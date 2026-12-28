@@ -11,6 +11,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import guard_artifacts as artifacts  # noqa: E402
+import guard_source as source  # noqa: E402
 import guard_start as start  # noqa: E402
 import scan  # noqa: E402
 from test_scan import FRONT, PRIVATE  # noqa: E402
@@ -134,6 +135,90 @@ class StartTests(unittest.TestCase):
         self.assertIn("내용과 배포 여부 미확인", output)
         self.assertIn("review ci accounts", output)
         self.assertEqual(data["candidates"], 0)
+
+    def test_package_counts_separate_libraries_empty_output_and_local_paths(self):
+        self.put("pnpm-workspace.yaml", "packages: []")
+        self.put("apps/" + PRIVATE + "/package.json", "{}")
+        self.put("apps/" + PRIVATE + "/dist/nested/chunk.js")
+        self.put("apps/" + PRIVATE + "/.next/static/a.js.map")
+        self.put("apps/other/package.json", "{}")
+        self.put("apps/other/out/icon.png")
+        data, text, paths = self.result()
+        groups = data["first_run"]["packages"]
+        self.assertEqual(groups["states"], {"observed": 1, "empty": 1, "absent": 1})
+        self.assertEqual(groups["total"], 3)
+        self.assertEqual(data["first_run"]["next_action"], "packages")
+        self.assertIn("공통 라이브러리", text)
+        self.assertIn("배포 앱과의 연결은 미확인", text)
+        self.assertNotIn("apps/other", text)
+        self.assertIn(PRIVATE, "\n".join(scan.summary(data, paths)))
+        observed = next(row for row in groups["rows"] if row["state"] == "observed")
+        self.assertEqual(observed["counts"], {"js": 1, "map": 1})
+        self.assertEqual(observed["directories"], 2)
+        self.assertEqual(paths[observed["manifest"] - 1], Path("apps", PRIVATE, "package.json"))
+
+    def test_output_beyond_console_limit_is_prioritized_and_locations_are_local(self):
+        for n in range(12):
+            self.put(f"lib{n}/package.json", "{}")
+        self.assertEqual(self.result()[0]["first_run"]["next_action"], "scope")
+        self.put("web/package.json", "{}")
+        self.put("web/dist/page.html")
+        report, output, _ = self.result()
+        self.assertEqual(report["first_run"]["packages"]["total"], 14)
+        self.assertIn("패키지 14번", output)
+        self.assertIn("상세 생략 6곳", output)
+        self.assertIn("--locations", output)
+
+    def test_large_source_only_does_not_invalidate_metadata(self):
+        self.put("large.js")
+        self.put("dist/page.js")
+        with patch.object(source, "MAX_FILE", 3):
+            data, _, _ = self.result(2)
+        self.assertEqual(data["first_run"]["artifacts"]["status"], "counted")
+        self.assertEqual(data["first_run"]["next_action"], "source_gap")
+
+    def test_package_gaps_do_not_erase_other_packages_or_counts(self):
+        for n in ("a", "b", "c"):
+            self.put(f"{n}/package.json", "{}")
+            self.put(f"{n}/dist/output.html")
+        for n in ("a", "b"):
+            Path(f"{n}/dist/link").symlink_to("../")
+        data, _, _ = self.result()
+        info = data["first_run"]
+        self.assertEqual(info["packages"]["states"], dict(absent=1, partial=2, observed=1))
+        self.assertEqual(info["artifacts"]["total"], 3)
+        self.assertEqual(info["artifacts"]["status"], "partial")
+        self.assertEqual(info["next_action"], "artifact_gap")
+
+    def test_many_packages_share_budgets_and_limit_only_the_details(self):
+        for n in range(6):
+            self.put(f"site{n}/package.json", "{}")
+            self.put(f"site{n}/out/page.html")
+        with (
+            patch.object(artifacts, "LIMIT", 4),
+            patch.object(artifacts, "MAX_ROWS", 3),
+            patch.object(artifacts, "DISPLAY_ROWS", 2),
+        ):
+            data, text, paths = self.result()
+        packages = data["first_run"]["packages"]
+        self.assertEqual(packages["total"], 7)
+        self.assertEqual(packages["states"], dict(absent=1, observed=4, partial=2))
+        self.assertEqual(packages["omitted"], 4)
+        self.assertEqual(len(packages["rows"]), 3)
+        self.assertIn("상세 생략 5곳", text)
+        self.assertIn("상세 생략 4곳", "\n".join(scan.summary(data, paths)))
+        self.assertEqual(data["first_run"]["artifacts"]["counts"], {"html": 4})
+
+    def test_limits_before_stack_identification_do_not_look_complete(self):
+        self.put("dist/site.js")
+        self.put("app/package.json", "{}")
+        self.put("app/dist/other.js")
+        with patch.object(source, "MAX_FILE", 1), patch.object(source, "MAX_DEPTH", 0):
+            data, text, _ = self.result(2)
+        self.assertEqual(data["stacks"], [])
+        self.assertEqual(data["first_run"]["artifacts"]["status"], "partial")
+        self.assertIsNone(data["first_run"]["packages"]["rows"][0]["manifest"])
+        self.assertIn("부분 집계", text)
 
     def test_links_pipes_and_hard_links_cannot_claim_complete(self):
         self.put("out/a.html")

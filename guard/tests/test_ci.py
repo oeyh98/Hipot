@@ -143,6 +143,9 @@ class CITests(unittest.TestCase):
         self.files["account-checks.json"] = samples("project")["account-checks.json"]
         self.run_gate(2, xml=False, flags=flags, stdin=valid)
         self.files.pop("account-checks.json")
+        self.files["deployment.json"] = samples("multi")["deployment.json"]
+        self.run_gate(2, xml=False, flags=flags, stdin=valid)
+        self.files.pop("deployment.json")
         self.files["apps/example/account-policy.json"] = self.files["account-policy.json"]
         self.run_gate(2, xml=False, flags=flags, stdin=valid)
 

@@ -62,7 +62,7 @@ LABELS = {
     "fix": "보호 조치 수정",
     "restore": "정상 기능 복구",
     "conflict": "기록 충돌",
-    "unknown": "사용 확인",
+    "unknown": "사용 여부 확인 필요",
     "pending": "미검사",
     "planned": "검사 예정",
     "missing": "증빙 보완",

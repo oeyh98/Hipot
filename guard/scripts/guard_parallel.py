@@ -12,6 +12,7 @@ import guard_build as build
 import guard_egress as egress
 import guard_impact
 from guard_apps import APP_FILES, NAMES, assess_feature
+from guard_apps import WEB as WEB_STATES
 from guard_ci import JUNIT, parse_junit
 from guard_evidence import AREA_LABELS, OUTCOMES
 from guard_followup import compare_rollout, previous_secrets, read_incidents
@@ -87,6 +88,7 @@ GAPS = {
     "reports": "검사 기록 폴더 확인 불가",
     "extra": "별도 review가 필요한 자료 포함",
     "scope": "기능 목록 또는 배포 대상 확인 필요",
+    "multi": "배포 대상이 여러 개입니다. 최상위 기능 자료는 review로, 앱별 폴더는 review apps로 확인하세요.",
     "targets": "여러 대상의 기록이 섞임 · 앱별 review 필요",
     "changed": "검사 중 제출 자료 변경 · 새 실행 필요",
     "empty": "지원하는 설정 파일 또는 검사 기록 없음",
@@ -206,12 +208,30 @@ def submitted(fd, names, deployment, inventory, name):
         inputs = read_web(deployment, coverage, read("key-policy.json"))
         prior = previous_secrets(deployment, read_incidents(read("incidents.json")))
         keys = assess_web(scope, inputs, prior)
+        details = {}
+        deferred = "gitleaks" in names
+        if deferred:
+            details["deferred_scans"] = True
+
+        def web_decision(value):
+            # A converted report could change an otherwise clear target.
+            return "hold" if deferred and value == "clear" else value
+
+        if len(scope.targets) > 1:
+            details["targets"] = [
+                dict(
+                    number=check.number,
+                    scope=check.describe(),
+                    decision=web_decision(keys.targets[check.number - 1]) if keys else "missing",
+                )
+                for check in scope.targets
+            ]
         if not keys:
-            return result("missing"), None
+            return result("missing", **details), None
         decision = "block" if keys.decision == "block" else None
         status = (
             "partial"
-            if keys.decision == "hold" or keys.gaps or scope.state != "complete"
+            if deferred or keys.decision == "hold" or keys.gaps or scope.state != "complete"
             else "complete"
         )
         if inventory and inventory["features"].get("web") != "used" and status == "complete":
@@ -220,8 +240,9 @@ def submitted(fd, names, deployment, inventory, name):
             status,
             decision,
             findings=len(keys.findings),
-            key_decision=keys.decision,
+            key_decision=web_decision(keys.decision),
             impacts=guard_impact.analyze(scope, inputs, keys),
+            **details,
         ), None
 
     policy = read(name + "-policy.json")
@@ -313,8 +334,13 @@ def collect(root, fd, files, scan, preview, gaps):
         try:
             deployment = build.metadata(fd, "deployment.json")
             project, rows = read_records(deployment, inventory=True)
-            require(len(rows) == 1, "target")
-            targets.add(identity(dict(rows[0], project=project)))
+            require(rows, "target")
+            if len(rows) > 1:
+                # Web coverage binds every target separately. Nested feature reports
+                # still belong to review --apps and are never read by this worker.
+                gaps.add("multi")
+            else:
+                targets.add(identity(dict(rows[0], project=project)))
         except (OSError, ValueError):
             gaps.add("scope")
             deployment = None
@@ -434,6 +460,11 @@ def summary(report, source_summary):
             info = row["access_coverage"]
             message += f" · 권한·세션 판정 가능 {info['checked']}/{info['required']}건"
         yield message
+        if name == "web" and row.get("deferred_scans"):
+            yield "  변환된 Gitleaks 자료는 review에서 확인하세요. 대조 전까지 충족 판정을 보류합니다."
+        if name == "web" and "targets" in row:
+            for target in row["targets"]:
+                yield f"  {WEB_STATES[target['decision']]} · {target['scope']}"
         if name == "web" and row.get("impacts"):
             for line in guard_impact.lines(row["impacts"]):
                 yield "  " + line

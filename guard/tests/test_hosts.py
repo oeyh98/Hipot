@@ -335,7 +335,7 @@ class HostTests(unittest.TestCase):
                             self.assertIn("01 비밀키·자격증명 · 미검사", output)
                             self.assertIn("02 인증·세션 · 보호 조치 수정", output)
                             self.assertIn("03 권한·고객사 격리 · 제출 기준 충족", output)
-                            self.assertIn("11 AI·에이전트 · 사용 확인", output)
+                            self.assertIn("11 AI·에이전트 · 사용 여부 확인 필요", output)
                         elif "--demo-ai" in args:
                             self.assertIn("[가상 예시]", output)
                             self.assertIn("모델 입력에 타사 문서 1건", output)
