@@ -1,0 +1,36 @@
+{
+  "project": "demo-scan",
+  "keys": [
+    {
+      "ref": "demo-source",
+      "purpose": "server"
+    },
+    {
+      "ref": "demo-backend",
+      "purpose": "server"
+    },
+    {
+      "ref": "demo-public",
+      "purpose": "public",
+      "state": "current",
+      "allowed": [
+        {
+          "app": "customer",
+          "environment": "production",
+          "api": "catalog",
+          "operation": "read",
+          "data": "public"
+        }
+      ],
+      "granted": [
+        {
+          "app": "customer",
+          "environment": "production",
+          "api": "catalog",
+          "operation": "read",
+          "data": "public"
+        }
+      ]
+    }
+  ]
+}

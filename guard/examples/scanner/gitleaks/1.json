@@ -1,0 +1,16 @@
+{
+  "project": "demo-scan",
+  "app": "customer",
+  "environment": "production",
+  "build": 42,
+  "artifact": "demo-web-42",
+  "source": "demo-ci",
+  "run": "ci-42",
+  "rule_version": 1,
+  "surface": "source",
+  "hits": [
+    {
+      "ref": "demo-source"
+    }
+  ]
+}

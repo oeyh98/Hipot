@@ -1,0 +1,24 @@
+{
+  "project": "demo-scan",
+  "targets": [
+    {
+      "app": "customer",
+      "environment": "production",
+      "build": 42,
+      "artifact": "demo-web-42",
+      "source": "demo-ci",
+      "run": "ci-42",
+      "rule_version": 1,
+      "files": [
+        {
+          "id": "entry",
+          "kind": "js"
+        },
+        {
+          "id": "lazy",
+          "kind": "chunk"
+        }
+      ]
+    }
+  ]
+}

@@ -178,6 +178,8 @@ def assess_apps(directory, deployment, coverage, rollout, scope, keys, followup)
     submissions, gaps = defaultdict(list), []
     if scope.unmatched:
         gaps.append(f"배포 목록 밖의 웹 검사 기록 {len(scope.unmatched)}건을 대조하세요.")
+    if keys and any(scan["target"] is None for scan in keys.scans):
+        gaps.append("배포 대상에 연결되지 않은 Gitleaks 보고서를 대조하세요.")
     if followup.rollout.state == "unverified":
         gaps.append("배포 후 기록이 일치하지 않습니다. 배포 대조 결과를 확인하세요.")
     open_cases = sum(item.state == "open" for item in followup.incidents)

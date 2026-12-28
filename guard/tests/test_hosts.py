@@ -19,7 +19,7 @@ class HostTests(unittest.TestCase):
         self.assertEqual(codex["name"], "guard")
         for key in ("name", "version", "description"):
             self.assertEqual(codex[key], claude[key])
-        for name in ("init", "lab"):
+        for name in ("init", "lab", "gitleaks"):
             skill = ROOT / "skills" / name
             self.assertIn(
                 "disable-model-invocation: true", (skill / "SKILL.md").read_text(encoding="utf-8")
@@ -52,6 +52,31 @@ class HostTests(unittest.TestCase):
             self.assertIn("초기 설정 완료", run(command.replace(" --preview", "")))
             self.assertIn("12개 영역", run(review))
 
+    def test_gitleaks_skill_commands_accept_only_redacted_input(self):
+        doc = (ROOT / "skills/gitleaks/SKILL.md").read_text(encoding="utf-8")
+        convert, review = re.findall(r"^python3 .+$", doc, re.MULTILINE)
+        with TemporaryDirectory(prefix="guard local ") as temp:
+            folder = Path(temp) / "security-reports"
+            folder.mkdir()
+            for original in (ROOT / "examples/scanner").glob("*.json"):
+                (folder / original.name).write_bytes(original.read_bytes())
+            raw = Path(temp) / "local report.json"
+            raw.write_text(
+                json.dumps([dict(Secret="REDACTED", RuleID="toy", File="test.js", StartLine=1)])
+            )
+
+            def run(line):
+                args = [
+                    arg.replace("<GUARD>", str(ROOT)).replace("<REPORT>", str(raw))
+                    for arg in shlex.split(line)[1:]
+                ]
+                return subprocess.check_output([sys.executable, *args], cwd=temp, text=True, timeout=10)
+
+            self.assertIn("미리보기", run(convert))
+            self.assertFalse((folder / "gitleaks").exists())
+            self.assertIn("변환 완료", run(convert.replace(" --preview", "")))
+            self.assertIn("배포 차단", run(review))
+
     def test_shared_commands(self):
         with TemporaryDirectory(prefix="guard work ") as temp:
             work = Path(temp)
@@ -61,7 +86,7 @@ class HostTests(unittest.TestCase):
             multiple = work / "multi" / "security-reports"
             multiple.mkdir(parents=True)
             (multiple / "deployment.json").write_bytes((ROOT / "examples/deployment.json").read_bytes())
-            for name, count in (("lab", 1), ("review", 22)):
+            for name, count in (("lab", 1), ("review", 24)):
                 doc = (ROOT / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
                 commands = re.findall(r"^python3 .+$", doc, re.MULTILINE)
                 self.assertEqual(len(commands), count)
@@ -105,6 +130,13 @@ class HostTests(unittest.TestCase):
                         elif "--apps" in args:
                             self.assertIn("기능 목록 연결 0/3", output)
                             self.assertNotIn("[가상 예시]", output)
+                        elif "--demo-gitleaks" in args:
+                            self.assertIn("[가상 예시]", output)
+                            self.assertIn("Gitleaks 보고서 2번", output)
+                            self.assertIn("배포 파일(지연 로딩 청크)", output)
+                            self.assertIn("키 1번 · 보류", output)
+                            self.assertIn("키 2번 · 차단", output)
+                            self.assertIn("키 3번 · 허용", output)
                         elif "--demo-apps" in args:
                             self.assertIn("[가상 예시]", output)
                             self.assertIn("기능 목록 연결 2/4 · 웹 파일 확인 2/4", output)
@@ -146,4 +178,4 @@ class HostTests(unittest.TestCase):
                             self.assertIn("외부 감사 0건", output)
                             self.assertIn("전체 범위 미확정", output)
             for file in ("report.html", "ledger.json"):
-                self.assertEqual(len(list((work / "data").glob("review-*/" + file))), 11)
+                self.assertEqual(len(list((work / "data").glob("review-*/" + file))), 12)

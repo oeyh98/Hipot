@@ -2,6 +2,8 @@
 
 from dataclasses import dataclass
 
+from guard_gitleaks import scan_summary
+
 PURPOSE = {"server": "서버 전용", "public": "공개용", "unknown": "용도 미확인"}
 USAGE = {
     "unknown": "악용 여부 미확인",
@@ -39,6 +41,7 @@ class KeyReview:
     findings: list
     gaps: list
     targets: list
+    scans: list
 
     def summary(self):
         lines = [HEADLINES[self.decision]]
@@ -47,6 +50,9 @@ class KeyReview:
                 "공개 경로에서 서버 전용 값을 제거하고 새 빌드를 검사하세요. 이미 공개했다면 사고 대응을 시작하세요."
             )
         lines.extend(item.describe() for item in self.findings if item.decision != "allowed")
+        if self.scans:
+            lines.extend(scan_summary(scan) for scan in self.scans)
+            lines.append("Gitleaks의 발견 건수만으로 파일·브라우저 검사를 완료할 수 없습니다.")
         lines.extend(self.gaps)
         if self.gaps:
             lines.append("누락된 검사 근거를 보완하세요.")
@@ -100,7 +106,7 @@ def assess_key(target, app_label, number, observation, policy, prior_targets):
     else:
         reasons.append("소유자가 키 참조 번호와 발급 용도를 확인하세요.")
     if observation.unlisted:
-        reasons.append("배포 목록 밖에서 발견 · 실제 배포 포함 여부와 파일 목록을 대조하세요.")
+        reasons.append("배포 파일 연결 미확인 · 실제 배포 포함 여부와 파일 목록을 대조하세요.")
     if usage == "confirmed_abuse":
         if decision != "block":
             decision = "hold"
@@ -128,8 +134,11 @@ def decision_for(findings, gaps):
 def assess_web(scope, inputs, previous_secrets):
     if inputs is None:
         return None
-    targets, policies, input_gaps = inputs
+    targets, policies, input_gaps, scans = inputs
     gaps = list(input_gaps)
+    for scan in scans:
+        if scan["target"] is None:
+            gaps.append(f"Gitleaks 보고서 {scan['report']}번 · 배포 목록과 대조하세요.")
     if scope.state != "complete":
         gaps.append("배포 파일 검사 범위 미확정")
     findings, decisions = [], []
@@ -139,8 +148,10 @@ def assess_web(scope, inputs, previous_secrets):
         app_label = check.app
         first = len(findings)
         if not target.matched:
-            gaps.append(f"대상 {target.number}번 {app_label} · 이번 빌드와 일치하는 키 검사 기록 없음")
-        elif target.gaps:
+            gaps.append(
+                f"대상 {target.number}번 {app_label} · 이번 빌드와 일치하는 coverage.json 기록 없음"
+            )
+        if target.gaps:
             gaps.append(f"대상 {target.number}번 {app_label} · " + ", ".join(target.gaps))
         for ref, observation in target.observations.items():
             number = numbers.setdefault(ref, len(numbers) + 1)
@@ -153,4 +164,4 @@ def assess_web(scope, inputs, previous_secrets):
         incomplete = input_gaps or check.gaps or target.gaps or not target.matched
         decisions.append(decision_for(findings[first:], incomplete))
     findings.sort(key=lambda item: PRIORITY.index(item.decision))
-    return KeyReview(decision_for(findings, gaps), findings, gaps, decisions)
+    return KeyReview(decision_for(findings, gaps), findings, gaps, decisions, scans)

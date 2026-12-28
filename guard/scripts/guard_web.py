@@ -3,6 +3,7 @@
 from collections import Counter
 from dataclasses import dataclass, field
 
+from guard_gitleaks import attach_scans
 from guard_inputs import choice, identifier, require
 from guard_scope import ENVIRONMENTS, KINDS, binding_gaps
 
@@ -113,7 +114,7 @@ def validate_refs(refs, where):
         identifier({"ref": ref}, "ref", where)
 
 
-def read_web(deployment, coverage, policy_data):
+def read_web(deployment, coverage, policy_data, scans=()):
     """Bind observations to the same release as the file coverage, even on partial runs."""
     project = (deployment or {}).get("project")
     owner_project, policies = read_policies(policy_data)
@@ -168,9 +169,9 @@ def read_web(deployment, coverage, policy_data):
             else:
                 target.record(item["refs"], f"배포 파일({kind})", True)
         target.gaps.extend(f"{kind} 키 검사 미제출 {count}건" for kind, count in missing.items())
-    if not enabled:
+    if not enabled and not scans:
         return None
     gaps = []
     if policy_data is not None and owner_project != project:
         gaps.append("키 소유자 자료의 프로젝트 불일치")
-    return targets, policies, gaps
+    return targets, policies, gaps, attach_scans(scans, project, by_app)

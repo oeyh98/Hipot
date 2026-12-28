@@ -1,6 +1,6 @@
 ---
 name: review
-description: 여러 앱의 배포 차단 사유와 앱별 조치 우선순위를 비교한다. 프로젝트 기능 목록으로 12개 보안 영역의 적용 여부와 검사 누락을 확인한다. 제출된 회원 가입·로그인, 고객사별 관리자와 회원의 접근, 견적서 조회와 파일 공유, AI 문서 접근과 외부 발송 승인, 공개 입력, 웹훅·OAuth 연동, 웹 키와 사고 조치, 배포 환경과 공급망, 사용량 한도와 보안 알림 증빙을 검토한다. 보안 보고서 정리와 재점검에 사용한다.
+description: 여러 앱의 배포 차단 사유와 앱별 조치 우선순위를 비교한다. 프로젝트 기능 목록으로 12개 보안 영역의 적용 여부와 검사 누락을 확인한다. 제출된 회원 가입·로그인, 고객사별 관리자와 회원의 접근, 견적서 조회와 파일 공유, AI 문서 접근과 외부 발송 승인, 공개 입력, 웹훅·OAuth 연동, Gitleaks 변환 결과, 웹 키와 사고 조치, 배포 환경과 공급망, 사용량 한도와 보안 알림 증빙을 검토한다. 보안 보고서 정리와 재점검에 사용한다.
 ---
 
 # 보안 조치 검토
@@ -16,7 +16,7 @@ description: 여러 앱의 배포 차단 사유와 앱별 조치 우선순위를
 
 설치 경로를 확인할 수 없으면 중단한다. 작업 폴더에서 동명의 스크립트를 찾지 않는다. 저장 권한이 없을 때 임의로 고객 저장소에 쓰지 않는다.
 
-1. 현재 작업 폴더에서 아래 명령 중 하나만 실행한다. 기본은 첫 번째다. 여러 앱의 통합 검토를 요청하면 `--apps`를 사용한다. 가상 예시는 `demo`(웹 키), `demo fix`(수정 배포), `demo document`(조회), `demo accounts`(가입·로그인 및 관리자), `demo sharing`(입력·파일·연동), `demo operations`(배포·공급망·한도·알림), `demo ai`(AI 요약·발송 승인), `demo project`(프로젝트 기능별 검사 범위), `demo apps`(여러 앱 비교)에 맞는 플래그를 고른다. 저장을 명시적으로 요청한 경우에만 `--save-to`가 있는 명령을 고른다. 보고서 원문을 모델로 가져오거나 네트워크 요청, 코드 검색, 외부 테스트 실행, 고객 파일 수정은 하지 않는다.
+1. 현재 작업 폴더에서 아래 명령 중 하나만 실행한다. 기본은 첫 번째다. 여러 앱의 통합 검토를 요청하면 `--apps`를 사용한다. 가상 예시는 `demo`(웹 키), `demo fix`(수정 배포), `demo document`(조회), `demo accounts`(가입·로그인 및 관리자), `demo sharing`(입력·파일·연동), `demo operations`(배포·공급망·한도·알림), `demo ai`(AI 요약·발송 승인), `demo project`(프로젝트 기능별 검사 범위), `demo apps`(여러 앱 비교), `demo gitleaks`(소스·빌드 발견 기록)에 맞는 플래그를 고른다. 저장을 명시적으로 요청한 경우에만 `--save-to`가 있는 명령을 고른다. 보고서 원문을 모델로 가져오거나 네트워크 요청, 코드 검색, 외부 테스트 실행, 고객 파일 수정은 하지 않는다.
 
 ```sh
 python3 -I -B "<GUARD>/scripts/review.py"
@@ -29,6 +29,7 @@ python3 -I -B "<GUARD>/scripts/review.py" --demo-operations
 python3 -I -B "<GUARD>/scripts/review.py" --demo-ai
 python3 -I -B "<GUARD>/scripts/review.py" --demo-project
 python3 -I -B "<GUARD>/scripts/review.py" --demo-apps
+python3 -I -B "<GUARD>/scripts/review.py" --demo-gitleaks
 python3 -I -B "<GUARD>/scripts/review.py" --apps
 python3 -I -B "<GUARD>/scripts/review.py" --save-to "<DATA>"
 python3 -I -B "<GUARD>/scripts/review.py" --demo --save-to "<DATA>"
@@ -40,6 +41,7 @@ python3 -I -B "<GUARD>/scripts/review.py" --demo-operations --save-to "<DATA>"
 python3 -I -B "<GUARD>/scripts/review.py" --demo-ai --save-to "<DATA>"
 python3 -I -B "<GUARD>/scripts/review.py" --demo-project --save-to "<DATA>"
 python3 -I -B "<GUARD>/scripts/review.py" --demo-apps --save-to "<DATA>"
+python3 -I -B "<GUARD>/scripts/review.py" --demo-gitleaks --save-to "<DATA>"
 python3 -I -B "<GUARD>/scripts/review.py" --apps --save-to "<DATA>"
 ```
 
@@ -49,7 +51,7 @@ python3 -I -B "<GUARD>/scripts/review.py" --apps --save-to "<DATA>"
 5. 입력·공유·연동 검토는 `sharing-policy.json`과 `sharing-checks.json`을 받는다. 미사용 근거가 없는 항목을 임의로 제외하지 않는다.
 6. 운영 검토는 `operations-policy.json`과 `operations-checks.json`을 받는다. 배포본과 승인 권한, 구성요소와 패치, 한도 설정과 실제 시험 결과, 담당자 수신 및 후속 조치를 나눠 설명한다. 배포 원문이나 감사 로그 원문을 요청하지 않는다. 웹 키와 운영 검토의 결론은 각각 해당 범위에 한정한다.
 7. AI 검토는 `ai-policy.json`과 `ai-checks.json`을 받는다. 검색 결과·모델 입력·최종 답변을 구분한다. 요약 중 차단된 호출, 승인 후 실제 발송, 기록 누락을 분리하고 승인 범위와 다른 발송을 알린다. 원문, 프롬프트, 수신자 주소는 요청하지 않는다. 모델 호출이나 발송을 직접 실행하지 않는다.
-8. 웹 키 검토에서는 차단을 먼저 설명하고 보류 근거도 남긴다. 배포 후보 권고, 배포 후 대조(`rollout.json`), 기존 사고 조치(`incidents.json`)를 구분한다. 파일 검사만으로 키 노출을 판단하지 않는다. 초과 권한으로 악용 여부를 추정하지 않는다. ‘종결 검토 가능’에는 담당자 승인이 남아 있다. 기록이 없거나 사라졌다고 해결로 보지 않는다. 배포 목록 밖에서 키가 발견되면 실제 배포 포함 여부가 미확인임을 알린다. 이력에만 남은 키의 악용 확인도 보류 사유로 전달한다.
+8. 웹 키 검토에서는 차단을 먼저 설명하고 보류 근거도 남긴다. 배포 후보 권고, 배포 후 대조(`rollout.json`), 기존 사고 조치(`incidents.json`)를 구분한다. 파일 검사만으로 키 노출을 판단하지 않는다. 초과 권한으로 악용 여부를 추정하지 않는다. ‘종결 검토 가능’에는 담당자 승인이 남아 있다. 기록이 없거나 사라졌다고 해결로 보지 않는다. 배포 목록 밖에서 키가 발견되면 실제 배포 포함 여부가 미확인임을 알린다. 이력에만 남은 키의 악용 확인도 보류 사유로 전달한다. Gitleaks는 변환된 보고서 번호와 발견 건수, 실행 정보 일치 여부를 설명한다. 발견 0건도 전체 검사 완료를 뜻하지 않는다. 원본은 읽지 않는다.
 9. 프로젝트 범위는 `project-scope.json`만으로도 검토한다. 12개 영역 중 조치할 항목과 미검사, 담당자 질문, 적용 제외 사유를 먼저 설명한다. 기능 목록을 제출 기록에서 추정하지 않는다. 다른 앱·배포본의 증빙을 합치거나 전체 프로젝트의 안전을 단정하지 않는다. 기능 목록이 없으면 제출한 검사별로만 설명한다.
 10. 여러 앱 검토는 `deployment.json`을 기준으로 `apps/` 아래 번호별 폴더의 `project-scope.json`과 기능별 자료를 연결한다. 앱·환경별 배포 차단, 조치와 누락 순으로 안내한다. 웹 파일 검사 수와 기능 목록 연결 수를 구분하고, 충돌과 제외한 기록을 남긴다. 공통 웹 검사와 기존 사고·지적은 프로젝트 단위로 따로 설명한다. 계정 준비와 검사 기록은 해당 대상 번호 및 폴더와 함께 전달한다.
 11. 기존 지적은 따로 정리한다. 건수, 누락된 출처, 원본 번호, 조치 방법과 남은 검증을 보존한다. ‘독립 확인 대기’를 해결로 바꾸지 않는다. 많으면 5건씩 안내한다. 저장했다면 `<DATA>` 아래 새 폴더와 파일을 알려주고 기존 지적만 검토한 경우 기각 건을 포함해 `public-build`가 한 건도 없으면 저장 파일에 원문 제목과 식별자가 담길 수 있다고 안내한다.

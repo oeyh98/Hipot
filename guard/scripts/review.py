@@ -22,6 +22,7 @@ from guard_apps import AppsReview, STATES, WEB, assess_apps, review_features  # 
 from guard_documents import DocumentReview  # noqa: E402
 from guard_evidence import FeatureReview, OUTCOMES  # noqa: E402
 from guard_followup import Followup, assess_followup, previous_secrets, read_incidents  # noqa: E402
+from guard_gitleaks import read_scans  # noqa: E402
 from guard_inputs import choice, identifier, load, require  # noqa: E402
 from guard_keys import KeyReview, assess_web  # noqa: E402
 from guard_project import LABELS, ProjectPlan, read_inventory  # noqa: E402
@@ -297,9 +298,8 @@ def review(directory, *, apps_mode=False):
     incidents = read_incidents(load(directory / "incidents.json"))
     rollout = load(directory / "rollout.json")
     previous = previous_secrets(deployment, incidents)
-    keys = assess_web(
-        scope, read_web(deployment, coverage, load(directory / "key-policy.json")), previous
-    )
+    web = read_web(deployment, coverage, load(directory / "key-policy.json"), read_scans(directory))
+    keys = assess_web(scope, web, previous)
     has_scope_input = any(
         value is not None for value in (deployment, coverage, keys, rollout, incidents[0])
     )
@@ -577,7 +577,7 @@ def archive(folder, report, demo, document):
             }
         )
     ledger = {
-        "version": 10,
+        "version": 11,
         "created": now.isoformat(),
         "demo": demo,
         "revision": None if report.redacted else report.revision,
@@ -637,6 +637,7 @@ def main():
         "ai": "AI 견적서 요약과 외부 발송 승인",
         "project": "프로젝트 기능별 검사 범위와 누락 자료",
         "apps": "여러 앱의 검사 범위와 조치 우선순위",
+        "gitleaks": "Gitleaks 소스·빌드 보고서와 키별 권한 대조",
     }.items():
         flag = f"--demo-{name}" if name else "--demo"
         demos.add_argument(flag, dest="example", action="store_const", const=name, help=f"{label} 예시")
@@ -656,7 +657,8 @@ def main():
         parser.error("예시와 실제 보고서를 섞을 수 없습니다.")
     directory = args.directory or Path("security-reports")
     if demo:
-        directory = ROOT / "examples" / ("multi" if args.example == "apps" else args.example)
+        folder = {"apps": "multi", "gitleaks": "scanner"}.get(args.example, args.example)
+        directory = ROOT / "examples" / folder
     try:
         require(not directory.is_symlink(), "입력 폴더 심볼릭 링크는 지원하지 않습니다.")
         report = review(directory, apps_mode=args.apps or args.example == "apps")

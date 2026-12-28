@@ -152,7 +152,7 @@ def web_result(inventory, deployment, coverage, key_decision):
         for row in deployment["targets"]
     ):
         return "conflict", "기능 목록과 웹 배포 대상 대조"
-    if coverage is None:
+    if coverage is None and key_decision != "block":
         return "planned", "coverage.json 제출"
     if key_decision is None:
         return "missing", "파일·브라우저 키 검사 기록 보완"

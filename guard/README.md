@@ -19,7 +19,7 @@ codex plugin list --marketplace guard-local
 codex
 ```
 
-아래 표의 명령은 **Codex 대화창**에 입력한다. [스킬 선택 메뉴](https://learn.chatgpt.com/docs/build-skills)에서 `$`를 입력한 뒤 `guard:init`, `guard:review`, `guard:lab`를 선택해도 된다.
+아래 표의 명령은 **Codex 대화창**에 입력한다. [스킬 선택 메뉴](https://learn.chatgpt.com/docs/build-skills)에서 `$`를 입력한 뒤 `guard:init`, `guard:gitleaks`, `guard:review`, `guard:lab`를 선택해도 된다.
 
 ### Claude Code
 
@@ -36,6 +36,8 @@ claude --plugin-dir ./guard
 | `$guard:init 미리보기` | `/guard:init 미리보기` | 만들 파일과 빠진 자료를 확인한다. 파일은 만들지 않는다. |
 | `$guard:init` | `/guard:init` | 새 작업 폴더에 기능 목록을 만들고 검사 범위를 확인한다. |
 | `$guard:lab` | `/guard:lab` | 자료 분리 규칙 세 가지를 비교한다. 가상 회원 2명이 가입한 뒤 기존 관리자 2명과 함께 로그인해 A·B사 견적서를 조회한다. |
+| `$guard:gitleaks` | `/guard:gitleaks` | [기존 Gitleaks 보고서](#gitleaks-보고서-연결)를 키·파일 목록에 연결한다. |
+| `$guard:review demo gitleaks` | `/guard:review demo gitleaks` | 소스와 빌드에서 발견된 키의 보류·차단·허용을 구분한다. |
 | `$guard:review demo apps` | `/guard:review demo apps` | 고객용 웹, 관리자 웹, 공유 페이지, 위젯의 누락과 조치 순서를 비교한다. |
 | `$guard:review demo project` | `/guard:review demo project` | 기능 목록을 기준으로 12개 영역의 조치·검사 누락·확인 질문과 제외 근거를 확인한다. |
 | `$guard:review demo accounts` | `/guard:review demo accounts` | 8개 조회 중 B사 관리자의 A사 견적서 열람만 잘못 허용됐다. |
@@ -54,6 +56,7 @@ claude --plugin-dir ./guard
 python3 -I -B scripts/review.py --lab
 python3 -I -B scripts/review.py --demo-project
 python3 -I -B scripts/review.py --demo-apps
+python3 -I -B scripts/review.py --demo-gitleaks
 python3 -I -B scripts/review.py --demo-accounts
 python3 -I -B scripts/review.py --demo-sharing
 python3 -I -B scripts/review.py --demo-operations
@@ -290,6 +293,47 @@ AI를 사용하지 않는다면 `mode`를 `unused`로 두고 `exclusion`에 근�
 
 **확인 한계** · `scope.state`는 파일 검사 범위만 표시한다. Guard는 제출 자료의 진위와 배포 목록 자체의 완전성, 실제 운영 배포 여부를 확인하지 않는다. CLI 종료 코드 0은 검토 처리 완료, 2는 입력·저장 오류다. 차단·보류도 정상 처리되면 0이다.
 
+## Gitleaks 보고서 연결
+
+**먼저 가상 사례를 볼 수 있다.** Codex에서 `$guard:review demo gitleaks`, Claude Code에서 `/guard:review demo gitleaks`를 호출한다. [소스 기록](examples/scanner/gitleaks/1.json)에서만 관찰된 서버 전용 키는 보류한다. [빌드 기록](examples/scanner/gitleaks/2.json)의 지연 로딩 청크에 포함된 서버 전용 키는 배포를 차단한다. 읽기 권한만 승인받고 그 범위 안에서 사용하는 공개 키는 허용한다. 예시는 전체 파일 검사 기록이 없어 웹 확인 수가 0/1이다.
+
+### 실제 자료 준비
+
+1. 기존 검사 담당자가 보관하는 소스 또는 빌드 디렉터리의 Gitleaks JSON 보고서 한 개를 선택한다. [Gitleaks 8.30.1의 보고서 필드와 마스킹](https://github.com/gitleaks/gitleaks/blob/v8.30.1/report/finding.go)을 기준으로 시험했다. 원본은 채팅에 붙여 넣거나 `security-reports/`에 복사하지 않는다. 가린 보고서에도 코드 문맥과 경로가 남을 수 있다.
+2. 입력은 UTF-8 JSON 배열로 최대 4 MiB다. 각 행에 `Secret`이 정확히 `REDACTED`이고 `File`, `RuleID`, 양의 정수 `StartLine`이 필요하다. 일부만 가린 결과와 커밋 이력은 받지 않는다. Guard는 스캐너를 실행하지 않고 지정한 파일만 변환한다.
+3. [배포 목록](examples/scanner/deployment.json)과 [키 소유자 기준](examples/scanner/key-policy.json)을 해당 작업 폴더의 `security-reports/`에 준비한다. 보고서가 어느 실행에서 생성됐는지 별도 확인한다. 실행 출처와 번호를 배포 목록에서 복사해 일치시키지 않는다.
+
+### 대화로 연결하기
+
+Codex는 `$guard:gitleaks`, Claude Code는 `/guard:gitleaks`를 사용한다. 아래는 위의 가상 목록과 연결할 보고서 한 건을 미리 보는 예시다. 사용자가 직접 지정한 절대 경로와 별칭만 전달한다.
+
+> $guard:gitleaks 미리보기. /path/to/build.json을 빌드 보고서 2번으로 연결해 줘. demo-scan 프로젝트의 customer 운영 빌드 42, 산출물 demo-web-42야. 별도 확인한 출처 demo-ci, 실행 ci-42, 검사 기준 1판이야. 발견 1번은 키 2번, 배포 파일 2번이야.
+
+저장을 요청하면 `security-reports/gitleaks/2.json`을 새로 만들고 `review`로 판정한다. 같은 번호로 덮어쓰지 않는다. 여러 앱을 검토해도 변환 파일은 모두 이 상위 폴더에 모은다. 다른 배포를 검토할 때는 작업 폴더를 분리한다.
+
+### 터미널에서 연결하기
+
+```sh
+python3 -I -B /path/to/guard/scripts/import_gitleaks.py \
+  --input /path/to/build.json --report 2 --surface build \
+  --target demo-scan customer production 42 demo-web-42 \
+  --ci demo-ci ci-42 1 --key 1 2 --file 1 2 --preview
+```
+
+`--preview`를 빼면 저장한다. `--input`을 생략하면 표준 입력으로 JSON을 받는다. 저장 후 같은 작업 폴더에서 기존 `review`를 실행하면 변환된 모든 보고서를 자동으로 대조한다.
+
+| 옵션 | 기준 |
+|---|---|
+| `--report`, `--surface` | 새 보고서 번호(1~9자리 양의 정수)와 `source` 또는 `build`. 보고서 하나에 한 종류만 담는다. |
+| `--target` | 프로젝트, 앱, 환경, 빌드 번호, 산출물 별칭 순서다. |
+| `--ci` | 실행 출처, 실행 번호, 검사 기준 판본이다. 생략하거나 배포 목록과 다르면 건수와 제외 사유만 표시하고 보류한다. |
+| `--key 1 2` | 원본 보고서의 첫 발견이 소유자 목록 두 번째 키라는 확인이다. 별칭 `ref`를 연결한다. |
+| `--file 1 2` | 빌드 보고서의 첫 발견이 해당 배포 대상의 두 번째 파일이라는 확인이다. 파일 별칭 `id`를 연결한다. |
+
+키와 파일 연결은 선택 사항이다. 여러 건이면 각 옵션을 반복한다. 행 번호는 1부터 시작하며 **해당 보고서와 목록에 대해서만** 확인한다. 다른 보고서에 연결 번호를 재사용하지 않는다. 보고서의 규칙명이나 가림 문자열을 키의 고유 식별자로 간주하지 않는다. 연결이 없는 발견은 각각 별개로 다룬다. 키 용도나 빌드 파일을 확인할 수 없으면 보류한다.
+
+**검토 범위** · 변환 파일에는 사용자가 지정한 대상·실행 정보와 발견 순서별 별칭만 저장한다. 원본의 키, 일치한 코드, 파일명, 규칙명, 지문, 작성자 정보는 복사하지 않는다. 원장의 `keys.scans`에 보고서 번호, 대상 번호, 위치, 발견 건수, 판정 제외 사유가 남는다. `keys.findings`는 같은 별칭으로 확인된 발견 위치를 합친다. 기존 검사 자료를 덮어쓰거나 검사 범위에 통과 건수를 추가하지 않는다. **발견 0건도 전체 파일이나 브라우저 검사 완료를 의미하지 않는다.**
+
 ## 웹 키 검사와 권한 대조
 
 **검사 기록에 키 원문, 일부 문자열, 주변 코드나 응답을 넣지 않는다.** 검사 담당자와 키 소유자가 같은 값에 부여한 비식별 참조 번호로 연결한다. 원본은 각 담당자가 보관한다. Guard가 직접 사이트를 방문하거나 키로 인증하지 않는다.
@@ -329,7 +373,7 @@ AI를 사용하지 않는다면 `mode`를 `unused`로 두고 `exclusion`에 근�
 | `hold` 배포 보류 | 변경 검토에서만 서버 전용 값 발견, 미승인 권한, 확인된 악용 기록, 용도·권한·검사 근거 부족 또는 범위 불일치가 있다. |
 | `clear` 검사 범위 내 비밀값 노출 미발견 | 필요한 검사를 모두 확인했고 관찰된 값이 없거나 허용된 공개값만 있다. 운영 배포 승인과 기존 사고 종결은 별도다. |
 
-`web`, `refs`, `key-policy.json`이 전부 없으면 기존 파일 검사 모드로 실행해 `keys`를 `null`로 둔다. 키 검사가 미판정일 때 배포를 승인하지 않는다.
+`web`, `refs`, `key-policy.json`과 Gitleaks 변환 결과가 전부 없으면 기존 파일 검사 모드로 실행해 `keys`를 `null`로 둔다. 키 검사가 미판정일 때 배포를 승인하지 않는다.
 
 ## 수정 배포와 기존 사고
 
@@ -422,7 +466,7 @@ AI를 사용하지 않는다면 `mode`를 `unused`로 두고 `exclusion`에 근�
 
 저장을 요청하면 실행별 하위 폴더에 `ledger.json`과 `report.html`을 만든다. Guard의 Codex 저장 위치는 `${CODEX_HOME:-$HOME/.codex}/guard/reports`이며 쓰기 권한이 필요할 수 있다. Claude Code에서는 [플러그인 데이터 폴더](https://code.claude.com/docs/en/skills)를 사용한다. CLI의 `--save-to`는 절대 경로를 받는다.
 
-원장 형식은 10판이다. 여러 앱의 통합 검토는 `apps`에, 단일 앱은 다음 항목에 기록한다. `project`에 12개 영역의 범위와 제출 현황을 담는다. `accounts`에 계정별 가입·로그인과 조회, `documents`에 견적서 조회와 전달 필드, `sharing`에 입력·공유·연동, `operations`에 PDF 운영 점검, `ai`에 AI의 문서 열람과 외부 발송 검토 결과를 기록한다. `scope`는 웹 파일 검사 범위, `keys`는 키별 판단, `followup`은 배포 후 대조와 사고 기록, `issues`는 기존 지적, `recommendation`은 첫 화면의 권고다.
+원장 형식은 11판이다. 10판에 `keys.scans`를 추가했다. 여러 앱의 통합 검토는 `apps`에, 단일 앱은 다음 항목에 기록한다. `project`에 12개 영역의 범위와 제출 현황을 담는다. `accounts`에 계정별 가입·로그인과 조회, `documents`에 견적서 조회와 전달 필드, `sharing`에 입력·공유·연동, `operations`에 PDF 운영 점검, `ai`에 AI의 문서 열람과 외부 발송 검토 결과를 기록한다. `scope`는 웹 파일 검사 범위, `keys`는 키별 판단, `followup`은 배포 후 대조와 사고 기록, `issues`는 기존 지적, `recommendation`은 첫 화면의 권고다.
 
 프로젝트 기능 목록이나 계정·견적서·공유·운영·AI 자료나 웹 배포·사고 자료가 있거나 기각된 건을 포함해 `public-build` 지적이 하나라도 있으면 `redacted`가 참이다. 이때 원문 제목·문자열 식별자·증빙 문자열을 숨기고 승인된 분류와 번호만 표시한다. 그 밖의 기존 지적만 검토할 때는 원장에 실제 식별자와 증빙 번호가, HTML에는 제목도 들어간다. 저장 파일은 원본 보고서와 같은 수준으로 취급한다.
 
