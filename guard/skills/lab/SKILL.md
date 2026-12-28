@@ -8,8 +8,10 @@ disable-model-invocation: true
 
 인수, URL, 계정, 사용자 파일은 사용하지 않는다. 아래 명령 하나로 메모리 안에서 가상 문서 3개를 검사한다.
 
+명령의 `<GUARD>`를 이 플러그인의 절대 경로로 치환한다. Codex에서는 로드한 이 `SKILL.md` 경로에서 끝의 `/skills/lab/SKILL.md`를 뗀 경로다. Claude Code에서는 `${CLAUDE_PLUGIN_ROOT}`를 사용한다. 설치 경로를 확인할 수 없으면 중단한다. 작업 폴더에서 동명의 스크립트를 찾지 않는다.
+
 ```sh
-python3 -I -B "${CLAUDE_PLUGIN_ROOT}/scripts/review.py" --lab
+python3 -I -B "<GUARD>/scripts/review.py" --lab
 ```
 
 실행 결과를 **가상 실습**으로 표시한다. 수정 전, 전체 차단, 소속별 조회 순으로 다른 고객사 자료 차단과 정상 조회 결과를 표로 보여준다. 실제 서비스와 고객 코드에 관한 결론을 내리지 않는다. 실행이 실패하면 실패 사실을 알리고 결과를 추정하지 않는다.

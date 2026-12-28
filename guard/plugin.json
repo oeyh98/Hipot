@@ -1,0 +1,20 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "guard",
+  "version": "0.2.0",
+  "author": {"name": "Guard contributors"},
+  "description": "외부 보안 감사와 내부 코드 리뷰 결과를 합쳐 수정 우선순위와 재검증 상태를 한국어로 정리합니다.",
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Guard",
+        "shortDescription": "고객사별 자료 분리 실습과 보안 조치 검토",
+        "category": "Developer Tools",
+        "defaultPrompt": [
+          "Guard로 보안 조치 보고서의 가상 예시를 보여줘.",
+          "Guard로 기존 보안 점검 결과를 검토해 줘."
+        ]
+      }
+    }
+  }
+}

@@ -1,23 +1,42 @@
 # Guard · 보안 조치 검토
 
-고객사 자료가 섞이는 문제를 고치다가 정상 고객의 조회까지 막았다면 어떻게 알 수 있을까? `/guard:lab`은 가상 문서로 두 조건을 함께 검사한다. `/guard:review`는 이미 받은 외부 보안 감사와 내부 코드 리뷰를 합쳐 우선순위, 조치 방법, 남은 검증 항목을 보여준다.
+고객사 자료가 섞이는 문제를 고치다가 정상 고객의 조회까지 막았다면 어떻게 알 수 있을까? Guard의 `lab`은 가상 문서로 두 조건을 함께 검사한다. `review`는 이미 받은 외부 보안 감사와 내부 코드 리뷰를 합쳐 우선순위, 조치 방법, 남은 검증 항목을 보여준다.
 
 ## 1분 실습
 
-Python 3.9 이상과 Claude Code를 사용한다. Python 패키지를 추가로 설치할 필요는 없다. 이 저장소의 루트에서 [Claude Code 로컬 플러그인](https://code.claude.com/docs/en/plugins/create)으로 불러온다.
+Python 3.9 이상을 사용한다. 추가 패키지 없이 Codex와 Claude Code에서 같은 검사 코드를 실행한다.
+
+### Codex CLI
+
+HQ 루트라면 먼저 `cd career/projects/sec-plugin`으로 이동한다. 배포 ZIP을 풀었다면 `.agents/`와 `guard/`가 함께 있는 폴더에서 시작한다. [Codex 로컬 마켓플레이스](https://developers.openai.com/plugins/build/plugins#add-a-marketplace-from-the-cli)로 한 번 등록한 뒤 새 세션을 연다. 설치한 플러그인은 이후 다른 작업 폴더에서도 사용할 수 있다.
 
 ```sh
-claude --plugin-dir ./career/projects/sec-plugin/guard
+codex plugin marketplace add .
+codex plugin add guard@guard-local
+codex plugin list --marketplace guard-local
+codex
 ```
 
-| Claude Code에서 입력 | 확인할 내용 |
-|---|---|
-| `/guard:lab` | 수정 전, 전체 차단, 소속별 조회를 비교한다. 세 번째 규칙만 정상 이용과 자료 분리를 모두 만족한다. |
-| `/guard:review demo` | 가상 원본 6건에서 중복 1건과 기각 1건을 제외하고 4건을 검토한다. |
-| `/guard:review demo 결과 저장해줘` | 같은 예시의 HTML과 JSON 원장을 새 폴더에 저장한다. |
-| `/guard:review` | 현재 작업 폴더의 `security-reports/`에서 실제로 제출된 결과만 요약한다. |
+아래 표의 명령은 **Codex 대화창**에 입력한다. [스킬 선택 메뉴](https://learn.chatgpt.com/docs/build-skills)에서 `$`를 입력한 뒤 `guard:lab`이나 `guard:review`를 선택해도 된다.
 
-**Claude Code 없이도 실행할 수 있다.** 이 파일이 있는 `guard/` 폴더에서 아래 명령을 사용한다. HTML은 브라우저에서 열고 각 항목의 ‘근거’를 펼쳐 원본 번호를 확인한다. 기존 파일을 덮어쓰지 않는다.
+### Claude Code
+
+같은 폴더에서 [Claude Code 로컬 플러그인](https://code.claude.com/docs/en/plugins/create)으로 불러온다.
+
+```sh
+claude --plugin-dir ./guard
+```
+
+### 실행 예시
+
+| Codex CLI | Claude Code | 확인할 내용 |
+|---|---|---|
+| `$guard:lab` | `/guard:lab` | 수정 전, 전체 차단, 소속별 조회를 비교한다. 세 번째 규칙만 정상 이용과 자료 분리를 모두 만족한다. |
+| `$guard:review demo` | `/guard:review demo` | 가상 원본 6건에서 중복 1건과 기각 1건을 제외하고 4건을 검토한다. |
+| `$guard:review demo 결과 저장해줘` | `/guard:review demo 결과 저장해줘` | 같은 예시의 HTML과 JSON 원장을 새 폴더에 저장한다. |
+| `$guard:review` | `/guard:review` | 현재 작업 폴더의 `security-reports/`에서 실제로 제출된 결과만 요약한다. |
+
+**Python만으로도 실행할 수 있다.** 이 파일이 있는 `guard/` 폴더에서 아래 명령을 사용한다. HTML은 브라우저에서 열고 각 항목의 ‘근거’를 펼쳐 원본 번호를 확인한다. 기존 파일을 덮어쓰지 않는다.
 
 ```sh
 python3 -I -B scripts/review.py --lab
@@ -77,9 +96,9 @@ python3 -I -B scripts/review.py --demo --html demo.html
 
 ## 저장과 검증
 
-기본 실행은 원본의 제목·식별자·설명·코드를 콘솔에 표시하지 않는다. Claude Code에는 분류와 번호가 포함된 요약이 전달된다. 모델에 요약도 보내지 않으려면 Python CLI만 사용한다.
+기본 실행은 원본의 제목·식별자·설명·코드를 콘솔에 표시하지 않는다. Codex와 Claude Code에는 분류와 번호가 포함된 요약이 전달된다. 모델에 요약도 보내지 않으려면 Python CLI만 사용한다.
 
-저장을 요청하면 [플러그인 데이터 폴더](https://code.claude.com/docs/en/skills)의 실행별 하위 폴더에 `ledger.json`과 `report.html`을 만든다. 원장에는 식별자와 증빙 번호가, HTML에는 제목도 들어간다. 원본 보고서와 같은 수준으로 취급한다. CLI의 `--save-to`는 절대 경로를 받는다.
+저장을 요청하면 실행별 하위 폴더에 `ledger.json`과 `report.html`을 만든다. Guard의 Codex 저장 위치는 `${CODEX_HOME:-$HOME/.codex}/guard/reports`이며 쓰기 권한이 필요할 수 있다. Claude Code에서는 [플러그인 데이터 폴더](https://code.claude.com/docs/en/skills)를 사용한다. 원장에는 식별자와 증빙 번호가, HTML에는 제목도 들어간다. 원본 보고서와 같은 수준으로 취급한다. CLI의 `--save-to`는 절대 경로를 받는다.
 
 ```sh
 python3 -I -B -m unittest discover -s tests -v
