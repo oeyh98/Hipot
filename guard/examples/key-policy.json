@@ -1,0 +1,29 @@
+{
+  "project": "demo-web",
+  "keys": [
+    {
+      "ref": "demo-1",
+      "purpose": "public",
+      "state": "current",
+      "allowed": [
+        {"app":"customer", "environment":"production", "api":"catalog", "operation":"read", "data":"public"}
+      ],
+      "granted": [
+        {"app":"customer", "environment":"production", "api":"catalog", "operation":"read", "data":"public"}
+      ],
+      "usage": "public_read"
+    },
+    {
+      "ref": "demo-2",
+      "purpose": "public",
+      "state": "current",
+      "allowed": [
+        {"app":"admin", "environment":"production", "api":"catalog", "operation":"read", "data":"public"}
+      ],
+      "granted": [
+        {"app":"admin", "environment":"production", "api":"catalog", "operation":"read", "data":"public"},
+        {"app":"admin", "environment":"production", "api":"catalog", "operation":"write", "data":"public"}
+      ]
+    }
+  ]
+}
