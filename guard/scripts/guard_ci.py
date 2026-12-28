@@ -5,11 +5,12 @@ from dataclasses import dataclass
 import re
 from xml.etree import ElementTree as ET
 
+from guard_access import FIELDS
 from guard_inputs import identifier, read_bytes, require
 
 JUNIT = "account-junit.xml"
 SUITE_FIELDS = {"project", "app", "environment", "build", "artifact", "source", "run", "rule_version"}
-CASE_FIELDS = {"account", "signup", "login", "tenant", "role", "subject", "read_A", "read_B"}
+CASE_FIELDS = {"account", "signup", "login", "tenant", "role", "subject", "read_A", "read_B", *FIELDS}
 RESULTS = {"passed": "통과", "failure": "실패", "error": "시험 오류", "skipped": "미실시"}
 COUNTERS = {"failures": "failure", "errors": "error", "skipped": "skipped"}
 
@@ -100,6 +101,8 @@ def read_junit(directory):
         session["reads"] = {
             tenant: session.pop("read_" + tenant) for tenant in ("A", "B") if "read_" + tenant in session
         }
+        if session.keys() & FIELDS.keys():
+            session["access"] = {key: session.pop(key) for key in FIELDS if key in session}
         sessions.append(session)
     check_totals(suite, outcomes, True)
     if root is not suite:

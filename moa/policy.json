@@ -20,8 +20,9 @@
   "account": {
     "question": {
       "id": 18,
-      "version": 1
+      "version": 2
     },
+    "permissions": {"invite": ["admin"], "write": ["member", "admin"]},
     "accounts": [
       {
         "account": 1,

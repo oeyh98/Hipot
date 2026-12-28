@@ -9,6 +9,7 @@ from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 from workspace.models import Attachment, Membership, Invitation
+from account_check import change
 from pilot import write
 
 
@@ -125,6 +126,29 @@ def test_files(directory, browser, report_folder, run_info):
         copies={"original": {k: "pass" if v else "fail" for k, v in copies.items()}},
     )
     assert only_owner and all(checks.values()) and all(copies.values())
+
+
+def test_form_rejection_is_not_a_permission_check(directory, browser, monkeypatch):
+    admin = directory["A"][0]
+    browser.force_login(admin)
+    monkeypatch.setattr(browser, "submit", lambda route, data: browser.post(reverse(route)))
+    result = change(browser, admin, Invitation, "invite", dict(company=admin.membership.company))
+    assert result == "error" and not Invitation.objects.exists()
+
+
+def test_denial_response_does_not_hide_insert(directory, browser, monkeypatch):
+    admin = directory["A"][0]
+    browser.force_login(admin)
+    submit = browser.submit
+
+    def inconsistent_response(route, data):
+        response = submit(route, data)
+        response.status_code = 403
+        return response
+
+    monkeypatch.setattr(browser, "submit", inconsistent_response)
+    result = change(browser, admin, Invitation, "invite", dict(company=admin.membership.company))
+    assert result == "unexpected" and Invitation.objects.count() == 1
 
 
 def test_invitation_is_single_use(directory, browser):

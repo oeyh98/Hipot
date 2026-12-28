@@ -67,15 +67,29 @@ def verify(guard, reports, html, *, browser=False):
             self.assertEqual(ledger["account_gate"]["code"], 0)
             record = ledger["accounts"]["records"][0]
             self.assertEqual(record["format"], "junit")
+            self.assertEqual(record["access_coverage"], {"checked": 20, "required": 20})
             self.assertEqual(len(record["accounts"]), 4)
             for row in record["accounts"]:
                 self.assertEqual(row["junit"], "passed")
                 self.assertEqual(row["reads"][row["tenant"]], "allowed")
                 self.assertEqual(row["reads"]["B" if row["tenant"] == "A" else "A"], "denied")
+                measured = {name: item["observed"] for name, item in row["access"].items()}
+                self.assertEqual(
+                    measured,
+                    {
+                        "invite": "allowed" if row["role"] == "admin" else "denied",
+                        "write_A": row["reads"]["A"],
+                        "write_B": row["reads"]["B"],
+                        "after_logout": "denied",
+                        "after_revoke": "denied",
+                    },
+                )
+                self.assertTrue(all(item["status"] == "verified" for item in row["access"].values()))
             document = html.read_text(encoding="utf-8")
             self.assertIn("모아 · 로컬 실습 결과", document)
             self.assertIn("배포 보류", document)
             self.assertIn("모아 빌드 회귀 검사", document)
+            self.assertIn("추가 권한·세션 검사 · 판정 가능 20/20건", document)
             self.assertIn(f"브라우저 기록 {7 if browser else 0}/7 · 변경 검토 기록 0/5", document)
             self.assertEqual("모아 브라우저 검사" in document, browser)
             if browser:
@@ -92,6 +106,39 @@ def verify(guard, reports, html, *, browser=False):
             replay = self.replay(0, compare=True)
             self.assertTrue(replay["history"]["compared"])
             self.assertFalse(any(replay["history"]["counts"].values()))
+
+        def set_observation(self, slot, key, value):
+            path = self.inputs / "account-junit.xml"
+            tree = ET.parse(path)
+            case = tree.findall("testsuite/testcase")[slot]
+            property_node = case.find(f"properties/property[@name='guard.{key}']")
+            property_node.set("value", value)
+            tree.write(path, encoding="utf-8")
+
+        def test_member_invite_violates_role_but_not_authentication(self):
+            self.set_observation(0, "invite", "allowed")
+            replay = self.replay(1)
+            self.assertEqual(replay["project"]["areas"]["02"]["status"], "verified")
+            self.assertEqual(replay["project"]["areas"]["03"]["status"], "fix")
+
+        def test_write_side_effect_is_visible_even_with_an_incomplete_session_check(self):
+            self.set_observation(3, "write_A", "unexpected")
+            self.set_observation(0, "after_revoke", "skip")
+            replay = self.replay(1)
+            self.assertEqual(replay["project"]["areas"]["02"]["status"], "missing")
+            self.assertEqual(replay["project"]["areas"]["03"]["status"], "fix")
+            self.assertEqual(replay["accounts"]["records"][0]["access_coverage"]["checked"], 19)
+
+        def test_revoked_access_is_a_session_finding(self):
+            self.set_observation(3, "after_revoke", "allowed")
+            replay = self.replay(1)
+            self.assertEqual(replay["project"]["areas"]["02"]["status"], "fix")
+            self.assertEqual(replay["project"]["areas"]["03"]["status"], "verified")
+
+        def test_skipped_write_cannot_satisfy_expanded_policy(self):
+            self.set_observation(1, "write_B", "skip")
+            replay = self.replay(3)
+            self.assertEqual(replay["accounts"]["records"][0]["access_coverage"]["checked"], 19)
 
         def test_skipped_account_is_not_a_denied_read(self):
             path = self.inputs / "account-junit.xml"

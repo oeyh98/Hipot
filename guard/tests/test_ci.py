@@ -106,6 +106,115 @@ class CITests(unittest.TestCase):
         ET.SubElement(self.cases[index], marker, message=PRIVATE).text = PRIVATE
         self.suite.set({"failure": "failures", "error": "errors", "skipped": "skipped"}[marker], "1")
 
+    def expanded(self):
+        self.files["account-policy.json"]["permissions"] = {
+            "invite": ["admin"],
+            "write": ["member", "admin"],
+        }
+        for case in self.cases:
+            values = {
+                "invite": "allowed" if field(case, "role").get("value") == "admin" else "denied",
+                "write_A": field(case, "read_A").get("value"),
+                "write_B": field(case, "read_B").get("value"),
+                "after_logout": "denied",
+                "after_revoke": "denied",
+            }
+            for key, value in values.items():
+                ET.SubElement(case.find("properties"), "property", name="guard." + key, value=value)
+
+    def test_policy_and_observations_are_independent(self):
+        self.expanded()
+        base, out = self.run_gate(0)
+        self.assertIn("판정 가능 20/20건", out)
+        self.assertEqual(base["accounts"]["rule"], "tenant.account.access")
+        self.files["account-policy.json"]["permissions"]["write"] = ["admin"]
+        data, _ = self.run_gate(1)
+        row = data["accounts"]["records"][0]["accounts"][0]
+        self.assertEqual(
+            row["access"]["write_A"], dict(expected="denied", observed="allowed", status="fix")
+        )
+        field(self.cases[0], "write_A").set("value", "denied")
+        field(self.cases[2], "write_B").set("value", "denied")
+        self.run_gate(0)
+
+    def test_invitation_denied_to_admin_needs_functional_repair(self):
+        self.expanded()
+        field(self.cases[1], "invite").set("value", "denied")
+        self.mark(1, "failure")
+        data, out = self.run_gate(1)
+        self.assertEqual(data["accounts"]["status"], "restore")
+        self.assertIn("팀 초대 생성 · 정상 동작을 복구하세요.", out)
+
+    def test_unmeasured_or_unauthenticated_session_never_proves_revocation(self):
+        self.expanded()
+        field(self.cases[1], "read_A").set("value", "error")
+        field(self.cases[2], "after_logout").set("value", "skip")
+        self.mark(3, "skipped")
+        data, out = self.run_gate(3)
+        self.assertIn("정상 조회 대조 필요", out)
+        record = data["accounts"]["records"][0]
+        self.assertEqual(record["access_coverage"], dict(checked=12, required=20))
+        self.assertEqual(record["accounts"][1]["access"]["after_logout"]["status"], "missing")
+        self.assertEqual(record["accounts"][3]["access"], {})
+
+    def test_login_failure_excludes_all_five_checks_for_actor(self):
+        self.expanded()
+        field(self.cases[0], "login").set("value", "fail")
+        field(self.cases[0], "invite").set("value", "allowed")
+        data, out = self.run_gate(1)
+        self.assertIn("판정 가능 15/20건", out)
+        self.assertEqual(data["accounts"]["records"][0]["accounts"][0]["access"], {})
+        self.assertEqual(data["accounts"]["status"], "restore")
+
+    def test_legacy_policy_cannot_silently_drop_observations(self):
+        self.expanded()
+        del self.files["account-policy.json"]["permissions"]
+        self.assertIn("승인 기준에 없는 권한", self.run_gate(3)[1])
+
+    def test_missing_measurements_do_not_pass_on_legacy_suite(self):
+        self.files["account-policy.json"]["permissions"] = {"invite": ["admin"]}
+        self.assertIn("판정 가능 0/12건", self.run_gate(3)[1])
+
+    def test_permissions_and_access_are_closed_vocabularies(self):
+        for invalid in (
+            {},
+            None,
+            {"invite": []},
+            {"write": ["member", "member"]},
+            {"invite": [{}]},
+            {PRIVATE: ["admin"]},
+            {"write": [PRIVATE]},
+        ):
+            with self.subTest(policy=invalid):
+                self.files["account-policy.json"]["permissions"] = invalid
+                self.run_gate(2)
+        self.expanded()
+        for value in ("unexpected", PRIVATE):
+            field(self.cases[0], "after_logout").set("value", value)
+            self.run_gate(2)
+
+    def test_expanded_json_and_xml_match(self):
+        self.expanded()
+        field(self.cases[3], "write_A").set("value", "unexpected")
+        field(self.cases[1], "after_logout").set("value", "allowed")
+        xml, _ = self.run_gate(1)
+        expected = xml["accounts"]["records"][0]
+        self.assertEqual(expected["areas"], dict(authentication="fix", isolation="fix"))
+        data = samples("project")["account-checks.json"]
+        for case, session in zip(self.cases, data["results"][0]["sessions"]):
+            session["access"] = {
+                key: field(case, key).get("value")
+                for key in ("write_A", "write_B", "invite", "after_logout", "after_revoke")
+            }
+        self.files["account-checks.json"] = data
+        result, _ = self.run_gate(1, xml=False)
+        accounts = result["accounts"]["records"][0]["accounts"]
+        for row in expected["accounts"]:
+            del row["junit"]
+        self.assertEqual(accounts, expected["accounts"])
+        session["access"][PRIVATE] = "allowed"
+        self.run_gate(2, xml=False)
+
     def test_positive_and_negative_access_are_independently_required(self):
         data, out = self.run_gate(0)
         self.assertEqual(data["accounts"]["status"], "verified")

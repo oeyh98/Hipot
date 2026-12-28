@@ -6,6 +6,7 @@ import hashlib
 import json
 import re
 
+from guard_access import FIELDS, SESSION_FIELDS
 from guard_inputs import identifier, load, parse_json, positive_number, read_bytes, require
 from guard_scope import APPS, ENVIRONMENTS
 
@@ -24,6 +25,7 @@ TOPICS = {
     "account.authentication": "가입·로그인과 소속·역할",
     "account.own": "소속 회사 자료 조회 차단",
     "account.other": "타사 자료 접근 허용",
+    **{"account." + key: label for key, label in FIELDS.items()},
     "document.authentication": "견적서 인증·세션",
     "document.isolation": "견적서 고객사 격리",
     "document.data": "견적서 전달 필드",
@@ -345,6 +347,8 @@ class Tracker:
 
             def observe(part, status, slot=None, setup=None):
                 area = "isolation" if part in ("own", "other") else part
+                if name == "account" and part in FIELDS:
+                    area = "authentication" if part in SESSION_FIELDS else "isolation"
                 if area in conflicts:
                     return
                 feature = {
@@ -373,6 +377,8 @@ class Tracker:
                 observe("authentication", row["authentication"], slot, row["setup"])
                 if not row["assessed"] or row["status"] == "conflict":
                     continue
+                for operation, check in row.get("access", {}).items():
+                    observe(operation, check["status"], slot, (row["setup"], check["expected"]))
                 for owner, read in row["reads"].items():
                     if read not in ("allowed", "denied"):
                         continue

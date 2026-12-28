@@ -1,6 +1,7 @@
 """Evaluate synthetic account lifecycle and both directions of tenant isolation."""
 
 from collections import Counter
+from guard_access import FIELDS, RESULTS as ACCESS_RESULTS, SESSION_FIELDS
 from guard_ci import JUNIT, RESULTS
 from guard_evidence import STATUS, feature_review, read_policy, read_results, worst_status
 from guard_inputs import choice, positive_number, require
@@ -40,6 +41,37 @@ def read_accounts(rows):
     return accounts
 
 
+def read_permissions(policy):
+    if not policy or "permissions" not in policy:
+        return {}
+    rules = policy["permissions"]
+    require(
+        isinstance(rules, dict) and bool(rules) and rules.keys() <= {"invite", "write"},
+        "account-policy.json permissions에 invite 또는 write의 허용 역할을 지정하세요.",
+    )
+    for name, roles in rules.items():
+        require(
+            isinstance(roles, list)
+            and all(isinstance(role, str) and role in ROLES for role in roles)
+            and 0 < len(roles) == len(set(roles)),
+            f"account-policy.json permissions.{name}에 중복 없이 허용 역할을 지정하세요.",
+        )
+    return rules
+
+
+def expected_access(rules, tenant, role):
+    expected = {}
+    if "invite" in rules:
+        expected["invite"] = "allowed" if role in rules["invite"] else "denied"
+    if "write" in rules:
+        for owner in TENANTS:
+            allow = tenant == owner and role in rules["write"]
+            expected["write_" + owner] = "allowed" if allow else "denied"
+    if rules:
+        expected.update(after_logout="denied", after_revoke="denied")
+    return expected
+
+
 def read_sessions(rows, where):
     require(isinstance(rows, list), f"{where} sessions 배열을 확인하세요.")
     sessions = {}
@@ -47,7 +79,8 @@ def read_sessions(rows, where):
         location = f"{where} 세션 기록 {index}번"
         require(
             isinstance(row, dict)
-            and row.keys() <= {"account", "subject", "signup", "login", "tenant", "role", "reads"},
+            and row.keys()
+            <= {"account", "subject", "signup", "login", "tenant", "role", "reads", "access"},
             f"{location}에 알 수 없는 필드가 있습니다.",
         )
         positive_number(row.get("account"), f"{location} account")
@@ -68,11 +101,37 @@ def read_sessions(rows, where):
         )
         for value in reads.values():
             choice(value, READS, f"{location} reads")
+        access = row.get("access", {})
+        require(
+            isinstance(access, dict) and access.keys() <= FIELDS.keys(),
+            f"{location} access를 확인하세요.",
+        )
+        for field, value in access.items():
+            choice(
+                value, READS if field in SESSION_FIELDS else ACCESS_RESULTS, f"{location} access.{field}"
+            )
         sessions[row["account"]] = row
     return sessions
 
 
-def compare_accounts(accounts, sessions, junit=None):
+def compare_access(expected, actual, own_read):
+    """A session denial needs a successful control read. Preserve confirmed violations."""
+    access = {}
+    for field, target in expected.items():
+        value = actual.get(field)
+        if value not in ("allowed", "denied", "unexpected"):
+            status = "missing"
+        elif field in SESSION_FIELDS and value == "denied" and own_read != "allowed":
+            status = "missing"
+        elif value == target:
+            status = "verified"
+        else:
+            status = "restore" if value == "denied" else "fix"
+        access[field] = dict(expected=target, observed=value, status=status)
+    return access
+
+
+def compare_accounts(accounts, sessions, junit=None, permissions=None):
     """A login or signup failure cannot count as evidence of an access denial."""
     subjects = Counter(
         row["subject"]
@@ -88,6 +147,8 @@ def compare_accounts(accounts, sessions, junit=None):
         details.append("승인 목록에 없는 계정 기록이 있습니다.")
     authentication = outcomes.copy()
     isolation = outcomes.copy()
+    covered = 0
+    required = sum(len(expected_access(permissions or {}, *slot)) for slot in SLOTS)
     for account, expected in accounts.items():
         tenant, role = expected["tenant"], expected["role"]
         other = "B" if tenant == "A" else "A"
@@ -130,6 +191,9 @@ def compare_accounts(accounts, sessions, junit=None):
         reads = observed.get("reads", {})
         eligible = not problems
         auth = worst_status(problems) if problems else "verified"
+        access = {}
+        session_status = [auth]
+        access_status = []
         if not eligible:
             parts.append("조회 결과 판정 제외")
         else:
@@ -144,12 +208,34 @@ def compare_accounts(accounts, sessions, junit=None):
                 elif owner == tenant and read == "denied":
                     problems.append("restore")
                     actions.append(f"{tenant}사 {ROLES[role]}의 소속 견적서 조회를 복구하세요.")
-        result = worst_status(problems) if problems else "verified"
+            expected_fields = expected_access(permissions or {}, tenant, role)
+            actual = observed.get("access", {})
+            if actual.keys() - expected_fields.keys():
+                access_status.append("conflict")
+                parts.append("승인 기준에 없는 권한 검사 기록")
+            access = compare_access(expected_fields, actual, reads.get(tenant))
+            for field, check in access.items():
+                value, target, status = check["observed"], check["expected"], check["status"]
+                label = FIELDS[field]
+                detail = f"{label} {ACCESS_RESULTS.get(value, '미제출')}"
+                parts.append(detail if status == "verified" else f"{detail} (기대 {READS[target]})")
+                if status == "missing" and value == "denied":
+                    parts.append("정상 조회 대조 필요")
+                elif status in ("restore", "fix"):
+                    action = (
+                        "정상 동작을 복구하세요." if status == "restore" else "보호 조치를 수정하세요."
+                    )
+                    actions.append(f"{tenant}사 {ROLES[role]} · {label} · {action}")
+                covered += status != "missing"
+                (session_status if field in SESSION_FIELDS else access_status).append(status)
+        auth_result = worst_status(session_status)
+        role_result = worst_status([*problems, *access_status, "verified"]) if eligible else "missing"
+        result = worst_status([auth_result, role_result]) if eligible else auth
         if outcome == "failure" and result not in ("fix", "restore"):
-            auth = result = "conflict"
+            auth = auth_result = role_result = result = "conflict"
             parts.append("JUnit 실패 원인과 관찰 기록 대조 필요")
-        authentication.append(auth)
-        isolation.append(result if eligible else "missing")
+        authentication.append(auth_result)
+        isolation.append(role_result)
         outcomes.append(result)
         details.append(" · ".join(parts))
         comparisons.append(
@@ -164,11 +250,15 @@ def compare_accounts(accounts, sessions, junit=None):
                 "assessed": eligible,
                 "authentication": auth,
                 "reads": reads if eligible else {},
+                **({"access": access} if permissions else {}),
                 "status": result,
             }
         )
     areas = {"authentication": worst_status(authentication), "isolation": worst_status(isolation)}
+    if required:
+        details.insert(0, f"추가 권한·세션 검사 · 판정 가능 {covered}/{required}건")
     return {
+        **({"access_coverage": dict(checked=covered, required=required)} if required else {}),
         "details": details,
         "actions": actions,
         "accounts": comparisons,
@@ -179,14 +269,15 @@ def compare_accounts(accounts, sessions, junit=None):
 def assess_accounts(policy, data, deployment, junit=None):
     if policy is None and data is None:
         return None
-    read_policy(policy, "account-policy.json", {"accounts"})
+    read_policy(policy, "account-policy.json", {"accounts", "permissions"})
+    permissions = read_permissions(policy)
     accounts = read_accounts((policy or {}).get("accounts", []))
     filename = JUNIT if junit is not None else "account-checks.json"
     project, rows = read_results(data, filename, {}, {"sessions"})
 
     def evaluate(row, number):
         sessions = read_sessions(row.get("sessions", []), f"{filename} {number}번")
-        record, status = compare_accounts(accounts, sessions, junit)
+        record, status = compare_accounts(accounts, sessions, junit, permissions)
         if junit is not None:
             record["format"] = "junit"
             record["details"].insert(0, f"{JUNIT} · 계정 시험 {len(junit)}건")
@@ -199,9 +290,11 @@ def assess_accounts(policy, data, deployment, junit=None):
         deployment,
         "account-policy.json",
         evaluate,
-        title="회원·관리자 고객사 격리",
-        rule="tenant.account.read",
-        question="가입하거나 로그인한 회원과 고객사 관리자가 자기 회사의 견적서만 조회할 수 있는가?",
+        title="회원·관리자 권한과 세션 회수" if permissions else "회원·관리자 고객사 격리",
+        rule="tenant.account.access" if permissions else "tenant.account.read",
+        question="소속과 역할에 맞는 조회·작업만 허용하며 로그아웃·계정 회수 후 접근이 막히는가?"
+        if permissions
+        else "가입하거나 로그인한 회원과 고객사 관리자가 자기 회사의 견적서만 조회할 수 있는가?",
     )
     if policy and not rows:
         # A setup checklist is useful before the test run. Never synthesize evidence.
@@ -215,6 +308,8 @@ def assess_accounts(policy, data, deployment, junit=None):
                 else:
                     setup = "신규 가입 후 로그인" if account["setup"] == "signup" else "기존 계정 로그인"
                     review.actions.append(f"{prefix} · 계정 {account['account']}번 · {setup}")
+                    for name, result in expected_access(permissions, tenant, role).items():
+                        review.actions.append(f"{prefix} · {FIELDS[name]} · 기대 {READS[result]}")
     return review
 
 
@@ -253,6 +348,20 @@ def account_lab():
             owner: "allowed" if owner == session["tenant"] else "denied" for owner in TENANTS
         }
         sessions[number] = session
-    summary, _ = compare_accounts(accounts, sessions)
+    permissions = {"invite": ["admin"], "write": ["member", "admin"]}
+    for session in sessions.values():
+        session["access"] = {
+            "invite": "allowed" if session["role"] == "admin" else "denied",
+            "write_A": session["reads"]["A"],
+            "write_B": session["reads"]["B"],
+            "after_logout": "denied",
+            "after_revoke": "denied",
+        }
+    summary, _ = compare_accounts(accounts, sessions, permissions=permissions)
     print("\n[가상 가입·로그인 실습] 신규 회원 2명 · 기존 고객사 관리자 2명")
     print(*summary["details"], sep="\n")
+    print("\n[가상 권한 회귀 사례] 회원 초대 허용 · 관리자 계정 회수 후 접근")
+    sessions[1]["access"]["invite"] = "allowed"
+    sessions[4]["access"]["after_revoke"] = "allowed"
+    changed, _ = compare_accounts(accounts, sessions, permissions=permissions)
+    print(*changed["actions"], sep="\n")

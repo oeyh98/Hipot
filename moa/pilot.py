@@ -154,7 +154,13 @@ def review(previous, *, browser=False):
 
     accounts = suite(
         "test_accounts.py",
-        ["-o", "junit_family=xunit1", "--junitxml=" + str(reports / "account-junit.xml")],
+        [
+            "--tb=no",
+            "--show-capture=no",
+            "-o",
+            "junit_family=xunit1",
+            "--junitxml=" + str(reports / "account-junit.xml"),
+        ],
     )
     other = suite("test_workspace.py", ["test_browser_inputs.py"])
     web = suite("test_frontend.py")

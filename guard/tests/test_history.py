@@ -103,6 +103,34 @@ class HistoryTests(unittest.TestCase):
                     self.assertIn(f"{label} {n}건", content)
         return ledger
 
+    def test_permission_change_is_not_proof_of_repair(self):
+        def expanded(build, invite, *, allow_member=False):
+            files = account(build)
+            files["account-policy.json"]["permissions"] = {
+                "invite": ["admin", "member"] if allow_member else ["admin"]
+            }
+            rows = files["account-checks.json"]["results"][0]["sessions"]
+            for row in rows:
+                row["access"] = dict(
+                    invite="allowed" if row["role"] == "admin" or allow_member else "denied",
+                    after_logout="denied",
+                    after_revoke="denied",
+                )
+            rows[0]["access"]["invite"] = invite
+            return files
+
+        original = self.review(expanded(1, "allowed"))
+        self.assertEqual(changes(original, "baseline")[0]["topic"], "account.invite")
+        changed = self.review(expanded(2, "allowed", allow_member=True), original)
+        self.assertFalse(changes(changed, "resolved"))
+        self.assertEqual(changes(changed, "pending")[0]["topic"], "account.invite")
+        gap = self.review(expanded(2, "skip"), original)
+        self.assertEqual(changes(gap, "pending")[0]["slot"], "A.member")
+        fixed = self.review(expanded(3, "denied"), gap)
+        self.assertEqual(changes(fixed, "resolved")[0]["topic"], "account.invite")
+        reopened = self.review(expanded(4, "allowed"), fixed)
+        self.assertEqual(changes(reopened, "reopened")[0]["topic"], "account.invite")
+
     def test_chain_matches_three_review_demo(self):
         one = self.review(samples("history/first"))
         self.assertEqual(len(changes(one, "baseline")), 1)

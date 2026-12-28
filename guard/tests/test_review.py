@@ -56,6 +56,9 @@ class ReviewTests(unittest.TestCase):
         self.assertIn("수정 전 — 재검증 실패", output)
         self.assertIn("전체 차단 — 재검증 실패", output)
         self.assertIn("소속별 조회 — 재검증 통과", output)
+        self.assertIn("판정 가능 20/20건", output)
+        self.assertIn("A사 회원 · 팀 초대 생성 · 보호 조치를 수정하세요.", output)
+        self.assertIn("B사 관리자 · 계정 회수 후 조회 · 보호 조치를 수정하세요.", output)
         self.assertEqual(list(self.inputs.iterdir()), [])
 
     def test_demo_is_separate_and_ordered(self):

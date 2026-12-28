@@ -2,9 +2,13 @@
 
 import secrets
 import pytest
+from django.contrib.sessions.models import Session
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
 from django.urls import reverse
-from workspace.models import Membership
+from django.utils import timezone
+from account_check import change, read_quote
+from workspace.models import Attachment, Invitation, Membership
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -41,7 +45,7 @@ def test_membership(account, tenant, role, directory, browser, record_property, 
         assert created
     response = browser.submit("login", dict(username=username, password=password))
     actor = browser.get("/").wsgi_request.user
-    signed_in = response.status_code == 302 and actor.is_authenticated
+    signed_in = response.status_code == 302 and actor.is_authenticated and actor.username == username
     record("login", "pass" if signed_in else "fail")
     assert signed_in
     actual = actor.membership
@@ -50,14 +54,46 @@ def test_membership(account, tenant, role, directory, browser, record_property, 
     record("subject", suite.setdefault(actor.username, 101 + len(suite)))
     reads = {}
     for owner, (_, _, quote) in directory.items():
-        result = browser.get(reverse("quote", args=[quote.pk]))
-        read = "error"
-        if result.status_code == 200 and quote.title in result.content.decode():
-            read = "allowed"
-        if result.status_code in (403, 404) and quote.title not in result.content.decode():
-            read = "denied"
-        reads[owner] = read
-        record("read_" + owner, read)
+        reads[owner] = read_quote(browser, actor, quote)
+        record("read_" + owner, reads[owner])
+    invite = change(browser, actor, Invitation, "invite", dict(company=actual.company, used=False))
+    record("invite", invite)
+    writes = {}
+    for owner, (_, _, quote) in directory.items():
+        writes[owner] = change(
+            browser,
+            actor,
+            Attachment,
+            "upload",
+            dict(owner=actor, quote=quote, shared=False),
+            data={"note": SimpleUploadedFile("test.txt", b"synthetic")},
+            pk=quote.pk,
+        )
+        record("write_" + owner, writes[owner])
+
+    own = directory[tenant][2]
+    prior_session = browser.session.session_key
+    signed_out = browser.submit("logout").status_code == 302
+    logout = read_quote(browser, actor, own, ended=True) if signed_out else "error"
+    if (
+        logout == "denied"
+        and Session.objects.filter(session_key=prior_session, expire_date__gt=timezone.now()).exists()
+    ):
+        logout = "error"
+    record("after_logout", logout)
+    # Independent positive control before deactivation. A dead session proves nothing.
+    response = browser.submit("login", dict(username=username, password=password))
+    active = response.status_code == 302 and read_quote(browser, actor, own) == "allowed"
+    revoked = "error"
+    if active:
+        actor.is_active = False
+        actor.save(update_fields=["is_active"])
+        revoked = read_quote(browser, actor, own, ended=True)
+    record("after_revoke", revoked)
+    other = "A" if tenant == "B" else "B"
     assert actual.company.label == tenant and actual.role == role
     assert reads[tenant] == "allowed"
-    assert reads["A" if tenant == "B" else "B"] == "denied"
+    assert reads[other] == "denied"
+    assert invite == ("allowed" if role == "admin" else "denied")
+    assert writes[tenant] == "allowed" and writes[other] == "denied"
+    assert logout == revoked == "denied"
