@@ -25,6 +25,7 @@ from guard_evidence import FeatureReview, OUTCOMES  # noqa: E402
 from guard_followup import Followup, assess_followup, previous_secrets, read_incidents  # noqa: E402
 from guard_gitleaks import read_scans  # noqa: E402
 from guard_history import EVENTS, NOTE, VERSION, History, Tracker, read_previous, read_scope  # noqa: E402
+import guard_impact  # noqa: E402
 from guard_inputs import choice, identifier, load, require  # noqa: E402
 from guard_keys import KeyReview, assess_web  # noqa: E402
 from guard_project import LABELS, ProjectPlan, read_inventory  # noqa: E402
@@ -311,6 +312,8 @@ def review(directory, *, apps_mode=False, previous=None):
         value is not None for value in (deployment, coverage, keys, rollout, incidents[0])
     )
     followup = assess_followup(deployment, scope, keys, rollout, incidents) if has_scope_input else None
+    if keys:
+        keys.impacts = guard_impact.analyze(scope, web, keys, cases=incidents[1], followup=followup)
     project = apps = None
     if apps_mode or (directory / "apps").is_symlink() or (directory / "apps").exists():
         apps = assess_apps(directory, deployment, coverage, rollout, scope, keys, followup, tracker)
@@ -462,6 +465,9 @@ def console(report, lines, demo):
     if report.apps:
         print(*report.apps.lines(), sep="\n")
     print(*records, note, sep="\n")
+    if report.keys and report.keys.impacts:
+        print("\n키별 영향과 조치")
+        print(*guard_impact.lines(report.keys.impacts), sep="\n")
     if report.sources:
         print("", *lines, sep="\n")
     print("제출된 자료에 한정한 판정입니다. 서비스에 접속하거나 테스트를 실행하지 않았습니다.")
@@ -575,13 +581,43 @@ def html_report(report, lines, demo):
             "<div>기존 보안 지적과 제출된 조치 결과</div>"
             f"<p>{escape(lines[0])}<br>{escape(lines[1])}</p><div>{escape(lines[2])}</div>"
         )
+    detail_list = "<ul>" + "".join(f"<li>{escape(line)}</li>" for line in details) + "</ul>"
+    # Keep all existing checks visible on combined reports. In a key-only report
+    # show the actionable cards first, with the original evidence one click away.
+    if (
+        report.keys
+        and report.keys.impacts
+        and not any(
+            (
+                report.project,
+                report.apps,
+                report.accounts,
+                report.documents,
+                report.sharing,
+                report.operations,
+                report.ai,
+                report.sources,
+                report.gate,
+            )
+        )
+    ):
+        impact_count = len(report.keys.impacts)
+        open_count = sum(row.state == "open" for row in report.followup.incidents)
+        incidents = (
+            f"제출된 사고 중 미종결 {open_count}건"
+            if report.followup.incidents
+            else "기존 사고 기록 미제출"
+        )
+        overview = f"키 검토 {impact_count}건 · 파일 검사 완료 {report.scope.checked}/{len(report.scope.targets)}곳 · {incidents}"
+        detail_list = f"<p>{overview}</p><details><summary>배포 대상과 검사 근거 보기</summary>{detail_list}</details>"
     return template.substitute(
         label="가상 예시" if demo else "제출 자료 검토",
         revision=f"재검증 버전 &nbsp; {escape(report.revision or '미제출')}" if report.sources else "",
         headline=escape(headline),
-        details="".join(f"<li>{escape(line)}</li>" for line in details),
+        details=detail_list,
         scope_note=note,
         history=history_html(report.history),
+        impacts=guard_impact.render(report.keys.impacts) if report.keys else "",
         project=apps_html(report.apps, records)
         if report.apps
         else project_html(report.project, records),
@@ -721,6 +757,7 @@ def main():
     for name, label in {
         "": "웹 키 검사",
         "fix": "수정 배포와 기존 사고 조치",
+        "impact": "공유 키의 영향 범위와 담당자별 조치",
         "document": "견적서 조회와 전달 필드",
         "accounts": "회원 가입·로그인과 고객사 관리자 격리",
         "sharing": "공개 입력·파일 공유·외부 연동",

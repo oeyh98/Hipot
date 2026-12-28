@@ -1,6 +1,6 @@
 """Release recommendations from pre-existing, redacted evidence. No credential use."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from guard_gitleaks import scan_summary
 from guard_web import BROWSER, CHANGE
@@ -30,6 +30,7 @@ class KeyFinding:
     locations: list
     reasons: list
     usage: str
+    identity_conflict: bool = False
 
     def describe(self):
         heading = f"대상 {self.target}번 {self.app} · 키 {self.number}번 · {LABELS[self.decision]} · {self.purpose}"
@@ -80,6 +81,7 @@ class KeyReview:
     targets: list
     scans: list
     surfaces: list
+    impacts: list = field(default_factory=list)
 
     def summary(self):
         lines = [HEADLINES[self.decision]]
@@ -100,14 +102,14 @@ class KeyReview:
 
 
 def grant_problems(target, policy):
-    if policy.state != "current" or not policy.allowed or not policy.granted:
+    if not policy.comparable:
         return ["권한 확인 대기 · 소유자가 승인 범위와 최신 권한 설정을 제공하세요."]
     # Each entry is one indivisible app/environment/API/operation/data grant.
-    binding = (target.app, target.environment)
+    approved, configured = policy.binding(target)
     reasons = []
-    if not any(grant[:2] == binding for grant in policy.allowed):
+    if not approved:
         reasons.append("이 앱·환경의 공개 승인 없음")
-    if not any(grant[:2] == binding for grant in policy.granted):
+    if not configured:
         reasons.append("이 앱·환경의 권한 설정 미확인")
     extra = policy.granted - policy.allowed
     if extra:
@@ -159,6 +161,7 @@ def assess_key(target, app_label, number, observation, policy, prior_targets):
         sorted(observation.locations),
         reasons,
         USAGE[usage],
+        purpose == "public" and prior_targets is not None,
     )
 
 
@@ -181,7 +184,6 @@ def assess_web(scope, inputs, previous_secrets):
     if scope.state != "complete":
         gaps.append("배포 파일 검사 범위 미확정")
     findings, decisions, surfaces = [], [], []
-    numbers = {ref: n for n, ref in enumerate(policies, 1)}
     for target in targets:
         check = scope.targets[target.number - 1]
         surfaces.append(SurfaceCoverage.from_target(target, check))
@@ -194,10 +196,14 @@ def assess_web(scope, inputs, previous_secrets):
         if target.gaps:
             gaps.append(f"대상 {target.number}번 {app_label} · " + ", ".join(target.gaps))
         for ref, observation in target.observations.items():
-            number = numbers.setdefault(ref, len(numbers) + 1)
             findings.append(
                 assess_key(
-                    target, app_label, number, observation, policies.get(ref), previous_secrets.get(ref)
+                    target,
+                    app_label,
+                    observation.number,
+                    observation,
+                    policies.get(ref),
+                    previous_secrets.get(ref),
                 )
             )
         # The global decision also accounts for other apps and unmatched records.

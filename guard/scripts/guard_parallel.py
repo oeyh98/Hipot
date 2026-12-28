@@ -10,6 +10,7 @@ from tempfile import TemporaryDirectory
 import guard_browser as browser
 import guard_build as build
 import guard_egress as egress
+import guard_impact
 from guard_apps import APP_FILES, NAMES, assess_feature
 from guard_ci import JUNIT, parse_junit
 from guard_evidence import AREA_LABELS, OUTCOMES
@@ -195,7 +196,13 @@ def submitted(fd, names, deployment, inventory, name):
         )
         if inventory and inventory["features"].get("web") != "used" and status == "complete":
             status = "conflict" if inventory["features"].get("web") == "unused" else "unverified"
-        return result(status, decision, findings=len(keys.findings), key_decision=keys.decision), None
+        return result(
+            status,
+            decision,
+            findings=len(keys.findings),
+            key_decision=keys.decision,
+            impacts=guard_impact.analyze(scope, inputs, keys),
+        ), None
 
     policy = read(name + "-policy.json")
     checks = read(name + "-checks.json")
@@ -370,6 +377,10 @@ def summary(report, source_summary):
             info = row["access_coverage"]
             message += f" · 권한·세션 판정 가능 {info['checked']}/{info['required']}건"
         yield message
+        if name == "web" and row.get("impacts"):
+            for line in guard_impact.lines(row["impacts"]):
+                yield "  " + line
+            yield "  기존 사고 조치와 배포 기록은 review에서 별도로 대조하세요."
         if name == "egress" and "phases" in row:
             for line in egress.details(row):
                 yield "  " + line

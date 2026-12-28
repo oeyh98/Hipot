@@ -1,3 +1,3 @@
 interface:
   display_name: "Guard · 보안 조치 검토"
-  short_description: "이전 보안 검사와 비교해 신규 발견·해결·재발과 미확인 항목을 보여줍니다."
+  short_description: "공유 키의 권한과 영향, 담당자별 조치와 이전 검사 이후의 변경 사항을 확인합니다."

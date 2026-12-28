@@ -35,6 +35,17 @@ class Policy:
     granted: frozenset
     usage: str
 
+    @property
+    def comparable(self):
+        return self.state == "current" and bool(self.allowed and self.granted)
+
+    def binding(self, target):
+        identity = target.app, target.environment
+        return (
+            any(row[:2] == identity for row in self.allowed),
+            any(row[:2] == identity for row in self.granted),
+        )
+
 
 def permissions(rows, where):
     require(isinstance(rows, list), f"{where}에 권한 배열이 필요합니다.")
@@ -85,6 +96,7 @@ def read_policies(data):
 @dataclass
 class Observation:
     locations: set = field(default_factory=set)
+    number: int = 0
     delivered: bool = False
     history_only: bool = True
     unlisted: bool = False
@@ -176,4 +188,13 @@ def read_web(deployment, coverage, policy_data, scans=()):
     gaps = []
     if policy_data is not None and owner_project != project:
         gaps.append("키 소유자 자료의 프로젝트 불일치")
-    return targets, policies, gaps, attach_scans(scans, project, by_app)
+    summaries = attach_scans(scans, project, by_app)
+    # Only the owner index identifies a key across targets. Keep unowned aliases local.
+    numbers = {ref: n for n, ref in enumerate(policies, 1)}
+    next_number = len(numbers) + 1
+    for target in targets:
+        for ref, observation in target.observations.items():
+            observation.number = numbers.get(ref, next_number)
+            if ref not in numbers:
+                next_number += 1
+    return targets, policies, gaps, summaries

@@ -1,0 +1,75 @@
+{
+  "project": "demo-key-impact",
+  "results": [
+    {
+      "app": "customer",
+      "environment": "production",
+      "build": 42,
+      "artifact": "customer-42",
+      "source": "test-ci",
+      "run": "customer-run",
+      "rule_version": 1,
+      "files": [
+        {
+          "id": "one",
+          "status": "checked",
+          "refs": [
+            "sample-shared"
+          ]
+        }
+      ],
+      "web": {
+        "source": [],
+        "module": [],
+        "build_config": [],
+        "public_env": [],
+        "history": [],
+        "ssr": [],
+        "initial": [
+          "sample-shared"
+        ],
+        "api": [],
+        "storage": [],
+        "cache": [],
+        "errors": [],
+        "analytics": []
+      }
+    },
+    {
+      "app": "admin",
+      "environment": "production",
+      "build": 42,
+      "artifact": "admin-42",
+      "source": "test-ci",
+      "run": "admin-run",
+      "rule_version": 1,
+      "files": [
+        {
+          "id": "one",
+          "status": "checked",
+          "refs": [
+            "sample-shared"
+          ]
+        }
+      ],
+      "web": {
+        "source": [],
+        "module": [
+          "sample-shared"
+        ],
+        "build_config": [],
+        "public_env": [],
+        "history": [
+          "sample-previous"
+        ],
+        "ssr": [],
+        "initial": [],
+        "api": [],
+        "storage": [],
+        "cache": [],
+        "errors": [],
+        "analytics": []
+      }
+    }
+  ]
+}

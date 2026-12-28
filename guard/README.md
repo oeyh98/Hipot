@@ -63,6 +63,7 @@ claude --plugin-dir ./guard
 | `$guard:review demo operations` | `/guard:review demo operations` | PDF 발급 서비스의 배포 권한, 이미지 버전, 고객사 한도, 알림 지연을 검토한다. |
 | `$guard:review demo ai` | `/guard:review demo ai` | 최종 답변에서 보이지 않는 타사 문서의 모델 입력과 승인 수신자 불일치를 확인한다. |
 | `$guard:review demo` | `/guard:review demo` | 고객용 웹의 공개용 키는 허용한다. 관리자 웹은 읽기만 승인했는데 쓰기 권한도 있고, 공유 페이지는 이전 빌드를 제출해 배포를 보류한다. |
+| `$guard:review demo impact` | `/guard:review demo impact` | [키별 영향과 조치](#키별-영향과-조치)에서 두 앱이 쓰는 키와 이전 사고의 키를 구분한다. |
 | `$guard:review demo fix` | `/guard:review demo fix` | 수정 빌드와 배포 기록은 일치한다. 과거에 노출된 키의 폐기 증빙이 남아서 사고는 미종결이다. |
 | `$guard:review demo document` | `/guard:review demo document` | 고객사 분리와 정상 조회는 통과한다. 계정 회수 후 세션 차단과 분석 이벤트의 이메일 필드는 수정이 필요하다. |
 | `$guard:review demo 결과 저장해줘` | `/guard:review demo 결과 저장해줘` | 같은 예시의 HTML과 JSON 원장을 새 폴더에 저장한다. |
@@ -82,6 +83,7 @@ python3 -I -B scripts/review.py --demo-sharing
 python3 -I -B scripts/review.py --demo-operations
 python3 -I -B scripts/review.py --demo-ai
 python3 -I -B scripts/review.py --demo
+python3 -I -B scripts/review.py --demo-impact
 python3 -I -B scripts/review.py --demo-fix
 python3 -I -B scripts/review.py --demo-document
 python3 -I -B scripts/review.py --demo --html demo.html
@@ -686,6 +688,30 @@ python3 -I -B /path/to/guard/scripts/import_gitleaks.py \
 | `usage` | 기존 사용·사고 기록의 분류다. `public_read`는 공개 자료 열람만 확인, `confirmed_abuse`는 악용 확인, 생략 또는 `unknown`은 미확인이다. 공개 자료 열람 기록만으로 추가 권한이나 침해를 추정하지 않는다. |
 
 공개용 키는 해당 앱과 환경에 승인 및 실제 설정이 있고, 현재 부여된 모든 권한 조합이 승인 목록에 포함돼야 허용한다. 같은 키를 여러 앱이 공유하면 키 자체의 초과 권한은 그 키를 사용하는 앱 모두에 영향을 준다. 출력의 키 번호는 소유자 목록 순서다. 목록에 없는 값은 이후 번호를 붙여 이번 검토 안에서만 구분한다.
+
+### 키별 영향과 조치
+
+**처음 실행할 때** · Codex에서는 `$guard:review demo impact`, Claude Code에서는 `/guard:review demo impact`를 사용한다. [내장 예시](examples/impact/)에는 가상의 웹 앱 두 개와 키 두 개가 있다.
+
+| 항목 | 확인한 사실과 한계 | 다음 조치 |
+|---|---|---|
+| 공개용 키 1번 | 고객용 웹의 JS와 초기 데이터, 관리자 웹의 공용 모듈과 런타임 설정에서 확인했다. 둘 다 같은 키를 쓴다. | 두 앱의 담당자가 각각 정상 조회를 재검사한다. |
+| 1번의 초과 권한 | 관리자 웹에서 공개 목록을 읽는 작업만 승인했는데 쓰기 권한도 있다. 두 앱에 공통으로 키 검토가 필요하다. 실제로 목록이 변경됐는지는 미확인이다. | 키 관리자가 미승인 쓰기 권한을 제거하고 갱신된 설정을 대조한다. |
+| 서버 전용 키 2번 | 관리자 웹의 과거 빌드 41에서 공개된 기록이 있다. 이번에는 저장소 이력에서만 확인했다. | 사고 담당자가 조치 17번의 이전 키 폐기 결과와 증빙을 확인한다. 교체 기록만으로 종결하지 않는다. |
+
+Python만으로 같은 예시를 실행하고 HTML과 JSON을 저장할 수 있다. `guard/` 폴더에서 실행한다.
+
+```sh
+python3 -I -B scripts/review.py --demo-impact --save-to "$HOME/guard/reports"
+```
+
+**프로젝트에서 사용하기** · 평소처럼 `review` 또는 `review apps`를 실행한다. [배포 목록](examples/impact/deployment.json)과 [검사 기록](examples/impact/coverage.json)을 대조한 뒤 같은 프로젝트의 [키 소유자 자료](examples/impact/key-policy.json)에 등록된 `ref`만 앱 간에 연결한다. 등록되지 않은 참조는 이름이 같아도 대상별로 다른 번호가 붙는다. 앱별 발견 위치를 다른 앱에 옮기지 않는다. 번호는 이번 검토 안에서만 사용한다.
+
+**권한과 사용 기록** · 승인 범위와 현재 설정이 모두 있는 공개용 키에서만 초과 권한을 계산한다. 읽기만 승인했는지는 같은 앱·환경·API·자료 조합에서 판단한다. 알려진 작업은 읽기·쓰기·삭제·발송으로, 자료는 공개 목록·공개 자료·비공개 자료로 표시한다. 그 밖의 식별자는 출력하지 않는다. 사용 기록으로 확인한 내용은 설정상 가능한 영향과 나눠 표시한다. Guard는 키를 사용하거나 권한을 변경하지 않는다.
+
+**사고 기록** · [기존 사고 자료](examples/impact/incidents.json)의 프로젝트·앱·환경이 일치하고, 과거 공개와 수정 전 증빙을 확인한 서버 전용 키만 해당 키의 조치 번호에 연결한다. 소유자 정보가 없거나 참조가 충돌하면 사고 기록을 별도로 검토한다. `scan parallel`의 웹 검사에서는 단일 배포 대상의 관찰과 권한을 설명한다. 여러 앱의 대조와 기존 사고 조치 확인은 `review`를 사용한다.
+
+**저장 결과** · 원장 13판에 선택 필드 `keys.impacts[]`를 추가했다. `observations`는 대상별 위치와 검사 누락 여부, `excess`는 초과한 권한과 가능한 영향, `usage`는 사용 기록, `incidents`는 연결된 사고와 미완료 항목, `actions`는 담당자와 재확인할 자료다. 이전 원장에 이 필드가 없으면 영향 분석 결과가 없는 것이다. 기존 배포 권고는 `keys.decision`에서 확인한다.
 
 ### 배포 후보에 대한 권고
 

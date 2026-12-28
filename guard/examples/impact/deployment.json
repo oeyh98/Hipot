@@ -1,0 +1,37 @@
+{
+  "project": "demo-key-impact",
+  "targets": [
+    {
+      "app": "customer",
+      "environment": "production",
+      "build": 42,
+      "artifact": "customer-42",
+      "source": "test-ci",
+      "run": "customer-run",
+      "rule_version": 1,
+      "incident_source": "test-response",
+      "files": [
+        {
+          "id": "one",
+          "kind": "js"
+        }
+      ]
+    },
+    {
+      "app": "admin",
+      "environment": "production",
+      "build": 42,
+      "artifact": "admin-42",
+      "source": "test-ci",
+      "run": "admin-run",
+      "rule_version": 1,
+      "incident_source": "test-response",
+      "files": [
+        {
+          "id": "one",
+          "kind": "config"
+        }
+      ]
+    }
+  ]
+}

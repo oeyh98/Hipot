@@ -16,6 +16,7 @@
     section p { color: #d4deea; margin: 6px 0 16px; font-size: 14px }
     section ul { padding: 0; list-style: none; font-size: 15px; margin: 14px 0 }
     section li { padding: 6px 0; border-bottom: 1px solid #ffffff26 }
+    section details { color: #d4deea; margin-bottom: 10px }
     section div { border-top: 1px solid #42607e; padding-top: 18px; font-weight: 600 }
     .urgent { --accent: #ad3724; --tint: #fff1ea }
     .pending { --accent: #835500; --tint: #fff6d9 }
@@ -34,6 +35,11 @@
     article { background: white; border-radius: 16px; border: 1px solid #dbe3eb; padding: 24px 30px; margin: 16px 0; break-inside: avoid }
     article header { color: #526477 }
     .bundle { break-inside: auto }
+    .impact header { font-size: 17px; color: #152b3f }
+    .impact dl { margin: 14px 0 0; font-size: 15px }
+    .impact dl div { display: grid; grid-template-columns: 110px 1fr; padding: 9px 0; border-top: 1px solid #e1e7ee }
+    .impact dt { color: #435a70; font-weight: 600 }
+    .impact dd { margin: 0 }
     .history { break-inside: auto }
     .history h2 { margin: 0 }
     .history p { margin: 6px 0 14px; color: #425b71; font-size: 15px }
@@ -57,6 +63,7 @@
     footer { padding: 6px }
     @media (max-width: 730px) {
       .area, .bundle .area { grid-template-columns: 1fr auto }
+      .impact dl div { grid-template-columns: 1fr }
       .area ul { grid-column: 1 / -1 }
       .matrix { padding: 4px 16px }
     }
@@ -78,11 +85,12 @@
     <section>
       <header><span>GUARD &nbsp; / &nbsp; $label</span><span>$revision</span></header>
       <h1>$headline</h1>
-      <ul>$details</ul>
+      $details
       <p>$scope_note</p>
       $legacy
     </section>
     $history
+    $impacts
     $project
     $cards
     <footer>제출된 자료만 검토했습니다. 보고서의 통과 표시는 해당 버전의 제출 결과에 한정됩니다. 서비스 접속이나 독립적인 재시험은 수행하지 않았습니다.</footer>

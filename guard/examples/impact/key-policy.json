@@ -1,0 +1,53 @@
+{
+  "project": "demo-key-impact",
+  "keys": [
+    {
+      "ref": "sample-shared",
+      "purpose": "public",
+      "state": "current",
+      "allowed": [
+        {
+          "app": "customer",
+          "environment": "production",
+          "api": "catalog",
+          "operation": "read",
+          "data": "public"
+        },
+        {
+          "app": "admin",
+          "environment": "production",
+          "api": "catalog",
+          "operation": "read",
+          "data": "public"
+        }
+      ],
+      "granted": [
+        {
+          "app": "customer",
+          "environment": "production",
+          "api": "catalog",
+          "operation": "read",
+          "data": "public"
+        },
+        {
+          "app": "admin",
+          "environment": "production",
+          "api": "catalog",
+          "operation": "read",
+          "data": "public"
+        },
+        {
+          "app": "admin",
+          "environment": "production",
+          "api": "catalog",
+          "operation": "write",
+          "data": "public"
+        }
+      ]
+    },
+    {
+      "ref": "sample-previous",
+      "purpose": "server"
+    }
+  ]
+}
