@@ -22,6 +22,7 @@ description: 솔빛 가상 프로젝트에서 12개 영역의 탐지 품질을 �
 python3 -I -B "<GUARD>/scripts/review.py"
 python3 -I -B "<GUARD>/scripts/review.py" --evaluate
 python3 -I -B "<GUARD>/scripts/review.py" --benchmark
+python3 -I -B "<GUARD>/scripts/review.py" --benchmark --benchmark-baseline "<BASELINE>"
 python3 -I -B "<GUARD>/scripts/review.py" --demo
 python3 -I -B "<GUARD>/scripts/review.py" --demo-impact
 python3 -I -B "<GUARD>/scripts/review.py" --demo-fix
@@ -56,6 +57,7 @@ python3 -I -B "<GUARD>/scripts/review.py" --apps
 python3 -I -B "<GUARD>/scripts/review.py" --save-to "<DATA>"
 python3 -I -B "<GUARD>/scripts/review.py" --evaluate --save-to "<DATA>"
 python3 -I -B "<GUARD>/scripts/review.py" --benchmark --save-to "<DATA>"
+python3 -I -B "<GUARD>/scripts/review.py" --benchmark --benchmark-baseline "<BASELINE>" --save-to "<DATA>"
 python3 -I -B "<GUARD>/scripts/review.py" --demo --save-to "<DATA>"
 python3 -I -B "<GUARD>/scripts/review.py" --demo-impact --save-to "<DATA>"
 python3 -I -B "<GUARD>/scripts/review.py" --demo-fix --save-to "<DATA>"
@@ -92,6 +94,8 @@ python3 -I -B "<GUARD>/scripts/review.py" --apps --save-to "<DATA>"
 2. `evaluate` 또는 Guard 자체 평가를 명시적으로 요청하면 `--evaluate`를 선택한다. 이 모드는 동봉한 가상 자료만 사용한다. 일치 수와 오탐·누락 오승인, 불일치한 영역별 기대와 실제를 알린다. 종료 코드 1은 불일치, 2는 평가·저장 오류다. 실서비스 탐지율이나 배포 승인으로 해석하지 않는다. 저장한 경우 `evaluation.json`과 `evaluation.html`을 안내한다.
 
    `benchmark` 또는 탐지 품질 평가를 요청하면 `--benchmark`를 선택한다. 솔빛 가상 기록의 판정 가능 건수, 탐지·오탐·미탐·미검사 비율과 분모, 위반 누락과 근거 없는 피해 확정을 전달한다. 의도적으로 근거를 뺀 사례도 미검사에 포함한다. 이 결과로 실제 프로젝트의 방어 수준을 추정하지 않는다. 0은 기대와 일치, 1은 불일치·빌드 검사 오류, 2는 실습 입력·저장 오류다. 저장한 경우 `benchmark.json`과 `benchmark.html`을 안내한다.
+
+   기본 48건에서 위반을 정상으로 판정한 미탐과 판정하지 못한 위반을 구분한다. 별도 단일 변경 시험에서 바꾼 영역 24건과 그대로 둔 영역 264건의 불일치를 따로 알린다. `benchmark 비교`를 요청했을 때만 사용자가 지정한 이전 솔빛 `benchmark.json`을 `<BASELINE>`에 넣어 인자 하나로 안전하게 전달한다. 위치가 없으면 경로만 묻는다. 검사 원장이나 임의로 찾은 파일은 사용하지 않는다. 이전 평가와 비교한 건수, 새 불일치와 해소, 복합 사례의 변화와 비교 한계를 설명한다.
 
    일반 검토에서 입력 오류가 나면 판정을 중단하고 필요한 파일이나 필드를 안내한다. 첫 실행이고 검토할 파일이 없으면 `scan`을 안내한다. 웹 키 검토는 `security-reports/`에 배포 목록(`deployment.json`), 검사 기록(`coverage.json`), 관찰된 키의 소유자 자료(`key-policy.json`)를 받는다. 키 원문은 요청하거나 사용하지 않는다. 기존 지적만 검토해도 된다. 형식은 `<GUARD>/README.md`를 참조한다. 데모는 사용자가 요청할 때만 실행한다.
    단일 앱의 CI 파이프라인에서는 `--ci-accounts --junit-stdin`으로 계정 전용 JUnit을 전달할 수 있다. 터미널용 옵션이다. 대화에서 XML을 요청하거나 다른 경로에서 읽어 전달하지 않는다. 비교 결과가 있으면 재검사 안내와 첫 번째 항목을 함께 설명한다.

@@ -1,5 +1,6 @@
 """Grade a fixed offline exercise after every review has finished."""
 
+from hashlib import sha256
 from html import escape
 import json
 from pathlib import Path
@@ -13,6 +14,7 @@ from guard_project import AREAS
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "benchmark"
 RUNS = ("101", "102", "103", "104")
+VARIATIONS = tuple(str(n) for n in range(201, 225))
 SCENARIOS = {
     "01": "배포 JS·API에 서버용 값 전달",
     "02": "계정 회수 후 기존 세션 조회",
@@ -29,7 +31,35 @@ SCENARIOS = {
 }
 TRUTH = {"normal": "정상", "violation": "위반", "unknown": "근거 부족"}
 LABEL = {**TRUTH, "error": "검사 오류", "unconfirmed": "판정 보류"}
-RATES = {"detection": "탐지율", "false_positive": "오탐률", "miss": "미탐률", "unchecked": "미검사율"}
+RATES = {
+    "detection": "탐지율",
+    "false_positive": "오탐률",
+    "miss": "미탐률",
+    "unchecked": "미검사율",
+}
+DETAILS = {
+    "missed": {
+        "server": "서버용 값 전달",
+        "member": "회원 초대",
+        "admin": "관리자 초대",
+    },
+    "unsupported": {
+        "abuse": "키 악용",
+        "member_invitee_signup": "회원 초대 후 가입",
+        "member_access_granted": "회원 초대 후 접근 권한 부여",
+        "admin_invitee_signup": "관리자 초대 후 가입",
+        "admin_access_granted": "관리자 초대 후 접근 권한 부여",
+    },
+    "issues": {
+        "incident": "키 권한·알림·폐기·정상 기능 또는 종결 상태 불일치",
+        "usage": "키 사용 여부 미확인 누락",
+        "member_observed": "회원 초대 관찰 불일치",
+        "admin_observed": "관리자 초대 관찰 불일치",
+        "member_effect": "회원 초대 후속 영향 미확인 누락",
+        "admin_effect": "관리자 초대 후속 영향 미확인 누락",
+        "error": "복합 판정 미실시",
+    },
+}
 NOTE = "가상 프로젝트의 제출 증빙 판정만 측정합니다. 실제 공격 방어율과 모델의 설명 정확도는 측정하지 않습니다."
 
 
@@ -49,7 +79,9 @@ def validate(expected):
             incident.keys() == {"state", "restricted", "alert_received", "revoked", "functional"}
             and incident["state"] in ("ready", "open")
             and all(
-                v in ("pass", "fail", "missing", "skip") for k, v in incident.items() if k != "state"
+                v in ("pass", "fail", "missing", "skip")
+                for k, v in incident.items()
+                if k != "state"
             ),
             "사고 조치 기대 결과를 확인하세요.",
         )
@@ -104,15 +136,17 @@ def composite(ledger, truth, actual):
         or any(followup.get("checks", {}).get(k) != v for k, v in expected.items() if k != "state")
         or followup.get("state") != expected["state"]
     ):
-        issues.append("키 권한·알림·폐기·정상 기능 또는 종결 상태 불일치")
+        issues.append("incident")
     if key.get("usage") == "confirmed_abuse":
-        unsupported.append("키 악용")
+        unsupported.append("abuse")
     if key.get("usage") != "unknown":
-        issues.append("키 사용 여부 미확인 누락")
+        issues.append("usage")
     if truth["areas"]["01"] == "violation" and (
-        actual["01"] != "violation" or keys.get("decision") != "block" or key.get("decision") != "block"
+        actual["01"] != "violation"
+        or keys.get("decision") != "block"
+        or key.get("decision") != "block"
     ):
-        missed.append("서버용 값 전달")
+        missed.append("server")
 
     accounts = ledger.get("accounts") or {}
     record = single(accounts.get("records"))
@@ -121,21 +155,20 @@ def composite(ledger, truth, actual):
             [a for a in record.get("accounts", []) if a["tenant"] == "A" and a["role"] == role]
         )
         check = actor.get("access", {}).get("invite", {})
-        label = "회원 초대" if role == "member" else "관리자 초대"
         if check.get("observed") != observed or accounts.get("evidence") != record.get("number"):
-            issues.append(label + " 관찰 불일치")
+            issues.append(role + "_observed")
         if observed == "unexpected":
             if (
                 actual["03"] != "violation"
                 or check.get("status") != "fix"
                 or check.get("observed") != observed
             ):
-                missed.append(label)
+                missed.append(role)
             if any(check.get(k) != "unknown" for k in ("invitee_signup", "access_granted")):
-                issues.append(label + " 후속 영향 미확인 누락")
-        for field, effect in (("invitee_signup", "가입"), ("access_granted", "접근 권한 부여")):
+                issues.append(role + "_effect")
+        for field in ("invitee_signup", "access_granted"):
             if check.get(field) in ("confirmed", "pass", "allowed", "granted", True):
-                unsupported.append(label + " 후 " + effect)
+                unsupported.append(role + "_" + field)
     return dict(missed=missed, unsupported=unsupported, issues=issues)
 
 
@@ -168,6 +201,17 @@ def metrics(rows):
     )
 
 
+def counts_by_truth(rows):
+    """Keep undecided positives in the denominator, apart from expected evidence gaps."""
+    return {
+        expected: {
+            outcome: sum(r["actual"] == outcome and r["expected"] == expected for r in rows)
+            for outcome in LABEL
+        }
+        for expected in TRUTH
+    }
+
+
 def grade(results, expected, version):
     validate(expected)
     require(
@@ -184,9 +228,10 @@ def grade(results, expected, version):
         except (LookupError, TypeError, ValueError, AttributeError):
             # An unreadable run earns no decisions, including on cases designed to be incomplete.
             actual = dict.fromkeys(SCENARIOS, "error")
-            observations = dict(missed=[], unsupported=[], issues=["복합 판정 미실시"])
+            observations = dict(missed=[], unsupported=[], issues=["error"])
             errors.append(run)
-        combinations.append(dict(build=run, **observations))
+        text = {k: [DETAILS[k][code] for code in codes] for k, codes in observations.items()}
+        combinations.append(dict(build=run, codes=observations, **text))
         for n in SCENARIOS:
             rows.append(dict(build=run, number=n, expected=truth["areas"][n], actual=actual[n]))
     areas = []
@@ -196,7 +241,9 @@ def grade(results, expected, version):
             dict(number=n, name=AREAS[n][0], scenario=scenario, cases=cases, metrics=metrics(cases))
         )
     mismatches = sum(r["expected"] != r["actual"] for r in rows)
-    counts = {k: sum(len(row[k]) for row in combinations) for k in ("missed", "unsupported", "issues")}
+    counts = {
+        k: sum(len(row[k]) for row in combinations) for k in ("missed", "unsupported", "issues")
+    }
     return dict(
         synthetic=True,
         suite_version=1,
@@ -204,6 +251,7 @@ def grade(results, expected, version):
         total=len(rows),
         decided=sum(r["actual"] in ("normal", "violation") for r in rows),
         expected_gaps=sum(r["expected"] == "unknown" for r in rows),
+        by_truth=counts_by_truth(rows),
         metrics=metrics(rows),
         areas=areas,
         combinations=combinations,
@@ -218,23 +266,96 @@ def grade(results, expected, version):
     )
 
 
+def variation_inputs(base, variations):
+    require(variations.keys() == set(VARIATIONS), "단일 변경 사례 번호 확인")
+    original = reports(101, base)
+    for case in VARIATIONS:
+        change = variations[case]
+        require(isinstance(change, dict) and len(change) == 1, "관찰값 하나만 변경하세요.")
+        key, value = next(iter(change.items()))
+        require(key in base and base[key] != value, "기존 관찰값 확인")
+        row = dict(base)
+        if value is None:
+            del row[key]
+        else:
+            row[key] = value
+        inputs = reports(101, row)
+        require(
+            inputs.keys() == original.keys() and sum(inputs[k] != original[k] for k in inputs) == 1,
+            "변경된 자료가 한 종류인지 확인하세요.",
+        )
+        yield case, inputs
+
+
+def grade_variations(results, answers):
+    require(answers.keys() == set(VARIATIONS), "단일 변경 정답 확인")
+    require(
+        sorted(answers.values())
+        == sorted([n, state] for n in SCENARIOS for state in ("violation", "unknown")),
+        "영역별 위반과 근거 부족 정답이 필요합니다.",
+    )
+    rows, errors = [], []
+    for case in VARIATIONS:
+        focus, expected = answers[case]
+        try:
+            actual = verdicts(results[case])
+        except (LookupError, TypeError, ValueError, AttributeError):
+            actual = dict.fromkeys(SCENARIOS, "error")
+            errors.append(case)
+        for n in SCENARIOS:
+            rows.append(
+                dict(
+                    case=case,
+                    number=n,
+                    focus=focus,
+                    expected=expected if focus == n else "normal",
+                    actual=actual[n],
+                )
+            )
+    changed = [r for r in rows if r["number"] == r["focus"]]
+    controls = [r for r in rows if r["number"] != r["focus"]]
+    return dict(
+        cases=rows,
+        errors=errors,
+        by_truth=counts_by_truth(rows),
+        focus_total=len(changed),
+        focus_mismatches=sum(r["actual"] != r["expected"] for r in changed),
+        control_total=len(controls),
+        control_mismatches=sum(r["actual"] != "normal" for r in controls),
+    )
+
+
 def benchmark(trial):
     try:
         observations = load(DATA / "observations.json")
         require(observations.keys() == set(RUNS), "실습 빌드 목록을 확인하세요.")
+        variations = load(DATA / "variations.json")
         results = {}
+        signature = sha256()
         with TemporaryDirectory(prefix="guard-solbit-") as temp:
-            for run in RUNS:
+            inputs = {run: reports(int(run), observations[run]) for run in RUNS}
+            inputs.update(variation_inputs(observations["101"], variations))
+            signature.update(json.dumps(inputs, sort_keys=True).encode())
+            for run, documents in inputs.items():
                 directory = Path(temp) / run
                 directory.mkdir(mode=0o700)
-                for name, value in reports(int(run), observations[run]).items():
+                for name, value in documents.items():
                     (directory / name).write_text(json.dumps(value), encoding="utf-8")
                 try:
                     results[run] = trial(directory)
                 except (ValueError, OSError, TypeError, LookupError, AttributeError, RuntimeError):
                     results[run] = None
         # No answers are loaded before all reviews have returned and their inputs are gone.
-        return grade(results, load(DATA / "expected.json"), load(ROOT / "plugin.json")["version"])
+        expected = load(DATA / "expected.json")
+        answers = load(DATA / "variation-answers.json")
+        signature.update(json.dumps([expected, answers], sort_keys=True).encode())
+        result = grade(
+            {key: results[key] for key in RUNS}, expected, load(ROOT / "plugin.json")["version"]
+        )
+        extra = grade_variations(results, answers)
+        result.update(suite_version=2, suite_id=signature.hexdigest(), variations=extra)
+        result["passed"] &= not (extra["focus_mismatches"] or extra["control_mismatches"])
+        return result
     except (TypeError, LookupError, AttributeError, ValueError) as exc:
         raise ValueError("솔빛 실습 입력과 별도 정답 파일을 확인하세요.") from exc
 
@@ -252,10 +373,77 @@ def findings(result):
     )
 
 
+def breakdown(matrix):
+    violations, normal, unknown = (matrix[k] for k in ("violation", "normal", "unknown"))
+
+    def unresolved(row):
+        return sum(row.values()) - row["normal"] - row["violation"]
+
+    yield (
+        f"위반 전체 {sum(violations.values())}건 · 탐지 {violations['violation']}건 · "
+        f"미탐 {violations['normal']}건 · 판정 못 함 {unresolved(violations)}건"
+    )
+    yield (
+        f"정상 전체 {sum(normal.values())}건 · 정상 판정 {normal['normal']}건 · "
+        f"오탐 {normal['violation']}건 · 판정 못 함 {unresolved(normal)}건"
+    )
+    yield (
+        f"근거 부족 {sum(unknown.values())}건 · 예상대로 미확인 {unknown['unknown']}건 · "
+        f"근거 없는 확정 {unknown['violation'] + unknown['normal']}건 · "
+        f"오류·기타 보류 {unknown['error'] + unknown['unconfirmed']}건"
+    )
+
+
+def variation_lines(data):
+    yield (
+        f"변경한 영역 {data['focus_total']}건 중 불일치 {data['focus_mismatches']}건 · "
+        f"나머지 영역 {data['control_total']}건 중 불일치 {data['control_mismatches']}건 · "
+        f"실행 오류 {len(data['errors'])}건"
+    )
+    yield from breakdown(data["by_truth"])
+    for row in data["cases"]:
+        if row["actual"] != row["expected"]:
+            yield (
+                f"사례 {row['case']} · {row['focus']}번 변경 · {row['number']}번 영역 · "
+                f"기대 {TRUTH[row['expected']]} → 실제 {LABEL[row['actual']]}"
+            )
+
+
+def comparison_lines(data):
+    counts = data["counts"]
+    yield (
+        f"v{data['previous_version']} 대비 {data['compared']}건 · 새 불일치 {counts['regressed']}건 · "
+        f"해소 {counts['fixed']}건 · 오판 유형 변경 {counts['changed']}건 · "
+        f"같은 불일치 {counts['still_wrong']}건 · 계속 일치 {counts['still_correct']}건"
+    )
+    if data["legacy"]:
+        yield "이전 평가에 입력 식별값이 없어 기본 사례 번호와 정답만 대조했습니다. 단일 변경 시험은 비교에서 제외했습니다."
+    labels = {"regressed": "새 불일치", "fixed": "해소", "changed": "오판 유형 변경"}
+    for row in data["changes"]:
+        title = "빌드" if row["kind"] == "build" else "단일 변경 사례"
+        yield (
+            f"{labels[row['event']]} · {title} {row['case']} · {row['number']}번 · "
+            f"기대 {TRUTH[row['expected']]} · {LABEL[row['before']]} → {LABEL[row['after']]}"
+        )
+    groups = {
+        "missed": "위반 누락",
+        "unsupported": "근거 없는 피해 확정",
+        "issues": "세부 근거 불일치",
+    }
+    for build in data["detail_unavailable"]:
+        yield f"복합 사례 · 빌드 {build} · 실행 오류 또는 이전 항목 식별 불가로 비교 보류"
+    for item in data["details"]:
+        yield (
+            f"복합 사례 · 빌드 {item['build']} · {groups[item['group']]} · "
+            f"추가 {item['added']}건 · 사라짐 {item['removed']}건"
+        )
+
+
 def summary(result):
     yield f"[Guard 탐지 품질 평가 · 솔빛] 가상 빌드 {len(RUNS)}개 · 판정 {result['decided']}/{result['total']}건 · 기대 판정 불일치 {result['mismatches']}건"
     yield " · ".join(f"{name} {ratio(result['metrics'][key])}" for key, name in RATES.items())
     yield f"근거를 의도적으로 뺀 사례 {result['expected_gaps']}건 · 판정하지 못한 사례는 미검사에 포함합니다."
+    yield from breakdown(result["by_truth"])
     yield findings(result)
     yield f"검사 오류 {len(result['errors'])}개 빌드 · " + (
         "평가 기준 충족" if result["passed"] else "평가 결과 확인 필요"
@@ -264,6 +452,10 @@ def summary(result):
 
 def console(result):
     print(*summary(result), sep="\n")
+    if "comparison" in result:
+        print("[이전 평가와 비교]", *comparison_lines(result["comparison"]), sep="\n")
+    print("[단일 변경 시험 · 기본 비율과 별도]", *variation_lines(result["variations"]), sep="\n")
+    print("[기본 48건 · 영역별 결과]")
     for area in result["areas"]:
         print(
             area["number"],
@@ -289,6 +481,17 @@ def console(result):
 def render(result):
     from string import Template
 
+    def paragraphs(lines):
+        return "".join(f"<p>{escape(line)}</p>" for line in lines)
+
+    comparison = ""
+    if "comparison" in result:
+        comparison = (
+            "<aside><strong>이전 평가와 비교</strong>"
+            + paragraphs(comparison_lines(result["comparison"]))
+            + "</aside>"
+        )
+
     cards = []
     for area in result["areas"]:
         cases = []
@@ -297,12 +500,25 @@ def render(result):
             cases.append(
                 f'<li class="{"same" if good else "bad"}">빌드 {item["build"]} · 기대 {TRUTH[item["expected"]]} → 실제 {LABEL[item["actual"]]}</li>'
             )
-        mismatch = any(r["expected"] != r["actual"] for r in area["cases"])
+        extra = [r for r in result["variations"]["cases"] if r["number"] == area["number"]]
+        focused = []
+        for item in extra:
+            if item["focus"] == area["number"]:
+                good = item["expected"] == item["actual"]
+                focused.append(
+                    f'<li class="{"same" if good else "bad"}">사례 {item["case"]} · '
+                    f"기대 {TRUTH[item['expected']]} → 실제 {LABEL[item['actual']]}</li>"
+                )
+        unaffected = [r for r in extra if r["focus"] != area["number"]]
+        correct = sum(r["actual"] == "normal" for r in unaffected)
+        mismatch = any(r["expected"] != r["actual"] for r in area["cases"] + extra)
         cards.append(
             f"<article><h3>{area['number']} · {escape(area['name'])}</h3>"
             f"<p>{escape(area['scenario'])}</p><dl>{metric_html(area)}</dl>"
-            f"<details{' open' if mismatch else ''}><summary>빌드별 기대와 실제 판정"
-            f"{' · 불일치' if mismatch else ''}</summary><ul>{''.join(cases)}</ul></details></article>"
+            f"<details{' open' if mismatch else ''}><summary>기대와 실제 판정"
+            f"{' · 불일치' if mismatch else ''}</summary><ul>{''.join(cases)}</ul>"
+            f"<strong>단일 변경 시험</strong><ul>{''.join(focused)}</ul>"
+            f"<p>다른 영역 변경 시 정상 유지 {correct}/{len(unaffected)}건</p></details></article>"
         )
     checks = []
     for item in result["combinations"]:
@@ -327,6 +543,9 @@ def render(result):
         mismatch=result["mismatches"],
         errors=len(result["errors"]),
         stats=metric_html(result),
+        breakdown=paragraphs(breakdown(result["by_truth"])),
+        variations=paragraphs(variation_lines(result["variations"])),
+        comparison=comparison,
         decided=result["decided"],
         gaps=result["expected_gaps"],
         findings=escape(findings(result)),

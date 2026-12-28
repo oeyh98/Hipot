@@ -982,6 +982,10 @@ def benchmark_plugin(args):
         return json.loads(json.dumps(data))
 
     result = benchmark(run)
+    if args.benchmark_baseline is not None:
+        from guard_benchmark_compare import compare_file
+
+        result["comparison"] = compare_file(result, args.benchmark_baseline)
     if args.save_to:
         folder = output_folder(args.save_to, "benchmark", datetime.now(timezone.utc))
         save_file(folder / "benchmark.json", json.dumps(result, indent=2, ensure_ascii=False) + "\n")
@@ -1003,6 +1007,9 @@ def main():
         "--previous",
         type=Path,
         help="비교할 이전 검사 원장 파일 (기본 입력 폴더의 previous-ledger.json)",
+    )
+    parser.add_argument(
+        "--benchmark-baseline", type=Path, help="솔빛 평가와 비교할 이전 benchmark.json 파일"
     )
     demos = parser.add_mutually_exclusive_group()
     demos.add_argument(
@@ -1055,6 +1062,8 @@ def main():
     output.add_argument("--html", type=Path, help="새 HTML 파일로 저장")
     output.add_argument("--save-to", type=Path, help="지정 폴더에 이번 검토의 JSON 원장과 HTML 저장")
     args = parser.parse_args()
+    if args.benchmark_baseline is not None and not args.benchmark:
+        parser.error("--benchmark-baseline은 --benchmark와 함께 사용하세요.")
     if args.junit_stdin and (not args.ci_accounts or args.apps):
         parser.error("--junit-stdin은 단일 앱의 --ci-accounts와 함께 사용하세요.")
     if args.benchmark and (args.directory or args.previous or args.ci_accounts or args.lab):

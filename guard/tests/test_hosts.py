@@ -167,7 +167,13 @@ class HostTests(unittest.TestCase):
                 timeout=10,
             )
             (previous,) = baseline.glob("review-*/ledger.json")
-            for name, count in (("lab", 1), ("review", 68)):
+            subprocess.check_output(
+                [sys.executable, "-I", "-B", ROOT / "scripts/review.py", "--benchmark",
+                 "--save-to", baseline],
+                cwd=work, text=True, timeout=10,
+            )
+            (benchmark,) = baseline.glob("benchmark-*/benchmark.json")
+            for name, count in (("lab", 1), ("review", 70)):
                 doc = (ROOT / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
                 commands = re.findall(r"^python3 .+$", doc, re.MULTILINE)
                 self.assertEqual(len(commands), count)
@@ -181,6 +187,7 @@ class HostTests(unittest.TestCase):
                             p.replace("<GUARD>", str(ROOT))
                             .replace("<DATA>", str(work / "data"))
                             .replace("<PREVIOUS>", str(previous))
+                            .replace("<BASELINE>", str(benchmark))
                             for p in parts[1:]
                         ]
                         cwd = multiple.parent if "--apps" in args else work
@@ -203,6 +210,9 @@ class HostTests(unittest.TestCase):
                             self.assertIn("솔빛", output)
                             self.assertIn("기대 판정 불일치 0건", output)
                             self.assertIn("미검사율 25% (12/48)", output)
+                            self.assertIn("나머지 영역 264건 중 불일치 0건", output)
+                            if "--benchmark-baseline" in args:
+                                self.assertIn("계속 일치 336건", output)
                             self.assertNotIn("일치 72/72", output)
                         elif "--evaluate" in args:
                             self.assertIn("[Guard 자체 평가 · 가상 기록]", output)
@@ -392,4 +402,4 @@ class HostTests(unittest.TestCase):
             for file in ("evaluation.html", "evaluation.json"):
                 self.assertEqual(len(list((work / "data").glob("evaluation-*/" + file))), 1)
             for file in ("benchmark.html", "benchmark.json"):
-                self.assertEqual(len(list((work / "data").glob("benchmark-*/" + file))), 1)
+                self.assertEqual(len(list((work / "data").glob("benchmark-*/" + file))), 2)

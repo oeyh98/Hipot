@@ -67,8 +67,8 @@ class BenchmarkTests(unittest.TestCase):
         read = bench.load
 
         def load(path):
-            if path.name == "expected.json":
-                self.assertEqual([d.name for d in visited], list(bench.RUNS))
+            if path.name in ("expected.json", "variation-answers.json"):
+                self.assertEqual([d.name for d in visited], [*bench.RUNS, *bench.VARIATIONS])
                 self.assertTrue(all(not d.exists() for d in visited))
             return read(path)
 
@@ -112,6 +112,8 @@ class BenchmarkTests(unittest.TestCase):
             data["metrics"]["false_positive"], dict(numerator=1, denominator=18, percent=5.6)
         )
         self.assertEqual(bench.render(data).count("<details open>"), 4)
+        self.assertEqual(data["by_truth"]["violation"]["unknown"], 1)
+        self.assertIn("위반 전체 18건 · 탐지 16건 · 미탐 1건 · 판정 못 함 1건", bench.render(data))
 
     def test_harm_claims_fail_even_when_top_level_matches(self):
         def wrong(path):
