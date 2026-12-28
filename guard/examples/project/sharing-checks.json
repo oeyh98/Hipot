@@ -1,0 +1,40 @@
+{
+  "project": "demo-quotes",
+  "results": [
+    {
+      "app": "customer",
+      "environment": "staging",
+      "build": 42,
+      "artifact": "quote-build-42",
+      "rule_version": 1,
+      "source": "test-ci",
+      "run": "suite-sharing-42",
+      "checks": {
+        "accepted": "pass",
+        "validated": "pass",
+        "bound": "pass",
+        "rendered": "pass",
+        "private": "pass",
+        "upload": "pass",
+        "restricted": "pass"
+      },
+      "copies": {
+        "original": {
+          "shared": "pass",
+          "revoked": "pass",
+          "owner": "pass"
+        },
+        "preview": {
+          "shared": "pass",
+          "revoked": "skip",
+          "owner": "pass"
+        },
+        "thumbnail": {
+          "shared": "pass",
+          "revoked": "pass",
+          "owner": "pass"
+        }
+      }
+    }
+  ]
+}

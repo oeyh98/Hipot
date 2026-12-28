@@ -49,13 +49,23 @@ class ReviewCase(unittest.TestCase):
             self.assertNotIn(PRIVATE, raw + html)
             self.assertNotIn("91033781", raw + html + run.stdout)
             ledger = json.loads(raw)
-            self.assertEqual(ledger["version"], 8)
+            self.assertEqual(ledger["version"], 9)
             self.assertTrue(ledger["redacted"])
-            if "deployment.json" not in self.files:
+            if not any(
+                key in self.files for key in ("deployment.json", "coverage.json", "key-policy.json")
+            ):
                 self.assertIsNone(ledger["scope"])
             self.assertEqual(ledger["recommendation"], run.stdout.splitlines()[1])
             self.assertIn(ledger["recommendation"], html)
             result = ledger[self.section]
+            if self.section == "project":
+                self.assertEqual(html.count('<li class="area '), 12)
+                for number, area in result["areas"].items():
+                    self.assertIn(f"{number} {area['name']}", run.stdout)
+                    self.assertIn(area["name"], html)
+                    for task in area["tasks"]:
+                        self.assertIn(task["note"], html)
+                        self.assertIn(task["note"], run.stdout)
             self.assertEqual(result["status"], expected, run.stdout)
             for action in result["actions"]:
                 self.assertIn(action, run.stdout)

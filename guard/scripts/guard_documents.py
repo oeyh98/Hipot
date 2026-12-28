@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from typing import Optional
 
-from guard_evidence import STATUS, read_policy, read_results, select_evidence
+from guard_evidence import STATUS, read_policy, read_results, select_evidence, worst_status
 from guard_inputs import identifier, require
 
 RULE = "tenant.document.read"
@@ -20,8 +20,8 @@ CHECKS = {
 }
 REGULAR_USE = {"active", "authorized"}
 AREAS = {
-    "02 인증·세션": ("active", "anonymous", "expired", "revoked"),
-    "03 고객사 격리": ("isolated", "authorized"),
+    "authentication": ("02 인증·세션", ("active", "anonymous", "expired", "revoked")),
+    "isolation": ("03 고객사 격리", ("isolated", "authorized")),
 }
 REPAIRS = {
     "anonymous": "로그인한 사용자에게만 견적서 조회를 허용하세요.",
@@ -93,16 +93,12 @@ def compare_fields(allowed, observed):
     return results
 
 
-def verdict(checks, channels):
-    if any(checks[key] == "fail" for key in CHECKS.keys() - REGULAR_USE) or any(
-        item["status"] == "fail" for item in channels.values()
-    ):
+def verdict(values):
+    if any(values[key] == "fail" for key in values.keys() - REGULAR_USE):
         return "fix"
-    if any(checks[key] == "fail" for key in REGULAR_USE):
+    if "fail" in values.values():
         return "restore"
-    if any(value != "pass" for value in checks.values()) or any(
-        item["status"] != "pass" for item in channels.values()
-    ):
+    if any(value != "pass" for value in values.values()):
         return "missing"
     return "verified"
 
@@ -152,7 +148,7 @@ class DocumentReview:
                 continue
             checks = row["checks"]
             lines.append(f"검사 기록 {row['number']}번")
-            for area, fields in AREAS.items():
+            for area, fields in AREAS.values():
                 lines.append(
                     area + " · " + " · ".join(f"{CHECKS[key]} {STATUS[checks[key]]}" for key in fields)
                 )
@@ -183,7 +179,11 @@ def assess_documents(policy, data, deployment):
         validate_channels(observed, f"document-checks.json {number}번 observed")
         checks = {key: row.get("checks", {}).get(key, "missing") for key in CHECKS}
         channels = compare_fields(allowed, observed)
-        return {"checks": checks, "channels": channels}, verdict(checks, channels)
+        areas = {
+            area: verdict({key: checks[key] for key in fields}) for area, (_, fields) in AREAS.items()
+        }
+        areas["data"] = verdict({key: item["status"] for key, item in channels.items()})
+        return {"checks": checks, "channels": channels, "areas": areas}, worst_status(areas.values())
 
     status, target, records, evidence, gaps = select_evidence(
         policy, project, rows, deployment, "document-policy.json", VERSION, evaluate

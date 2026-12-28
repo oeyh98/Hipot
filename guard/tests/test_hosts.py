@@ -31,7 +31,7 @@ class HostTests(unittest.TestCase):
             inputs = work / "security-reports"
             inputs.mkdir()
             (inputs / "external.json").write_text("[]", encoding="utf-8")
-            for name, count in (("lab", 1), ("review", 16)):
+            for name, count in (("lab", 1), ("review", 18)):
                 doc = (ROOT / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
                 commands = re.findall(r"^python3 .+$", doc, re.MULTILINE)
                 self.assertEqual(len(commands), count)
@@ -69,6 +69,15 @@ class HostTests(unittest.TestCase):
                             self.assertIn("고객사 시간당 발급 한도 초과", output)
                             self.assertIn("알림 수신 기한 초과", output)
                             self.assertNotIn("배포 보류", output)
+                        elif "--demo-project" in args:
+                            self.assertIn("[가상 예시]", output)
+                            self.assertIn(
+                                "12개 영역 · 조치 2 · 확인 필요 7 · 기준 충족 2 · 적용 제외 1", output
+                            )
+                            self.assertIn("01 비밀키·자격증명 · 미검사", output)
+                            self.assertIn("02 인증·세션 · 보호 조치 수정", output)
+                            self.assertIn("03 권한·고객사 격리 · 제출 기준 충족", output)
+                            self.assertIn("11 AI·에이전트 · 사용 확인", output)
                         elif "--demo-ai" in args:
                             self.assertIn("[가상 예시]", output)
                             self.assertIn("모델 입력에 타사 문서 1건", output)
@@ -95,4 +104,4 @@ class HostTests(unittest.TestCase):
                             self.assertIn("외부 감사 0건", output)
                             self.assertIn("전체 범위 미확정", output)
             for file in ("report.html", "ledger.json"):
-                self.assertEqual(len(list((work / "data").glob("review-*/" + file))), 8)
+                self.assertEqual(len(list((work / "data").glob("review-*/" + file))), 9)

@@ -25,6 +25,7 @@ from guard_followup import Followup, assess_followup, previous_secrets, read_inc
 from guard_inputs import choice, identifier, load, require  # noqa: E402
 from guard_keys import KeyReview, assess_web  # noqa: E402
 from guard_operations import assess_operations  # noqa: E402
+from guard_project import LABELS, ProjectPlan, plan_project, read_inventory  # noqa: E402
 from guard_scope import Scope, compare_scope  # noqa: E402
 from guard_sharing import assess_sharing  # noqa: E402
 from guard_web import read_web  # noqa: E402
@@ -220,11 +221,25 @@ class Review:
     sharing: Optional[FeatureReview]
     operations: Optional[FeatureReview]
     ai: Optional[FeatureReview]
+    project: Optional[ProjectPlan]
     issues: list
     sources: dict
     rejected: int
     revision: Optional[str]
     redacted: bool
+
+    def presentation(self):
+        lines, note = self.release_summary()
+        if not self.project:
+            return lines[0], lines[1:], [], note
+        title = "프로젝트 검사 범위"
+        if self.keys and self.keys.decision == "block":
+            title = lines.pop(0)
+        elif self.project.status == "action":
+            title += " · 조치 필요"
+        elif self.project.status == "review":
+            title += " · 확인 필요"
+        return title, self.project.overview(), lines, note
 
     def release_summary(self):
         features = [
@@ -234,6 +249,8 @@ class Review:
         ]
         features.sort(key=lambda section: list(OUTCOMES).index(section.status))
         feature_lines = [line for section in features for line in section.summary()]
+        if self.project and not self.followup and not features:
+            return [], "기능 목록을 기준으로 검사할 영역을 정했습니다. 검사 결과는 아직 없습니다."
         if features and not self.followup:
             return (
                 feature_lines,
@@ -282,19 +299,30 @@ def review(directory):
         name: load(directory / f"{name}-policy.json")
         for name in ("document", "account", "sharing", "operations", "ai")
     }
-    documents = assess_documents(
-        policies["document"], load(directory / "document-checks.json"), deployment
-    )
-    accounts = assess_accounts(policies["account"], load(directory / "account-checks.json"), deployment)
-    sharing = assess_sharing(policies["sharing"], load(directory / "sharing-checks.json"), deployment)
-    operations = assess_operations(
-        policies["operations"], load(directory / "operations-checks.json"), deployment, rollout
-    )
-    ai = assess_ai(policies["ai"], load(directory / "ai-checks.json"), deployment)
+    inventory = read_inventory(load(directory / "project-scope.json"))
+    checks = {name: load(directory / f"{name}-checks.json") for name in policies}
+    documents = assess_documents(policies["document"], checks["document"], deployment)
+    accounts = assess_accounts(policies["account"], checks["account"], deployment)
+    sharing = assess_sharing(policies["sharing"], checks["sharing"], deployment)
+    operations = assess_operations(policies["operations"], checks["operations"], deployment, rollout)
+    ai = assess_ai(policies["ai"], checks["ai"], deployment)
     for field in ("project", "app", "environment", "build", "artifact"):
         targets = {policy[field] for policy in policies.values() if policy and field in policy}
         require(len(targets) <= 1, f"견적서 승인 기준의 {field} 불일치. 대상별로 폴더를 분리하세요.")
-    has_feature_input = any((documents, accounts, sharing, operations, ai))
+        if inventory and targets:
+            require(
+                inventory[field] in targets,
+                f"project-scope.json과 승인 기준의 {field} 불일치. 대상별로 폴더를 분리하세요.",
+            )
+    reports = {
+        "account": accounts,
+        "document": documents,
+        "sharing": sharing,
+        "operations": operations,
+        "ai": ai,
+    }
+    project = plan_project(inventory, policies, checks, reports, deployment, coverage, keys)
+    has_feature_input = project is not None or any(reports.values())
     groups = defaultdict(list)
     sources = {}
     for filename, source in SOURCES.items():
@@ -311,7 +339,7 @@ def review(directory):
             groups[obs.key].append(obs)
     require(
         sources or has_scope_input or has_feature_input,
-        "검토할 파일이 없습니다. security-reports/에 웹 배포 자료, 계정·견적서·공유·운영·AI 검사 자료"
+        "검토할 파일이 없습니다. security-reports/에 project-scope.json, 웹 배포 자료, 계정·견적서·공유·운영·AI 검사 자료"
         " 또는 기존 지적 보고서를 넣으세요.",
     )
     revision, results = read_checks(load(directory / "recheck.json"), groups)
@@ -349,6 +377,7 @@ def review(directory):
         sharing,
         operations,
         ai,
+        project,
         issues,
         sources,
         len(groups) - len(issues),
@@ -407,8 +436,11 @@ def console(report, lines, demo):
     # The agent sees controlled vocabulary and row numbers only.
     if demo:
         print("[가상 예시]")
-    release, note = report.release_summary()
-    print(*release, note, sep="\n")
+    headline, details, records, note = report.presentation()
+    print(headline, *details, sep="\n")
+    if report.project:
+        print(*report.project.lines(), sep="\n")
+    print(*records, note, sep="\n")
     if report.sources:
         print("", *lines, sep="\n")
     print("제출된 자료에 한정한 판정입니다. 서비스에 접속하거나 테스트를 실행하지 않았습니다.")
@@ -419,10 +451,33 @@ def console(report, lines, demo):
         print(" · ".join(f"{name} {value}" for name, value in issue.checks.items()))
 
 
+def project_html(plan, records):
+    if not plan:
+        return ""
+    rows = []
+    for number, area in plan.areas.items():
+        tone = {
+            "fix": "urgent",
+            "restore": "urgent",
+            "conflict": "urgent",
+            "verified": "done",
+            "excluded": "muted",
+        }.get(area.status, "pending")
+        notes = "".join(f"<li>{escape(task.describe())}</li>" for task in area.tasks)
+        rows.append(
+            f'<li class="area {tone}"><span><small>{number}</small> {escape(area.name)}</span>'
+            f"<strong>{LABELS[area.status]}</strong><ul>{notes}</ul></li>"
+        )
+    table = '<ol class="matrix" aria-label="영역별 검사 범위">' + "".join(rows) + "</ol>"
+    if records:
+        evidence = "".join(f"<li>{escape(line)}</li>" for line in records)
+        table += f'<details class="records"><summary>제출한 검사 기록과 조치</summary><ul>{evidence}</ul></details>'
+    return table
+
+
 def html_report(report, lines, demo):
     template = Template((ROOT / "scripts" / "report.html").read_text(encoding="utf-8"))
-    release, note = report.release_summary()
-    headline, *details = release
+    headline, details, records, note = report.presentation()
     cards = []
     for i, issue in enumerate(report.issues, 1):
         first = issue.findings[0]
@@ -466,6 +521,7 @@ def html_report(report, lines, demo):
         headline=escape(headline),
         details="".join(f"<li>{escape(line)}</li>" for line in details),
         scope_note=note,
+        project=project_html(report.project, records),
         legacy=legacy,
         cards="\n".join(cards),
     )
@@ -500,13 +556,22 @@ def archive(folder, report, demo, document):
             }
         )
     ledger = {
-        "version": 8,
+        "version": 9,
         "created": now.isoformat(),
         "demo": demo,
         "revision": None if report.redacted else report.revision,
         "redacted": report.redacted,
         "scope": None
-        if any((report.documents, report.accounts, report.sharing, report.operations, report.ai))
+        if any(
+            (
+                report.documents,
+                report.accounts,
+                report.sharing,
+                report.operations,
+                report.ai,
+                report.project,
+            )
+        )
         and not report.followup
         else {
             **asdict(report.scope),
@@ -522,7 +587,8 @@ def archive(folder, report, demo, document):
         "sharing": asdict(report.sharing) if report.sharing else None,
         "operations": asdict(report.operations) if report.operations else None,
         "ai": asdict(report.ai) if report.ai else None,
-        "recommendation": report.release_summary()[0][0],
+        "project": asdict(report.project) if report.project else None,
+        "recommendation": report.presentation()[0],
         "sources": report.sources,
         "rejected": report.rejected,
         "issues": rows,
@@ -534,7 +600,7 @@ def archive(folder, report, demo, document):
 
 def main():
     parser = argparse.ArgumentParser(
-        description="가입·로그인, 견적서 조회·공유·운영, AI 요약·발송, 외부 연동, 웹 키와 사고 조치 증빙을 검토합니다."
+        description="프로젝트의 검사 범위를 정하고 가입·로그인, 견적서 조회·공유·운영, AI 요약·발송, 외부 연동, 웹 키와 사고 조치 증빙을 검토합니다."
     )
     parser.add_argument("directory", nargs="?", type=Path, help="보고서 폴더 (기본 security-reports)")
     demos = parser.add_mutually_exclusive_group()
@@ -546,6 +612,7 @@ def main():
         "sharing": "공개 입력·파일 공유·외부 연동",
         "operations": "PDF 배포·공급망·사용량·보안 알림",
         "ai": "AI 견적서 요약과 외부 발송 승인",
+        "project": "프로젝트 기능별 검사 범위와 누락 자료",
     }.items():
         flag = f"--demo-{name}" if name else "--demo"
         demos.add_argument(flag, dest="example", action="store_const", const=name, help=f"{label} 예시")

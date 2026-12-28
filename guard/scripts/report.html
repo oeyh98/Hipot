@@ -20,6 +20,17 @@
     .urgent { --accent: #ad3724; --tint: #fff1ea }
     .pending { --accent: #835500; --tint: #fff6d9 }
     .done { --accent: #006456; --tint: #dff7ef }
+    .muted { --accent: #46596b; --tint: #ebeff3 }
+    .matrix, .records { background: white; border: 1px solid #dbe3eb; border-radius: 16px; padding: 6px 22px; margin: 18px 0 }
+    .area { display: grid; grid-template-columns: 180px 116px minmax(0,1fr); align-items: center; gap: 6px 14px; padding: 14px 0; break-inside: avoid }
+    .area + .area { border-top: 1px solid #e1e7ee }
+    .area span { font-weight: 600 }
+    .area small { margin-right: 6px; font-variant-numeric: tabular-nums }
+    .area strong { justify-self: start; font-size: 13px }
+    .area ul { margin: 0; padding: 0; font-size: 14px; color: #435a70; list-style: none }
+    .area ul li + li { margin-top: 4px }
+    .records { padding: 16px 22px }
+    .records li { margin-top: 6px }
     article { background: white; border-radius: 16px; border: 1px solid #dbe3eb; padding: 24px 30px; margin: 16px 0; break-inside: avoid }
     article header { color: #526477 }
     strong { color: var(--accent); background: var(--tint); border-radius: 8px; padding: 4px 10px }
@@ -31,6 +42,11 @@
     b { color: var(--accent); white-space: nowrap }
     summary { cursor: pointer; width: fit-content; font-weight: 600 }
     footer { padding: 6px }
+    @media (max-width: 730px) {
+      .area { grid-template-columns: 1fr auto }
+      .area ul { grid-column: 1 / -1 }
+      .matrix { padding: 4px 16px }
+    }
     @media (max-width: 550px) {
       main { padding: 14px 12px }
       article, section { padding: 20px }
@@ -53,6 +69,7 @@
       <p>$scope_note</p>
       $legacy
     </section>
+    $project
     $cards
     <footer>제출된 자료만 검토했습니다. 보고서의 통과 표시는 해당 버전의 제출 결과에 한정됩니다. 서비스 접속이나 독립적인 재시험은 수행하지 않았습니다.</footer>
   </main>

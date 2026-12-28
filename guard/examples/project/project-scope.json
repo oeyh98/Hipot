@@ -1,0 +1,28 @@
+{
+  "project": "demo-quotes",
+  "app": "customer",
+  "environment": "staging",
+  "build": 42,
+  "artifact": "quote-build-42",
+  "features": {
+    "web": "used",
+    "accounts": "used",
+    "documents": "used",
+    "input": "used",
+    "files": "used",
+    "integration": "unused",
+    "pdf": "used",
+    "ai": "unknown",
+    "metered": "unused"
+  },
+  "exclusions": {
+    "integration": {
+      "reason": "disabled",
+      "evidence": "demo-switch-42"
+    },
+    "metered": {
+      "reason": "absent",
+      "evidence": "demo-features-42"
+    }
+  }
+}

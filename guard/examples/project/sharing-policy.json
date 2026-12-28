@@ -1,0 +1,27 @@
+{
+  "project": "demo-quotes",
+  "app": "customer",
+  "environment": "staging",
+  "build": 42,
+  "artifact": "quote-build-42",
+  "rule_version": 1,
+  "source": "test-ci",
+  "run": "suite-sharing-42",
+  "question": {
+    "id": 19,
+    "version": 1
+  },
+  "features": {
+    "input": "used",
+    "files": "used",
+    "integration": "unused"
+  },
+  "variants": [
+    "original",
+    "preview",
+    "thumbnail"
+  ],
+  "exclusions": {
+    "integration": "demo-switch-42"
+  }
+}

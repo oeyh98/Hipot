@@ -80,6 +80,8 @@ def compare_accounts(accounts, sessions):
     if sessions.keys() - accounts.keys():
         outcomes.append("conflict")
         details.append("승인 목록에 없는 계정 기록이 있습니다.")
+    authentication = outcomes.copy()
+    isolation = outcomes.copy()
     for account, expected in accounts.items():
         tenant, role = expected["tenant"], expected["role"]
         other = "B" if tenant == "A" else "A"
@@ -115,6 +117,7 @@ def compare_accounts(accounts, sessions):
                     )
         reads = observed.get("reads", {})
         eligible = not problems
+        authentication.append(worst_status(problems) if problems else "verified")
         if not eligible:
             parts.append("조회 결과 판정 제외")
         else:
@@ -130,6 +133,7 @@ def compare_accounts(accounts, sessions):
                     problems.append("restore")
                     actions.append(f"{tenant}사 {ROLES[role]}의 소속 견적서 조회를 복구하세요.")
         result = worst_status(problems) if problems else "verified"
+        isolation.append(result if eligible else "missing")
         outcomes.append(result)
         details.append(" · ".join(parts))
         comparisons.append(
@@ -145,7 +149,13 @@ def compare_accounts(accounts, sessions):
                 "status": result,
             }
         )
-    return {"details": details, "actions": actions, "accounts": comparisons}, worst_status(outcomes)
+    areas = {"authentication": worst_status(authentication), "isolation": worst_status(isolation)}
+    return {
+        "details": details,
+        "actions": actions,
+        "accounts": comparisons,
+        "areas": areas,
+    }, worst_status(outcomes)
 
 
 def assess_accounts(policy, data, deployment):
