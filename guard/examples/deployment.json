@@ -1,0 +1,51 @@
+{
+  "project": "demo-web",
+  "targets": [
+    {
+      "app": "customer",
+      "environment": "production",
+      "build": 42,
+      "artifact": "web-1-42",
+      "rule_version": 1,
+      "source": "release-ci",
+      "run": "run-201",
+      "files": [
+        {"id": "file-1", "kind": "html"},
+        {"id": "file-2", "kind": "js"},
+        {"id": "file-3", "kind": "chunk"},
+        {"id": "file-4", "kind": "css"},
+        {"id": "file-5", "kind": "compressed"}
+      ]
+    },
+    {
+      "app": "admin",
+      "environment": "production",
+      "build": 42,
+      "artifact": "web-2-42",
+      "rule_version": 1,
+      "source": "release-ci",
+      "run": "run-202",
+      "files": [
+        {"id": "file-1", "kind": "html"},
+        {"id": "file-2", "kind": "js"},
+        {"id": "file-3", "kind": "json"},
+        {"id": "file-4", "kind": "config"}
+      ]
+    },
+    {
+      "app": "share",
+      "environment": "production",
+      "build": 42,
+      "artifact": "web-3-42",
+      "rule_version": 1,
+      "source": "release-ci",
+      "run": "run-203",
+      "files": [
+        {"id": "file-1", "kind": "html"},
+        {"id": "file-2", "kind": "js"},
+        {"id": "file-3", "kind": "worker"},
+        {"id": "file-4", "kind": "map"}
+      ]
+    }
+  ]
+}

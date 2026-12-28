@@ -1,0 +1,93 @@
+{
+  "project": "demo-web",
+  "results": [
+    {
+      "app": "customer",
+      "environment": "production",
+      "build": 42,
+      "artifact": "web-1-42",
+      "rule_version": 1,
+      "source": "release-ci",
+      "run": "run-201",
+      "files": [
+        {"id": "file-1", "status": "checked", "refs": []},
+        {"id": "file-2", "status": "checked", "refs": ["demo-1"]},
+        {"id": "file-3", "status": "checked", "refs": []},
+        {"id": "file-4", "status": "checked", "refs": []},
+        {"id": "file-5", "status": "checked", "refs": []}
+      ],
+      "web": {
+        "source": [],
+        "module": [],
+        "build_config": [],
+        "public_env": ["demo-1"],
+        "history": [],
+        "ssr": [],
+        "initial": ["demo-1"],
+        "api": [],
+        "storage": [],
+        "cache": [],
+        "errors": [],
+        "analytics": []
+      }
+    },
+    {
+      "app": "admin",
+      "environment": "production",
+      "build": 42,
+      "artifact": "web-2-42",
+      "rule_version": 1,
+      "source": "release-ci",
+      "run": "run-202",
+      "files": [
+        {"id": "file-1", "status": "checked", "refs": []},
+        {"id": "file-2", "status": "checked", "refs": []},
+        {"id": "file-3", "status": "checked", "refs": []},
+        {"id": "file-4", "status": "checked", "refs": ["demo-2"]}
+      ],
+      "web": {
+        "source": [],
+        "module": ["demo-2"],
+        "build_config": [],
+        "public_env": [],
+        "history": [],
+        "ssr": [],
+        "initial": [],
+        "api": [],
+        "storage": [],
+        "cache": [],
+        "errors": [],
+        "analytics": []
+      }
+    },
+    {
+      "app": "share",
+      "environment": "production",
+      "build": 41,
+      "artifact": "web-3-41",
+      "rule_version": 1,
+      "source": "release-ci",
+      "run": "run-188",
+      "files": [
+        {"id": "file-1", "status": "checked", "refs": []},
+        {"id": "file-2", "status": "checked", "refs": []},
+        {"id": "file-3", "status": "checked", "refs": []},
+        {"id": "file-4", "status": "checked", "refs": []}
+      ],
+      "web": {
+        "source": [],
+        "module": [],
+        "build_config": [],
+        "public_env": [],
+        "history": [],
+        "ssr": [],
+        "initial": [],
+        "api": [],
+        "storage": [],
+        "cache": [],
+        "errors": [],
+        "analytics": []
+      }
+    }
+  ]
+}
