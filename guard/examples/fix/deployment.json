@@ -1,0 +1,20 @@
+{
+  "project": "demo-fix",
+  "targets": [
+    {
+      "app": "customer",
+      "environment": "production",
+      "build": 42,
+      "artifact": "demo-web-42",
+      "rule_version": 1,
+      "source": "demo-ci",
+      "run": "ci-42",
+      "deploy_source": "demo-release",
+      "incident_source": "demo-response",
+      "files": [
+        {"id":"file-1", "kind":"html"},
+        {"id":"file-2", "kind":"chunk"}
+      ]
+    }
+  ]
+}

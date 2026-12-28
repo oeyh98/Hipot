@@ -1,0 +1,13 @@
+{
+  "project": "demo-fix",
+  "results": [
+    {
+      "app": "customer",
+      "environment": "production",
+      "build": 42,
+      "artifact": "demo-web-42",
+      "source": "demo-release",
+      "evidence": "release-42"
+    }
+  ]
+}

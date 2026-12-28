@@ -1,0 +1,22 @@
+{
+  "project": "demo-fix",
+  "results": [
+    {
+      "app": "customer",
+      "environment": "production",
+      "build": 42,
+      "artifact": "demo-web-42",
+      "rule_version": 1,
+      "source": "demo-ci",
+      "run": "ci-42",
+      "files": [
+        {"id":"file-1", "status":"checked", "refs":[]},
+        {"id":"file-2", "status":"checked", "refs":[]}
+      ],
+      "web": {
+        "source": [], "module": [], "build_config": [], "public_env": [], "history": [],
+        "ssr": [], "initial": [], "api": [], "storage": [], "cache": [], "errors": [], "analytics": []
+      }
+    }
+  ]
+}

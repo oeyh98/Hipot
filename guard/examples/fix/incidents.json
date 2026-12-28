@@ -1,0 +1,37 @@
+{
+  "project": "demo-fix",
+  "cases": [
+    {
+      "case": 17,
+      "app": "customer",
+      "environment": "production",
+      "ref": "demo-previous",
+      "exposure": "confirmed",
+      "before": {
+        "build": 41,
+        "artifact": "demo-web-41",
+        "source": "demo-response",
+        "evidence": "finding-17"
+      },
+      "after": [
+        {
+          "build": 42,
+          "artifact": "demo-web-42",
+          "source": "demo-response",
+          "evidence": "review-17",
+          "checks": {
+            "replaced": "pass",
+            "retired": "pass",
+            "sessions": "pass",
+            "impact": "pass",
+            "cdn": "pass",
+            "previous": "pass",
+            "preview": "pass",
+            "rollback": "pass",
+            "functional": "pass"
+          }
+        }
+      ]
+    }
+  ]
+}
