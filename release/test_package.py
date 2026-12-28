@@ -1,6 +1,7 @@
 """Run from a clean checkout; neither archived outputs nor a Git index are needed."""
 
 from pathlib import Path
+import re
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -41,6 +42,30 @@ class Packages(unittest.TestCase):
             result = source / "outputs" / filename
             self.assertEqual(result.read_bytes(), package.archive(data))
             self.assertEqual(result.stat().st_mode & 0o077, 0)
+
+    def test_manual_and_skill_references_are_included(self):
+        plugin, _ = package.packages(self.files).values()
+        self.assertIn(".claude-plugin/marketplace.json", plugin)
+        for name, data in plugin.items():
+            if not name.endswith(".md"):
+                continue
+            for link in re.findall(r"\]\(([^)]+)\)", data.decode()):
+                if link.startswith(("https://", "http://")):
+                    continue
+                path, _, fragment = link.partition("#")
+                target = (Path(name).parent / path) if path else Path(name)
+                target = str((package.ROOT / target).resolve().relative_to(package.ROOT))
+                with self.subTest(source=name, link=link):
+                    if not fragment and any(entry.startswith(target + "/") for entry in plugin):
+                        continue
+                    self.assertTrue(target in plugin, target)
+                    if fragment:
+                        headings = re.findall(r"^#+ (.+)$", plugin[target].decode(), re.M)
+                        anchors = {
+                            re.sub(r"[^\w -]", "", h.lower()).replace(" ", "-")
+                            for h in headings
+                        }
+                        self.assertIn(fragment, anchors)
 
     def test_no_overwrite_and_no_partial_pair_with_existing_conflict(self):
         dest = self.temp / "zips"

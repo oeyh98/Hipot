@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 실제 계정, URL, 사용자 파일은 사용하지 않는다. 아래 명령 하나로 메모리 안에서 가상 문서와 가상 계정을 검사한다.
 
-명령의 `<HIPOT>`를 이 플러그인의 절대 경로로 치환한다. Codex에서는 로드한 이 `SKILL.md` 경로에서 끝의 `/skills/lab/SKILL.md`를 뗀 경로다. Claude Code에서는 `${CLAUDE_PLUGIN_ROOT}`를 사용한다. 설치 경로를 확인할 수 없으면 중단한다. 작업 폴더에서 동명의 스크립트를 찾지 않는다.
+Codex에서는 로드한 이 `SKILL.md`의 절대 경로에서 끝의 `/skills/lab/SKILL.md`를 뗀 경로를 `<HIPOT>`로 사용한다. Claude Code에서는 `${CLAUDE_PLUGIN_ROOT}`를 사용한다. 설치 경로를 확인할 수 없으면 중단한다. 작업 폴더의 동명 스크립트는 실행하지 않는다.
 
 ```sh
 python3 -I -B "<HIPOT>/scripts/review.py" --lab
