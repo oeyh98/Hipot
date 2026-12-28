@@ -1,0 +1,27 @@
+# Local settings, evidence and generated reports
+.env
+.env.*
+security-reports/
+outputs/
+runtime/
+*.log
+*.sqlite3
+*.zip
+report.csv
+report.html
+!guard/scripts/report.html
+ledger.json
+evaluation.csv
+benchmark.csv
+
+# Development tools
+.DS_Store
+.venv/
+node_modules/
+.pnpm-store/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+coverage/
