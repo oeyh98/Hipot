@@ -37,6 +37,7 @@ LABELS = {
     "alerts": "모의 경보 전달",
     "revocation": "초대와 부여 권한 회수",
     "sessions": "다중 기기 세션 회수와 로그인 복구",
+    "admin": "관리자 인증 정책",
     "ai": "AI 열람·발송",
 }
 FEATURES = {
@@ -47,6 +48,7 @@ FEATURES = {
     "alerts": (),
     "revocation": (),
     "sessions": (),
+    "admin": (),
     "ai": ("ai",),
     "web": ("web",),
 }
@@ -239,6 +241,9 @@ def submitted(fd, names, deployment, inventory, name):
             data["grant_counts"] = row["grant_counts"]
         if name == "sessions":
             data["session_counts"] = row["session_counts"]
+        if name == "admin":
+            data["notes"] = row["notes"]
+            data["blocked"] = row["blocked"]
     if inventory and not decision:
         for key in FEATURES[name]:
             state = inventory["features"].get(key, "unknown")
@@ -404,6 +409,9 @@ def summary(report, source_summary):
                 yield "  " + line
         if row.get("areas"):
             yield "  " + " · ".join(f"{AREA_LABELS[k]} {STATUS[v]}" for k, v in row["areas"].items())
+        if name == "admin":
+            for notes in row.get("notes", {}).values():
+                yield "  " + " · ".join(notes)
         if row.get("grant_counts"):
             counts = row["grant_counts"]
             yield f"  회수 확인 {counts['revoked']}건 · 잔존 확인 {counts['remaining']}건 · 미확인 {counts['unknown']}건"

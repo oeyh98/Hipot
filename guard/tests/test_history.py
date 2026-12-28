@@ -103,6 +103,48 @@ class HistoryTests(unittest.TestCase):
                     self.assertIn(f"{label} {n}건", content)
         return ledger
 
+    def test_admin_resolution_binds_requirements_and_fresh_execution(self):
+        files = samples("admin")
+        policy = files["admin-policy.json"]
+        row = files["admin-checks.json"]["results"][0]
+        previous = self.review(files)
+        mfa = row["omissions"]["mfa"]
+        mfa.update(admin_session="denied", admin_access="denied", reason="mfa")
+        self.assertEqual(changes(self.review(files, previous), "pending")[0]["reason"], "run")
+        row["run"] = policy["run"] = "again"
+        self.assertEqual(changes(self.review(files, previous), "pending")[0]["reason"], "admin")
+        row["receipt"] += 1
+        reduced = deepcopy(files)
+        reduced["admin-policy.json"]["case"]["required"].remove("mfa")
+        subset = reduced["admin-checks.json"]["results"][0]
+        subset["effective"].pop("mfa")
+        subset["omissions"].pop("mfa")
+        for trial in (subset["normal"], subset["omissions"]["sso"]):
+            trial["conditions"].pop("mfa")
+        smaller = self.review(reduced, previous)
+        self.assertEqual(smaller["admin"]["status"], "verified")
+        self.assertEqual(changes(smaller, "pending")[0]["topic"], "admin.enforcement")
+        policy["case"]["required"].reverse()
+        resolved = self.review(files, previous)
+        self.assertEqual([x["topic"] for x in changes(resolved, "resolved")], ["admin.enforcement"])
+        row["run"] = policy["run"] = "later"
+        row["receipt"] += 1
+        mfa.update(admin_access="allowed")
+        self.assertEqual(
+            changes(self.review(files, resolved), "reopened")[0]["topic"], "admin.enforcement"
+        )
+
+    def test_admin_evidence_is_separate_from_account_ci_and_receipts_are_validated(self):
+        files = {**account(), **samples("admin")}
+        ledger = self.review(files, flags=("--ci-accounts",))
+        self.assertEqual(ledger["account_gate"]["code"], 0)
+        self.assertEqual(ledger["admin"]["status"], "fix")
+        missing = self.review(account(), ledger)
+        self.assertEqual(changes(missing, "pending")[0]["topic"], "admin.enforcement")
+        entry = next(x for x in ledger["history"]["items"] if x["topic"] == "admin.enforcement")
+        entry["receipt_ref"] = PRIVATE
+        self.review(files, ledger, code=2)
+
     def test_sessions_resolution_requires_same_set_and_fresh_run_and_receipt(self):
         files = samples("sessions")
         policy = files["sessions-policy.json"]

@@ -4,7 +4,14 @@ from collections import Counter
 from dataclasses import dataclass
 
 from guard_ci import JUNIT
-from guard_evidence import ALERT_AREAS, RECOVERY_AREAS, REVOCATION_AREAS, SESSION_AREAS, checks_label
+from guard_evidence import (
+    ADMIN_AREAS,
+    ALERT_AREAS,
+    RECOVERY_AREAS,
+    REVOCATION_AREAS,
+    SESSION_AREAS,
+    checks_label,
+)
 from guard_inputs import choice, identifier, positive_number, require
 from guard_scope import APPS, ENVIRONMENTS
 from guard_sharing import TESTS as SHARING_TESTS
@@ -107,7 +114,9 @@ class Task:
     note: str
 
     def describe(self):
-        if self.feature == "sessions":
+        if self.feature == "admin":
+            label = "관리자 인증"
+        elif self.feature == "sessions":
             label = "다중 기기"
         elif self.feature == "revocation":
             label = "초대 후속 조치"
@@ -282,6 +291,7 @@ def plan_project(inventory, policies, checks, reports, deployment, coverage, key
     for number, (name, parts) in AREAS.items():
         tasks = [task(number, key, part) for key, part in parts.items()]
         for code, section, labels in (
+            ("02", "admin", ADMIN_AREAS),
             ("02", "sessions", SESSION_AREAS),
             ("03", "revocation", REVOCATION_AREAS),
         ):

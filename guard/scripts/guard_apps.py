@@ -6,6 +6,7 @@ import re
 from typing import Optional
 
 from guard_accounts import assess_accounts
+from guard_admin import assess_admin
 from guard_ai import assess_ai
 from guard_alerts import assess_alerts
 from guard_ci import JUNIT, read_junit
@@ -17,7 +18,17 @@ from guard_sessions import assess_sessions
 from guard_project import FILENAME, LABELS, ProjectPlan, plan_project, read_inventory
 from guard_sharing import assess_sharing
 
-NAMES = ("account", "document", "sharing", "operations", "ai", "alerts", "revocation", "sessions")
+NAMES = (
+    "account",
+    "document",
+    "sharing",
+    "operations",
+    "ai",
+    "alerts",
+    "revocation",
+    "sessions",
+    "admin",
+)
 APP_FILES = {FILENAME, JUNIT} | {
     f"{name}-{kind}.json" for name in NAMES for kind in ("policy", "checks")
 }
@@ -44,6 +55,7 @@ def assess_feature(name, policy, checks, deployment, rollout, junit):
         "alerts": assess_alerts,
         "revocation": assess_revocation,
         "sessions": assess_sessions,
+        "admin": assess_admin,
     }[name]
     return check(policy, checks, deployment)
 

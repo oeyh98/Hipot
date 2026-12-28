@@ -22,7 +22,13 @@ SESSION_AREAS = {
     "login": "복구 승인 후 새 로그인",
     "recheck": "재로그인 후 기존 세션 차단",
 }
+ADMIN_AREAS = {
+    "settings": "관리자 인증 설정",
+    "normal": "요건 충족 시 관리자 로그인",
+    "enforcement": "필수 조건별 권한 차단",
+}
 AREA_LABELS = {
+    **ADMIN_AREAS,
     **SESSION_AREAS,
     **REVOCATION_AREAS,
     **RECOVERY_AREAS,
@@ -129,6 +135,7 @@ def select_evidence(policy, project, rows, deployment, filename, version, evalua
             "alerts-policy.json": "경보",
             "revocation-policy.json": "초대 회수",
             "sessions-policy.json": "세션 회수",
+            "admin-policy.json": "관리자 인증",
         }.get(filename, "견적서")
         target = {
             "app": APPS.get(policy["app"], "웹"),

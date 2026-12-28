@@ -68,7 +68,7 @@ def main():
     prepare(work, "clean")
     reports = work / "security-reports"
     previews = {}
-    for name in ("recovery", "revocation", "sessions"):
+    for name in ("recovery", "revocation", "sessions", "admin"):
         preview = work / (name + ".html")
         subprocess.run(
             PY + [str(GUARD / "review.py"), "--demo-" + name, "--html", str(preview)],
@@ -103,7 +103,7 @@ def main():
     records = json.loads(proc.stdout)
     if records.keys() != CASES.keys():
         raise SystemExit("미완료 브라우저 검사")
-    print("감사 로그 복구·초대 회수·세션 회수 보고서 · 375px와 1000px에서 결과 표시 확인")
+    print("감사 로그 복구·초대 회수·세션 회수·관리자 인증 보고서 · 375px와 1000px에서 결과 표시 확인")
     for variant, (decision, code, checked) in CASES.items():
         # Preserve each measurement alongside the exact build it covered.
         case = work / variant

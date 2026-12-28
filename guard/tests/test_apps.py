@@ -79,6 +79,17 @@ class AppsTests(unittest.TestCase):
                             self.assertIn(line, text)
             return apps, ledger, result.stdout
 
+    def test_admin_policy_belongs_only_to_the_matching_app(self):
+        files = samples("admin")
+        for entry in (files["admin-policy.json"], files["admin-checks.json"]["results"][0]):
+            entry.update(environment="production", artifact="customer-42")
+        self.files.update({"apps/10/" + key: value for key, value in files.items()})
+        apps, ledger, out = self.review()
+        self.assertNotIn("admin", ledger)
+        self.assertEqual(out.count("다중 인증 미충족 상태에서"), 1)
+        for app in apps["targets"]:
+            self.assertEqual("admin" in app["reports"], app["folder"] == 10)
+
     def test_sessions_are_scoped_to_the_app_with_evidence(self):
         files = samples("sessions")
         for entry in (files["sessions-policy.json"], files["sessions-checks.json"]["results"][0]):

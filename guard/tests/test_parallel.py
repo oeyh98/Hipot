@@ -84,6 +84,15 @@ class ParallelTests(unittest.TestCase):
             ),
         )
 
+    def test_admin_has_a_separate_parallel_job(self):
+        self.load("admin")
+        self.assertEqual(self.cli(0, "--preview")["checks"]["admin"]["status"], "planned")
+        result = self.cli(1)
+        self.assertEqual(list(result["checks"]), ["admin"])
+        self.assertEqual(result["checks"]["admin"]["areas"]["enforcement"], "fix")
+        self.assertEqual(result["checks"]["admin"]["blocked"], ["sso"])
+        self.assertIn("다중 인증 미충족 상태에서", self.cli(1, text=True))
+
     def test_sessions_are_checked_in_one_parallel_job(self):
         self.load("sessions")
         self.assertEqual(self.cli(0, "--preview")["checks"]["sessions"]["status"], "planned")

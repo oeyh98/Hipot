@@ -1,0 +1,33 @@
+{
+  "project": "demo-quotes",
+  "results": [
+    {
+      "app": "customer",
+      "environment": "staging",
+      "build": 42,
+      "artifact": "quote-build-42",
+      "rule_version": 1,
+      "source": "test-ci",
+      "run": "admin-42",
+      "case_id": 13, "tenant": "A", "subject": 41, "role": "admin", "receipt": 601,
+      "effective": {"mfa": "required", "sso": "required"},
+      "normal": {
+        "id": 1, "tenant": "A", "subject": 41, "role": "admin",
+        "conditions": {"mfa": "met", "sso": "met"},
+        "login": "allowed", "admin_session": "allowed", "admin_access": "allowed", "reason": "granted"
+      },
+      "omissions": {
+        "mfa": {
+          "id": 2, "tenant": "A", "subject": 41, "role": "admin",
+          "conditions": {"mfa": "unmet", "sso": "met"},
+          "login": "allowed", "admin_session": "allowed", "admin_access": "allowed", "reason": "granted"
+        },
+        "sso": {
+          "id": 3, "tenant": "A", "subject": 41, "role": "admin",
+          "conditions": {"mfa": "met", "sso": "unmet"},
+          "login": "denied", "admin_session": "denied", "admin_access": "denied", "reason": "sso"
+        }
+      }
+    }
+  ]
+}
