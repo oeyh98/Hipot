@@ -74,12 +74,16 @@ MAX_TOTAL = 32 * MAX_FILE
 MAX_FILES = 2000
 MAX_ENTRIES = 50000
 MAX_DEPTH = 24
+MAX_ROOT_ROWS = 20
 
 
 @dataclass
 class Inventory:
     artifacts: Optional[Artifacts] = None
     traversal_limited: bool = False
+    subprojects: int = 0
+    limited_subprojects: int = 0
+    root_paths: Optional[list] = None
     stacks: set = field(default_factory=set)
     paths: list = field(default_factory=list)
     gaps: Counter = field(default_factory=Counter)
@@ -88,6 +92,20 @@ class Inventory:
     excluded: Counter = field(default_factory=Counter)
     entries: int = 0
     size: int = 0
+
+    def note_subproject(self, path, limited):
+        self.subprojects += 1
+        self.limited_subprojects += int(limited)
+        rows = self.root_paths
+        if rows is None:
+            return
+        # Stable order within each group, bounded even if every folder has a manifest.
+        if limited and self.limited_subprojects <= MAX_ROOT_ROWS:
+            rows.insert(self.limited_subprojects - 1, path)
+            if len(rows) > MAX_ROOT_ROWS:
+                rows.pop()
+        elif len(rows) < MAX_ROOT_ROWS:
+            rows.append(path)
 
     def limited(self, reason):
         self.gaps["limit"] += 1
@@ -195,6 +213,8 @@ def sources(inventory, *, preview=False, metadata_only=False):
                 return
         if inventory.artifacts is not None:
             inventory.artifacts.inspect(directory, names, parent)
+        is_subproject = False
+        prior_limits = inventory.gaps["limit"]
         for name in names:
             if name.startswith(".") or name.lower() in EXCLUDED:
                 inventory.excluded["ignored"] += 1
@@ -226,6 +246,9 @@ def sources(inventory, *, preview=False, metadata_only=False):
                     else:
                         inventory.gaps["unreadable"] += 1
                     continue
+                # Reuse this stat even when the file selection budget is already spent.
+                if metadata_only and depth and name in MANIFESTS:
+                    is_subproject = True
                 if info.st_size > MAX_FILE:
                     inventory.limited("file_size")
                     continue
@@ -251,6 +274,8 @@ def sources(inventory, *, preview=False, metadata_only=False):
                 inventory.gaps["unreadable"] += 1
             except ValueError:
                 inventory.gaps["encoding"] += 1
+        if is_subproject:
+            inventory.note_subproject(parent, inventory.gaps["limit"] > prior_limits)
 
     root = os.open(".", flags)
     try:

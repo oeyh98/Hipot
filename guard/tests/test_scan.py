@@ -1,5 +1,6 @@
 """Local source checks use temporary projects and manufactured, nonfunctional data."""
 
+import io
 import json
 import os
 from pathlib import Path
@@ -156,6 +157,165 @@ class ScanTests(unittest.TestCase):
             with self.subTest(flag=flag):
                 text = self.cli("--metadata-only", flag, code=2)
                 self.assertIn("옵션을 확인", text)
+
+    def test_scope_lists_unique_nested_roots_after_selection_limits(self):
+        self.put("package.json", "{}")
+        self.put("a.ts", "x")
+        self.put("z/" + PRIVATE + "/package.json", b"\xff")
+        self.put("z/" + PRIVATE + "/pnpm-workspace.yaml", "{}")
+        self.put("z/" + PRIVATE + "/api/manage.py", "x")
+        for limit, reason in (("MAX_FILES", "files"), ("MAX_TOTAL", "total_size")):
+            with self.subTest(limit=limit), patch.object(source, limit, 1):
+                rows = []
+                report, selected = scan.scan(metadata_only=True, root_paths=rows)
+                self.assertEqual(selected, [Path("a.ts")])
+                self.assertEqual(report["limit_reasons"], {reason: 4})
+                self.assertEqual(report["exit_code"], 2)
+                self.assertEqual(
+                    report["subprojects"], {"status": "counted", "count": 2, "limited": 2}
+                )
+                root = Path("z") / PRIVATE
+                self.assertCountEqual(rows, [root, root / "api"])
+                text = "\n".join(scan.summary(report))
+                self.assertIn("--metadata-only --list-roots", text)
+                self.assertNotIn(PRIVATE, json.dumps(report) + text)
+                self.assertIn(PRIVATE, "\n".join(scan.summary(report, root_paths=rows)))
+        with patch.object(source, "MAX_FILE", 1):
+            self.assertEqual(scan.scan(metadata_only=True)[0]["subprojects"]["count"], 2)
+
+    def test_scope_collects_no_linked_excluded_or_special_roots(self):
+        self.put("package.json", "{}")
+        self.put(".internal/manage.py", "")
+        self.put("node_modules/pkg/package.json", "{}")
+        self.put("not-a-root/index.ts", "")
+        self.put("app/package.json", "{}")
+        Path("copy").symlink_to("app", target_is_directory=True)
+        Path("not-a-root/manage.py").symlink_to("../app/package.json")
+        self.put("not-a-root/other", "")
+        os.link("not-a-root/other", "not-a-root/go.mod")
+        os.mkfifo("not-a-root/pom.xml")
+        rows = []
+        data, _ = scan.scan(metadata_only=True, root_paths=rows)
+        self.assertEqual(rows, [Path("app")])
+        self.assertEqual(data["links"], {"symbolic": 2, "hard": 1})
+        self.assertEqual(data["subprojects"], {"status": "partial", "count": 1, "limited": 0})
+        self.assertIn("일부만 집계 1곳", "\n".join(scan.summary(data)))
+
+    def test_scope_distinguishes_missing_root_partial_traversal_and_empty(self):
+        self.put("apps/web/package.json", "{}")
+        for stage in ("absent", "too_many_entries"):
+            if stage == "too_many_entries":
+                self.put("manage.py", "")
+            with patch.object(source, "MAX_ENTRIES", 1):
+                data, _ = scan.scan(metadata_only=True)
+                self.assertEqual(
+                    data["subprojects"], {"status": "not_counted", "count": None, "limited": None}
+                )
+                text = "\n".join(scan.summary(data, root_paths=[]))
+                self.assertIn("하위 폴더 미집계", text)
+                self.assertNotIn("선택 0개", text)
+                self.assertNotIn("0곳", text)
+        for limit, cap in (("MAX_DEPTH", 1), ("MAX_ENTRIES", 2)):
+            with patch.object(source, limit, cap):
+                data, _ = scan.scan(metadata_only=True)
+                self.assertEqual(
+                    data["subprojects"], {"status": "partial", "count": 0, "limited": 0}
+                )
+                self.assertIn("일부만 집계 0곳", "\n".join(scan.summary(data)))
+        os.chdir("apps/web")
+        data, _ = scan.scan(metadata_only=True)
+        self.assertEqual(data["subprojects"], {"status": "counted", "count": 0, "limited": 0})
+        self.assertIn("확인한 범위 0곳", "\n".join(scan.summary(data, root_paths=[])))
+
+    def test_scope_limits_display_without_repeating_walk_or_reading_files(self):
+        self.put("package.json", "{}")
+        for i in range(source.MAX_ROOT_ROWS + 2):
+            self.put(f"apps/{i:02}/package.json", "{}")
+        calls = []
+        for rows in (None, []):
+            with (
+                patch.object(os, "scandir", wraps=os.scandir) as walk,
+                patch.object(os, "stat", wraps=os.stat) as stat,
+                patch.object(os, "open", wraps=os.open) as opened,
+                patch.object(source, "read_source", side_effect=AssertionError),
+                patch.object(scan, "executable", side_effect=AssertionError),
+                patch.object(scan.guard_start, "inputs", side_effect=AssertionError),
+                patch.object(scan.Artifacts, "inspect", side_effect=AssertionError),
+                patch.object(subprocess, "run", side_effect=AssertionError),
+                patch("socket.socket", side_effect=AssertionError),
+            ):
+                data, _ = scan.scan(metadata_only=True, root_paths=rows)
+            self.assertTrue(all(c.args[1] & os.O_DIRECTORY for c in opened.call_args_list))
+            self.assertEqual(walk.call_count, source.MAX_ROOT_ROWS + 4)
+            calls.append((walk.call_count, stat.call_count, opened.call_count, data))
+        self.assertEqual(calls[0], calls[1])
+        self.assertEqual(len(rows), source.MAX_ROOT_ROWS)
+        self.assertEqual(data["subprojects"]["count"], source.MAX_ROOT_ROWS + 2)
+        self.assertEqual(data["exit_code"], 0)
+        self.assertIn("표시 생략 · 2곳", "\n".join(scan.summary(data, root_paths=rows)))
+
+    def test_scope_prioritizes_late_limited_folders_including_nested_paths(self):
+        self.put("package.json", "{}")
+        for folder in ("a", "b", "c", "z", "z/web"):
+            self.put(f"{folder}/package.json", "{}")
+        self.put("z/web/x.ts", "x")
+        # Only the last file is skipped. Both z/web and its enclosing project z overlap it.
+        for max_rows in (1, 3):
+            with patch.object(source, "MAX_FILES", 6), patch.object(source, "MAX_ROOT_ROWS", max_rows):
+                rows = []
+                report, _ = scan.scan(metadata_only=True, root_paths=rows)
+            self.assertEqual(report["limit_reasons"], {"files": 1})
+            self.assertEqual(
+                report["subprojects"], {"status": "counted", "count": 5, "limited": 2}
+            )
+            self.assertEqual(rows, [Path("z/web"), Path("z"), Path("a")][:max_rows])
+            text = "\n".join(scan.summary(report, root_paths=rows))
+            self.assertIn(f"표시 생략 · {5 - max_rows}곳", text)
+            self.assertEqual("그 외 확인한 폴더" in text, max_rows == 3)
+
+    def test_list_roots_only_in_explicit_terminal_mode_with_escaped_relative_paths(self):
+        self.put("manage.py", "")
+        unusual = PRIVATE + "\n\x1b[2J$test`\u202e"
+        self.put(unusual + "/package.json", "{}")
+        self.put("한글 앱/package.json", "{}")
+        mode = ["--metadata-only", "--list-roots"]
+        for flags in (
+            mode[1:],
+            mode + ["--preview"],
+            mode + ["--json"],
+            mode + ["--locations"],
+            mode + ["--parallel"],
+        ):
+            self.assertIn("옵션을 확인", self.cli(*flags, code=2))
+        self.assertIn("리디렉션", self.cli(*mode, code=2))
+        self.assertNotIn(PRIVATE, self.cli("--metadata-only"))
+        self.assertNotIn(PRIVATE, self.cli("--metadata-only", "--json"))
+        with (
+            patch.object(sys, "argv", ["scan.py", *mode]),
+            patch.object(sys, "stdout", new_callable=io.StringIO) as stream,
+            patch.object(stream, "isatty", return_value=True),
+        ):
+            self.assertEqual(scan.main(), 0)
+        text = stream.getvalue()
+        self.assertNotIn(str(self.project), text)
+        for char in ("\x1b", "\u202e", "$", "`"):
+            self.assertNotIn(char, text)
+        korean = next(p.name for p in Path().iterdir() if p.is_dir() and p.name != unusual)
+        self.assertIn(korean, text)
+        paths = [json.loads(line) for line in text.splitlines() if line.startswith('  "')]
+        self.assertCountEqual(paths, [unusual, korean])
+
+    def test_source_limit_guidance_without_metadata_fields(self):
+        self.put("package.json", "{}")
+        self.put("web/package.json", "{}")
+        with (
+            patch.object(source, "MAX_FILES", 1),
+            patch.object(scan, "executable", return_value="tool"),
+            patch.object(scan, "gitleaks", return_value=[]),
+        ):
+            report, _ = scan.scan()
+        self.assertNotIn("subprojects", report)
+        self.assertIn("공용 모듈", "\n".join(scan.summary(report)))
 
     def test_no_root_manifest_does_not_descend_or_scan(self):
         self.put("other/package.json", "{}")

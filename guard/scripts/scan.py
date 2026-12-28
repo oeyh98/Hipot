@@ -107,9 +107,12 @@ def gitleaks(tool, work, content, timeout):
     return sorted(findings)
 
 
-def scan(*, preview=False, first_run=True, metadata_only=False):
+def scan(*, preview=False, first_run=True, metadata_only=False, root_paths=None):
     preview = preview or metadata_only
-    inventory = Inventory(artifacts=Artifacts() if first_run and not preview else None)
+    inventory = Inventory(
+        artifacts=Artifacts() if first_run and not preview else None,
+        root_paths=root_paths if metadata_only else None,
+    )
     hits = []
 
     def record(number, line, kind):
@@ -176,6 +179,17 @@ def scan(*, preview=False, first_run=True, metadata_only=False):
         report["links"] = dict(inventory.links)
     if metadata_only:
         report["metadata_only"] = True
+        # Root manifest labels are set before any descent, independently of selection limits.
+        partial = inventory.traversal_limited or bool(inventory.gaps.get("unreadable"))
+        report["subprojects"] = (
+            dict(
+                status="partial" if partial else "counted",
+                count=inventory.subprojects,
+                limited=inventory.limited_subprojects,
+            )
+            if inventory.stacks
+            else dict(status="not_counted", count=None, limited=None)
+        )
     if inventory.artifacts is not None:
         report["first_run"] = guard_start.guidance(report, inventory)
     return report, inventory.paths
@@ -202,7 +216,36 @@ def link_line(links):
     )
 
 
-def summary(report, paths=None):
+def root_lines(report, root_paths):
+    roots = report["subprojects"]
+    count = roots["count"]
+    if count is None:
+        return
+    partial = roots["status"] == "partial"
+    if not count and not partial and root_paths is None and not report.get("limit_reasons"):
+        return
+    scope = "일부만 집계" if partial else "확인한 범위"
+    yield f"설정 파일이 있는 하위 폴더 · {scope} {count:,}곳 · 배포 여부 미확인"
+    limited = roots["limited"]
+    if limited:
+        yield f"이 중 한도로 누락된 항목이 있는 곳 · 하위 경로 포함 {limited:,}곳"
+    if count and root_paths is None:
+        yield "위치는 로컬 터미널에서만 --metadata-only --list-roots로 확인하세요."
+    elif count:
+        yield "상대 경로 · 표시용이며 명령에 그대로 붙여 넣거나 공유하지 마세요."
+        for i, row in enumerate(root_paths):
+            if limited and i == 0:
+                yield "한도로 누락된 항목이 있는 폴더"
+            if limited and i == limited:
+                yield "그 외 확인한 폴더"
+            name = str(row)
+            quoted = json.dumps(name, ensure_ascii=not name.isprintable())
+            yield "  " + quoted.replace("$", r"\u0024").replace("`", r"\u0060")
+        if count > len(root_paths):
+            yield f"표시 생략 · {count - len(root_paths):,}곳"
+
+
+def summary(report, paths=None, *, root_paths=None):
     preview = report["mode"] == "preview"
     label = "미리보기" if preview else "로컬 소스 검사"
     if report.get("metadata_only"):
@@ -218,6 +261,10 @@ def summary(report, paths=None):
         yield "다음 행동 · " + guard_start.scope_action(report)
         if no_project:
             return
+        if report["subprojects"]["status"] == "not_counted":
+            yield "루트 설정 확인 전 중단 · 하위 폴더 미집계"
+            yield from limit_lines(report.get("limit_reasons", {}))
+            return
     elif "first_run" in report:
         yield from guard_start.introduction(report, paths)
     else:
@@ -230,6 +277,7 @@ def summary(report, paths=None):
     )
     if report.get("metadata_only"):
         yield f"선택한 파일 중 웹 형식 {report['checks']['public_names']['selected']:,}개"
+        yield from root_lines(report, root_paths)
     for key, title in (("gitleaks", "Gitleaks"), ("public_names", "공개 환경변수 이름")):
         check = report["checks"][key]
         if check["selected"] and not report.get("metadata_only"):
@@ -304,9 +352,19 @@ def main():
     output = parser.add_mutually_exclusive_group()
     output.add_argument("--json", action="store_true", help="파일명과 원문을 제외한 결과")
     output.add_argument("--locations", action="store_true", help="로컬에서 후보의 상대 경로 표시")
+    output.add_argument(
+        "--list-roots",
+        action="store_true",
+        help="--metadata-only와 함께 터미널에서 하위 설정 폴더의 상대 경로 표시",
+    )
     args = parser.parse_args()
     if args.metadata_only and args.locations:
         parser.error("")
+    if args.list_roots:
+        if not args.metadata_only or args.preview:
+            parser.error("")
+        if not sys.stdout.isatty():
+            parser.exit(2, "폴더 경로는 로컬 터미널에서 출력 리디렉션 없이 확인하세요.\n")
     try:
         if os.name != "posix" or Path.cwd() in (Path("/"), Path.home().resolve()):
             parser.exit(2, "검사 중단 — macOS 또는 Linux의 프로젝트 폴더에서 실행하세요.\n")
@@ -345,8 +403,11 @@ def main():
             report["guard_version"] = load(ROOT / "plugin.json")["version"]
             lines = guard_build.summary(report)
         else:
-            report, paths = scan(preview=args.preview, metadata_only=args.metadata_only)
-            lines = summary(report, paths if args.locations else None)
+            root_paths = [] if args.list_roots else None
+            report, paths = scan(
+                preview=args.preview, metadata_only=args.metadata_only, root_paths=root_paths
+            )
+            lines = summary(report, paths if args.locations else None, root_paths=root_paths)
         if args.json:
             print(json.dumps(report, ensure_ascii=False, sort_keys=True))
         else:

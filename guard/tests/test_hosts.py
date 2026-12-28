@@ -50,10 +50,13 @@ class HostTests(unittest.TestCase):
         self.assertEqual(egress_plan, egress + " --preview")
         self.assertEqual(egress_demo, run + " --demo-egress")
         self.assertEqual(scope, run + " --metadata-only")
+        self.assertTrue(all("--list-roots" not in line for line in lines))
         with TemporaryDirectory(prefix="guard scan ") as folder:
             work = Path(folder)
             (work / "package.json").write_text('{"dependencies":{"next":"*"}}')
             (work / "private-marker.js").write_text("process.env.NEXT_PUBLIC_TEST_SIGNING_KEY")
+            (work / "private-marker").mkdir()
+            (work / "private-marker/package.json").write_text("{}")
             for command in (run, preview, scope):
                 args = [p.replace("<GUARD>", str(ROOT)) for p in shlex.split(command)[1:]]
                 p = subprocess.run(
@@ -65,6 +68,7 @@ class HostTests(unittest.TestCase):
                 if command == scope:
                     self.assertEqual(p.returncode, 0)
                     self.assertIn("보안 검사 미실시", p.stdout)
+                    self.assertIn("하위 폴더 · 확인한 범위 1곳", p.stdout)
                     self.assertNotIn("Next.js", p.stdout)
                     continue
                 self.assertIn("Next.js", p.stdout)
@@ -74,7 +78,7 @@ class HostTests(unittest.TestCase):
                 else:
                     self.assertIn(p.returncode, (1, 2))
                     self.assertIn("1행 · 공개 환경변수", p.stdout)
-            self.assertEqual(len(list(work.iterdir())), 2)
+            self.assertEqual(len(list(work.iterdir())), 3)
 
     def test_init_skill_example_can_preview_create_and_review(self):
         doc = (ROOT / "skills/init/SKILL.md").read_text(encoding="utf-8")

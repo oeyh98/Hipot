@@ -183,6 +183,10 @@ macOS 또는 Linux에서 **검사할 프로젝트 루트**를 작업 폴더로 �
 
 **범위만**(`--metadata-only`)은 프로젝트 파일의 내용을 열지 않는다. 폴더 목록과 파일 속성으로 지원하는 설정 파일의 종류, 선택 수, 웹 형식 수, 제외 사유를 집계한다. 프레임워크, 키 후보, 빌드 출력, 검사 기록과 도구 설치 상태는 확인하지 않는다. 설정 파일을 확인할 수 없으면 하위 폴더를 탐색하지 않는다. 소스 미리보기와 같이 종료 0은 집계 완료, 2는 미완료다. `--json`을 함께 쓰면 `mode`는 `preview`, `metadata_only`는 참이다. `--locations`와 다른 검사 모드를 함께 쓸 수 없다.
 
+**하위 폴더 선택** · 지원하는 일반 설정 파일이 직접 있는 하위 폴더를 한 번씩 센다. 현재 폴더는 제외한다. 선택 한도 이후에 확인한 설정 파일도 집계하므로 선택한 파일 수와 별개다. 앱과 공용 라이브러리가 함께 보일 수 있다. JSON의 `subprojects.count`는 확인한 폴더 수, `limited`는 그중 하위 경로까지 포함해 한도 때문에 빠진 항목이 있는 폴더 수다. 중첩된 두 폴더가 같은 누락 항목을 포함할 수 있다. `status`는 확인한 범위에서 집계(`counted`), 탐색 한도나 읽기 오류로 일부만 집계(`partial`), 루트 미확인으로 미집계(`not_counted`, 두 수는 `null`)로 구분한다.
+
+위치가 필요하면 **로컬 터미널에서만** `--metadata-only --list-roots`를 실행한다. 누락 항목이 있는 폴더를 우선해 상대 경로를 최대 20곳 표시한다. 일부 문자는 이스케이프되므로 경로를 셸 명령에 그대로 붙여 넣지 않는다. JSON, 미리보기, 다른 검사, 파이프와 파일 리디렉션을 함께 사용할 수 없다. 기본 집계와 호스트 스킬은 경로를 표시하지 않는다. 직접 고른 폴더에서 다시 집계해도 처음 범위의 누락은 남는다.
+
 | 검사 | 대상 | 해석 |
 |---|---|---|
 | Gitleaks | 선택한 UTF-8 소스·설정 파일 | 설치된 도구의 기본 규칙에 맞는 후보를 찾는다. 맥락과 용도를 소유자가 확인한다. |
@@ -194,6 +198,7 @@ macOS 또는 Linux에서 **검사할 프로젝트 루트**를 작업 폴더로 �
 
 ```sh
 python3 -I -B /path/to/guard/scripts/scan.py --metadata-only
+python3 -I -B /path/to/guard/scripts/scan.py --metadata-only --list-roots
 python3 -I -B /path/to/guard/scripts/scan.py --preview
 python3 -I -B /path/to/guard/scripts/scan.py
 python3 -I -B /path/to/guard/scripts/scan.py --json

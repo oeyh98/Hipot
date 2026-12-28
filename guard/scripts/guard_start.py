@@ -55,6 +55,8 @@ def scope_action(report):
             return "링크가 아닌 일반 설정 파일이 있는 프로젝트 루트인지 확인하세요."
         return "package.json, manage.py, pyproject.toml 등 설정 파일이 있는 프로젝트 루트에서 범위를 다시 확인하세요."
     if any(key in limits for key in ("files", "total_size", "entries", "depth")):
+        if report.get("metadata_only") and not report["subprojects"]["count"]:
+            return "담당자와 앱별 설정 파일 위치 및 공용 모듈의 범위를 확인하세요."
         return "설정 파일이 있는 앱 하나에서 범위를 다시 확인하세요. 다른 앱과 공용 모듈은 별도 확인이 필요합니다."
     if "file_size" in limits:
         return "크기 한도를 넘는 파일은 별도로 검토하세요."
