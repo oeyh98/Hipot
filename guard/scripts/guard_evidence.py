@@ -32,7 +32,9 @@ EXPORT_AREAS = {
     "export_normal": "한도 내 정상 내보내기",
     "export_denial": "권한 없음·한도 초과 시 차단",
 }
+VOLUME_AREAS = {"volume_alert": "대량 조회 경보"}
 AREA_LABELS = {
+    **VOLUME_AREAS,
     **EXPORT_AREAS,
     **ADMIN_AREAS,
     **SESSION_AREAS,
@@ -143,6 +145,7 @@ def select_evidence(policy, project, rows, deployment, filename, version, evalua
             "sessions-policy.json": "세션 회수",
             "admin-policy.json": "관리자 인증",
             "exports-policy.json": "개인정보 내보내기",
+            "volume-policy.json": "대량 조회 경보",
         }.get(filename, "견적서")
         target = {
             "app": APPS.get(policy["app"], "웹"),

@@ -84,6 +84,17 @@ class ParallelTests(unittest.TestCase):
             ),
         )
 
+    def test_volume_uses_a_separate_job_and_counts_elapsed_from_the_crossing(self):
+        self.load("volume")
+        self.assertEqual(self.cli(0, "--preview")["checks"]["volume"]["status"], "planned")
+        checks = self.cli(1)["checks"]
+        self.assertEqual(list(checks), ["volume"])
+        volume = checks["volume"]
+        self.assertEqual(volume["areas"]["volume_alert"], "fix")
+        self.assertEqual(volume["window"]["seconds"], 65)
+        self.assertEqual(volume["timing"]["delivery"]["seconds"], 42)
+        self.assertIn("경보 5초 · 담당자 수신 42초", self.cli(1, text=True))
+
     def test_exports_have_a_separate_parallel_job(self):
         self.load("exports")
         self.assertEqual(self.cli(0, "--preview")["checks"]["exports"]["status"], "planned")

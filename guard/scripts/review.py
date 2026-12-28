@@ -233,6 +233,7 @@ class Review:
     sessions: Optional[FeatureReview]
     admin: Optional[FeatureReview]
     exports: Optional[FeatureReview]
+    volume: Optional[FeatureReview]
     project: Optional[ProjectPlan]
     apps: Optional[AppsReview]
     issues: list
@@ -280,6 +281,7 @@ class Review:
                 self.sessions,
                 self.admin,
                 self.exports,
+                self.volume,
             )
             if section
         ]
@@ -291,7 +293,12 @@ class Review:
             return (
                 feature_lines,
                 "제출한 기능별 기록만 검토했습니다. 웹 키는 미검사입니다."
-                if self.alerts or self.revocation or self.sessions or self.admin or self.exports
+                if self.alerts
+                or self.revocation
+                or self.sessions
+                or self.admin
+                or self.exports
+                or self.volume
                 else "제출한 견적서 관련 기록만 검토했습니다. 웹 키는 미검사입니다.",
             )
         if self.keys is None:
@@ -422,6 +429,7 @@ def review(directory, *, apps_mode=False, previous=None):
         reports.get("sessions"),
         reports.get("admin"),
         reports.get("exports"),
+        reports.get("volume"),
         project,
         apps,
         issues,
@@ -598,11 +606,32 @@ def html_report(report, lines, demo):
     template = Template((ROOT / "scripts" / "report.html").read_text(encoding="utf-8"))
     headline, details, records, note = report.presentation()
     evidence = ""
-    for section in (report.exports, report.admin, report.sessions, report.revocation, report.alerts):
+    for section in (
+        report.volume,
+        report.exports,
+        report.admin,
+        report.sessions,
+        report.revocation,
+        report.alerts,
+    ):
         if not section or not section.evidence:
             continue
         record = section.records[section.evidence - 1]
-        if section is report.exports:
+        if section is report.volume:
+            evidence += evidence_html(
+                "개인정보 대량 조회 경보",
+                "경보와 수신 시간은 누적 조회량이 기준을 처음 넘은 시점부터 계산합니다.",
+                [
+                    (
+                        "volume_alert",
+                        "05",
+                        "대량 조회 경보",
+                        section.status,
+                        record["notes"]["volume_alert"],
+                    )
+                ],
+            )
+        elif section is report.exports:
             evidence += evidence_html(
                 "개인정보 내보내기 권한과 한도",
                 "고객사 한 곳의 역할별 승인 한도와 1회 요청에 대한 파일 발급·전달 행 수를 대조했습니다.",
@@ -694,6 +723,7 @@ def html_report(report, lines, demo):
                 report.sessions,
                 report.admin,
                 report.exports,
+                report.volume,
                 report.sources,
                 report.gate,
             )
@@ -776,6 +806,7 @@ def ledger_data(report, demo, now):
                 report.sessions,
                 report.admin,
                 report.exports,
+                report.volume,
                 report.project,
             )
         )
@@ -799,6 +830,7 @@ def ledger_data(report, demo, now):
         **({"sessions": asdict(report.sessions)} if report.sessions else {}),
         **({"admin": asdict(report.admin)} if report.admin else {}),
         **({"exports": asdict(report.exports)} if report.exports else {}),
+        **({"volume": asdict(report.volume)} if report.volume else {}),
         "project": asdict(report.project) if report.project else None,
         "apps": asdict(report.apps) if report.apps else None,
         "recommendation": report.presentation()[0],
@@ -901,6 +933,7 @@ def main():
         "sessions": "여러 기기 세션 일괄 회수와 로그인 복구",
         "admin": "관리자 인증 정책과 필수 조건별 권한 차단",
         "exports": "개인정보 내보내기 권한과 한도",
+        "volume": "개인정보 대량 조회 경보와 담당자 수신",
         "ai": "AI 견적서 요약과 외부 발송 승인",
         "project": "프로젝트 기능별 검사 범위와 누락 자료",
         "apps": "여러 앱의 검사 범위와 조치 우선순위",

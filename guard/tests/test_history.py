@@ -103,6 +103,51 @@ class HistoryTests(unittest.TestCase):
                     self.assertIn(f"{label} {n}건", content)
         return ledger
 
+    def test_volume_requires_fresh_run_event_and_delivery_for_the_same_policy(self):
+        files = samples("volume")
+        policy = files["volume-policy.json"]
+        row = files["volume-checks.json"]["results"][0]
+        previous = self.review(files)
+        row["delivery"]["seconds"] = 95
+        self.assertEqual(changes(self.review(files, previous), "pending")[0]["reason"], "run")
+        policy["run"] = row["run"] = "again"
+        self.assertEqual(changes(self.review(files, previous), "pending")[0]["reason"], "drill")
+        for item in (policy["case"], row["event"], row["alarm"], row["delivery"]):
+            item["id"] += 1
+        self.assertEqual(changes(self.review(files, previous), "pending")[0]["reason"], "drill")
+        row["delivery"]["receipt"] += 1
+        for field, value in (("max_rows", 110), ("window_seconds", 58), ("max_seconds", 45)):
+            changed = deepcopy(files)
+            changed["volume-policy.json"]["case"][field] = value
+            wider = self.review(changed, previous)
+            self.assertEqual(wider["volume"]["status"], "verified")
+            self.assertEqual(changes(wider, "pending")[0]["topic"], "volume.volume_alert")
+        row["event"]["requests"].reverse()
+        fixed = self.review(files, previous)
+        self.assertEqual([x["topic"] for x in changes(fixed, "resolved")], ["volume.volume_alert"])
+        policy["run"] = row["run"] = "later"
+        for item in (policy["case"], row["event"], row["alarm"], row["delivery"]):
+            item["id"] += 1
+        row["delivery"].pop("receipt")
+        row["delivery"]["status"] = "absent"
+        reopened = self.review(files, fixed)
+        self.assertEqual(changes(reopened, "reopened")[0]["topic"], "volume.volume_alert")
+        self.assertIsNone(changes(reopened, "reopened")[0]["receipt_ref"])
+        self.assertEqual(
+            changes(self.review(files, reopened), "ongoing")[0]["topic"], "volume.volume_alert"
+        )
+
+    def test_volume_is_independent_of_exports_and_account_ci(self):
+        files = {**account(), **samples("volume"), **samples("exports")}
+        ledger = self.review(files, flags=("--ci-accounts",))
+        self.assertEqual(ledger["account_gate"]["code"], 0)
+        self.assertEqual(ledger["volume"]["status"], "fix")
+        missing = self.review({**account(), **samples("exports")}, ledger)
+        self.assertEqual(changes(missing, "pending")[0]["topic"], "volume.volume_alert")
+        entry = next(x for x in ledger["history"]["items"] if x["topic"] == "volume.volume_alert")
+        entry["event_ref"] = PRIVATE
+        self.review(files, ledger, code=2)
+
     def test_exports_resolution_requires_same_limits_and_new_run_and_receipt(self):
         files = samples("exports")
         policy = files["exports-policy.json"]

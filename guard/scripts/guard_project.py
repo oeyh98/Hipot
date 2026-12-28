@@ -11,6 +11,7 @@ from guard_evidence import (
     RECOVERY_AREAS,
     REVOCATION_AREAS,
     SESSION_AREAS,
+    VOLUME_AREAS,
     checks_label,
 )
 from guard_inputs import choice, identifier, positive_number, require
@@ -115,7 +116,9 @@ class Task:
     note: str
 
     def describe(self):
-        if self.feature == "exports":
+        if self.feature == "volume":
+            label = "누적 조회량"
+        elif self.feature == "exports":
             label = "개인정보 내보내기"
         elif self.feature == "admin":
             label = "관리자 인증"
@@ -298,6 +301,7 @@ def plan_project(inventory, policies, checks, reports, deployment, coverage, key
             ("02", "sessions", SESSION_AREAS),
             ("03", "revocation", REVOCATION_AREAS),
             ("05", "exports", EXPORT_AREAS),
+            ("05", "volume", VOLUME_AREAS),
         ):
             if number == code and reports.get(section):
                 for key, label in labels.items():

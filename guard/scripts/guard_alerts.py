@@ -39,6 +39,14 @@ def validate(item, fields, where, stage=None):
             positive_number(value, f"{where} {key}")
 
 
+def validate_timing(drill, where):
+    alarm = {"id", "status", "seconds"}
+    validate(drill.get("alarm", {}), alarm, f"{where}.alarm", "alarm")
+    validate(
+        drill.get("delivery", {}), alarm | {"recipient", "receipt"}, f"{where}.delivery", "delivery"
+    )
+
+
 def read_drills(data, where, *, policy=False):
     drills = data.get("drills", {})
     require(
@@ -65,10 +73,8 @@ def read_drills(data, where, *, policy=False):
         event = {"id", "status"} | CONTEXT[key]
         if key == "audit_gap":
             event.add("gap_seconds")
-        alarm = {"id", "status", "seconds"}
-        delivery = alarm | {"recipient", "receipt"}
-        for stage, fields in (("event", event), ("alarm", alarm), ("delivery", delivery)):
-            validate(drill.get(stage, {}), fields, f"{label}.{stage}", stage)
+        validate(drill.get("event", {}), event, f"{label}.event", "event")
+        validate_timing(drill, label)
     return drills
 
 
@@ -104,7 +110,7 @@ def event_matches(area, key, expected, event):
     return True
 
 
-def measure(area, stage, expected, record, receipts):
+def measure(area, stage, expected, record, receipts, start):
     label, state = STAGES[stage], record.get("status")
     if state in UNAVAILABLE:
         area.issue("missing", label + " " + UNAVAILABLE[state])
@@ -127,7 +133,13 @@ def measure(area, stage, expected, record, receipts):
         if "receipt" in record and (state != "received" or receipts[record["receipt"]] != 1):
             area.issue("conflict", "수신 증빙 번호 중복 또는 미수신 기록과 충돌")
             return None
-    seconds = record["seconds"]
+    seconds = record["seconds"] - start
+    if seconds < 0:
+        if state == "absent":
+            area.issue("missing", f"기준 초과 전 {label} 관찰 종료")
+        else:
+            area.issue("conflict", f"기준 초과 전 {label} 기록")
+        return None
     if state in ("raised", "received") and seconds < expected.get("min_gap_seconds", 0):
         area.issue("conflict", f"수집 중단 기준 도달 전 {label} 기록")
         return None
@@ -140,9 +152,14 @@ def compare_drill(area, key, expected, drill, ids, receipts):
         return {}
     if not event_matches(area, key, expected, drill.get("event", {})):
         return {}
+    return compare_timing(area, expected, drill, receipts)
+
+
+def compare_timing(area, expected, drill, receipts, *, start=0):
+    """Measure alarm and delivery from the same event origin, in elapsed seconds."""
     deadline = expected["max_seconds"]
-    alarm = measure(area, "alarm", expected, drill.get("alarm", {}), receipts)
-    delivery = measure(area, "delivery", expected, drill.get("delivery", {}), receipts)
+    alarm = measure(area, "alarm", expected, drill.get("alarm", {}), receipts, start)
+    delivery = measure(area, "delivery", expected, drill.get("delivery", {}), receipts, start)
     result = {"max_seconds": deadline, "alarm": alarm, "delivery": delivery}
     if delivery and delivery["status"] == "received" and alarm:
         if delivery["seconds"] < alarm["seconds"] or (

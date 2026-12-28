@@ -14,11 +14,14 @@ from guard_evidence import (
     RECOVERY_AREAS,
     REVOCATION_AREAS,
     SESSION_AREAS,
+    VOLUME_AREAS,
 )
 from guard_inputs import identifier, load, parse_json, positive_number, read_bytes, require
 from guard_scope import APPS, ENVIRONMENTS
 
 VERSION = 13
+DRILLS = ("alerts", "volume")
+DRILL_PREFIXES = tuple(name + "." for name in DRILLS)
 SINGLE_RECEIPT = ("sessions", "admin", "exports")
 RECEIPT_PREFIXES = tuple(name + "." for name in SINGLE_RECEIPT)
 RECOVERY_TOPICS = {f"alerts.{key}": label for key, label in RECOVERY_AREAS.items()}
@@ -32,6 +35,7 @@ EVENTS = {
     "resolved": "해결",
 }
 TOPICS = {
+    **{f"volume.{key}": label for key, label in VOLUME_AREAS.items()},
     **{f"exports.{key}": label for key, label in EXPORT_AREAS.items()},
     **{f"admin.{key}": label for key, label in ADMIN_AREAS.items()},
     **{f"sessions.{key}": label for key, label in SESSION_AREAS.items()},
@@ -122,7 +126,7 @@ def read_previous(directory, path):
     seen = set()
     for row in history["items"]:
         require(isinstance(row, dict) and isinstance(row.get("topic"), str), INVALID)
-        drill = row["topic"].startswith("alerts.")
+        drill = row["topic"].startswith(DRILL_PREFIXES)
         revocation = row["topic"].startswith("revocation.")
         single_receipt = row["topic"].startswith(RECEIPT_PREFIXES)
         require(
@@ -322,7 +326,7 @@ def transition(old, current, *, baseline=False):
             current["topic"] == "alerts.collection" and old["event_ref"] == current["event_ref"]
         ):
             return pending("recovery")
-    elif was_open != is_open and current["topic"].startswith("alerts."):
+    elif was_open != is_open and current["topic"].startswith(DRILL_PREFIXES):
         if old["event_ref"] == current["event_ref"] or (
             old["receipt_ref"] and old["receipt_ref"] == current["receipt_ref"]
         ):
@@ -340,6 +344,10 @@ def transition(old, current, *, baseline=False):
 
 def alert_evidence(policy, row, part):
     """Identify the approved scope separately from the evidence for a particular run."""
+    if part in VOLUME_AREAS:
+        setup = dict(policy["case"])
+        event = setup.pop("id")
+        return setup, event, row.get("delivery", {}).get("receipt")
     if part not in RECOVERY_AREAS:
         drill = policy["drills"][part]
         setup = {k: v for k, v in drill.items() if k != "id"}
@@ -471,7 +479,7 @@ class Tracker:
                     "operations": "pdf",
                     "ai": "ai",
                 }.get(name, part)
-                if name == "alerts":
+                if name in DRILLS:
                     if status not in ("verified", "restore", "fix"):
                         return
                     setup, event, receipt = alert_evidence(
@@ -489,7 +497,7 @@ class Tracker:
                     slot=slot,
                     identity=(question, setup),
                 )
-                if observation and name == "alerts":
+                if observation and name in DRILLS:
                     observation["event_ref"] = token(observation["id"], "event", event)
                     observation["receipt_ref"] = (
                         token(observation["id"], "receipt", receipt) if receipt else None

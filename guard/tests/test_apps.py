@@ -79,6 +79,17 @@ class AppsTests(unittest.TestCase):
                             self.assertIn(line, text)
             return apps, ledger, result.stdout
 
+    def test_volume_does_not_mix_activity_between_apps(self):
+        files = samples("volume")
+        for entry in (files["volume-policy.json"], files["volume-checks.json"]["results"][0]):
+            entry.update(environment="production", artifact="customer-42")
+        self.files.update({"apps/10/" + key: value for key, value in files.items()})
+        apps, ledger, out = self.review()
+        self.assertNotIn("volume", ledger)
+        self.assertEqual(out.count("4건 합계 120행"), 1)
+        for app in apps["targets"]:
+            self.assertEqual("volume" in app["reports"], app["folder"] == 10)
+
     def test_exports_are_limited_to_the_app_with_evidence(self):
         files = samples("exports")
         for entry in (files["exports-policy.json"], files["exports-checks.json"]["results"][0]):

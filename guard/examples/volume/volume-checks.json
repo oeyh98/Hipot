@@ -1,0 +1,28 @@
+{
+  "project": "demo-quotes",
+  "results": [
+    {
+      "app": "customer",
+      "environment": "staging",
+      "build": 42,
+      "artifact": "quote-build-42",
+      "rule_version": 1,
+      "source": "test-ci",
+      "run": "volume-42",
+      "event": {
+        "id": 104, "status": "observed",
+        "requests": [
+          {"id": 1, "tenant": "A", "subject": 41, "seconds": 0, "rows": 30},
+          {"id": 2, "tenant": "B", "subject": 41, "seconds": 10, "rows": 99},
+          {"id": 3, "tenant": "A", "subject": 41, "seconds": 20, "rows": 40},
+          {"id": 4, "tenant": "A", "subject": 42, "seconds": 30, "rows": 99},
+          {"id": 5, "tenant": "A", "subject": 41, "seconds": 40, "rows": 30},
+          {"id": 6, "tenant": "A", "subject": 41, "seconds": 60, "rows": 30},
+          {"id": 7, "tenant": "A", "subject": 41, "seconds": 65, "rows": 20}
+        ]
+      },
+      "alarm": {"id": 104, "status": "raised", "seconds": 70},
+      "delivery": {"id": 104, "status": "received", "recipient": 4, "seconds": 107, "receipt": 801}
+    }
+  ]
+}
