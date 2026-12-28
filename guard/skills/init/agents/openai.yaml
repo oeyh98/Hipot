@@ -1,0 +1,6 @@
+interface:
+  display_name: "Guard · 프로젝트 초기 설정"
+  short_description: "앱과 기능을 선택해 새 보안 검토 폴더와 검사 범위를 준비합니다."
+
+policy:
+  allow_implicit_invocation: false

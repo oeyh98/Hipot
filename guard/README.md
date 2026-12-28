@@ -1,4 +1,6 @@
-# Guard · 프로젝트별 보안 검사 범위와 조치 검토
+# Guard · 보안 검사 초기 설정과 조치 검토
+
+처음이라면 [초기 설정](#프로젝트-초기-설정)으로 시작한다. 앱과 기능을 말하면 `init`이 새 검사 폴더를 만든다. 기존 자료가 있다면 바로 `review`를 사용한다.
 
 Guard의 `review`는 [여러 앱을 비교](#여러-앱-통합-검토)하거나 [프로젝트별 검사 범위](#프로젝트별-검사-범위)를 정하고 제출된 검사 기록을 담당자가 승인한 기준과 비교한다. [가입·로그인과 고객사 격리](#계정-준비와-고객사-격리), [견적서 조회](#견적서-조회와-고객-요구서-검토), [입력·공유·연동](#입력과-파일-공유-및-외부-연동), [PDF 운영 점검](#견적서-pdf-운영-점검), [AI 요약·발송 승인](#ai-견적서-요약과-발송-승인), [웹 키 노출](#웹-키-검사와-권한-대조), [수정 배포와 사고 조치](#수정-배포와-기존-사고), [기존 지적](#기존-지적을-검토할-때)을 검토할 수 있다. `lab`은 메모리에서 가상 계정과 문서로 실습한다.
 
@@ -17,7 +19,7 @@ codex plugin list --marketplace guard-local
 codex
 ```
 
-아래 표의 명령은 **Codex 대화창**에 입력한다. [스킬 선택 메뉴](https://learn.chatgpt.com/docs/build-skills)에서 `$`를 입력한 뒤 `guard:lab`이나 `guard:review`를 선택해도 된다.
+아래 표의 명령은 **Codex 대화창**에 입력한다. [스킬 선택 메뉴](https://learn.chatgpt.com/docs/build-skills)에서 `$`를 입력한 뒤 `guard:init`, `guard:review`, `guard:lab`를 선택해도 된다.
 
 ### Claude Code
 
@@ -31,6 +33,8 @@ claude --plugin-dir ./guard
 
 | Codex CLI | Claude Code | 확인할 내용 |
 |---|---|---|
+| `$guard:init 미리보기` | `/guard:init 미리보기` | 만들 파일과 빠진 자료를 확인한다. 파일은 만들지 않는다. |
+| `$guard:init` | `/guard:init` | 새 작업 폴더에 기능 목록을 만들고 검사 범위를 확인한다. |
 | `$guard:lab` | `/guard:lab` | 자료 분리 규칙 세 가지를 비교한다. 가상 회원 2명이 가입한 뒤 기존 관리자 2명과 함께 로그인해 A·B사 견적서를 조회한다. |
 | `$guard:review demo apps` | `/guard:review demo apps` | 고객용 웹, 관리자 웹, 공유 페이지, 위젯의 누락과 조치 순서를 비교한다. |
 | `$guard:review demo project` | `/guard:review demo project` | 기능 목록을 기준으로 12개 영역의 조치·검사 누락·확인 질문과 제외 근거를 확인한다. |
@@ -59,6 +63,38 @@ python3 -I -B scripts/review.py --demo-fix
 python3 -I -B scripts/review.py --demo-document
 python3 -I -B scripts/review.py --demo --html demo.html
 ```
+
+## 프로젝트 초기 설정
+
+검토할 프로젝트의 작업 폴더에서 Codex는 `$guard:init`, Claude Code는 `/guard:init`을 호출한다. 프로젝트 별칭과 앱별 별칭, 환경, 빌드 번호, 산출물 별칭을 준비한다. 쓰는 기능은 아는 만큼만 답한다. JSON은 Guard가 작성한다.
+
+> $guard:init 미리보기. 프로젝트는 demo, 운영 빌드는 42야. 고객용 웹 customer의 산출물은 web-42이고 로그인과 문서 조회를 사용해. 관리자 웹 admin은 admin-42이고 로그인과 파일 공유를 사용해. 나머지는 아직 몰라.
+
+미리보기는 파일을 쓰지 않는다. 예시에서 ‘미리보기’를 빼고 요청하면 아래와 같이 생성한다. 대상이 하나라면 `project-scope.json`은 최상위에 둔다.
+
+```text
+security-reports/
+├── .gitignore
+├── deployment.json
+└── apps/
+    ├── 1/project-scope.json
+    └── 2/project-scope.json
+```
+
+- 앱 번호는 입력 순서다. [여러 앱 통합 검토](#여러-앱-통합-검토)는 같은 프로젝트의 웹 배포 대상을 환경별로 구분한다. 웹 미사용 앱은 별도 작업 폴더에서 단독으로 설정한다.
+- 모르는 기능은 `unknown`으로 남긴다. 미사용도 사유와 근거가 있어야 적용 제외할 수 있다.
+- 여러 대상이거나 단일 대상에 웹 사용 또는 배포 자료를 지정하면 `deployment.json`을 만든다. 파일 목록이 없을 때 `files: []`는 **배포 파일 미확정**이다. [배포 기록](#웹-파일-검사-범위-확인)에서 파일 목록, 기준 버전, 실행 출처와 번호를 보완한다. 검사 결과, 승인 기준, 키·계정 값은 생성하지 않는다.
+- **새 폴더만 생성한다.** 기존 `security-reports`가 빈 폴더·파일·심볼릭 링크여도 중단한다. 기존 자료를 확인하려면 `review`를 사용한다. 새 폴더 안의 `.gitignore`는 그 안의 자료를 Git에서 기본 제외한다. 프로젝트 루트 설정은 바꾸지 않는다.
+
+**터미널에서 직접 실행할 때** 플러그인의 `guard` 폴더를 가리키도록 아래 경로를 바꾼다. 작업 폴더를 유지하고 원하는 명령 하나를 선택한다. 기능 질문에는 y(사용), n(미사용), Enter(미확인)로 답한다.
+
+```sh
+python3 -I -B /path/to/guard/scripts/initialize.py --preview
+python3 -I -B /path/to/guard/scripts/initialize.py
+python3 -I -B /path/to/guard/scripts/initialize.py --stdin < /path/to/deployment.json
+```
+
+마지막 명령은 기존 [배포 목록](examples/multi/deployment.json)을 표준 입력으로 받는다. 각 대상에 [기능 목록](#프로젝트별-검사-범위)의 `features`, `exclusions`를 선택적으로 포함할 수 있다. 생략하면 기능을 추정하지 않는다. `--stdin --preview`를 함께 사용할 수 있다. 생성 후 `python3 -I -B /path/to/guard/scripts/review.py`로 확인한다.
 
 ## 입력 폴더
 

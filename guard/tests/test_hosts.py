@@ -19,11 +19,38 @@ class HostTests(unittest.TestCase):
         self.assertEqual(codex["name"], "guard")
         for key in ("name", "version", "description"):
             self.assertEqual(codex[key], claude[key])
-        lab = ROOT / "skills/lab"
-        self.assertIn("disable-model-invocation: true", (lab / "SKILL.md").read_text(encoding="utf-8"))
-        self.assertIn(
-            "allow_implicit_invocation: false", (lab / "agents/openai.yaml").read_text(encoding="utf-8")
+        for name in ("init", "lab"):
+            skill = ROOT / "skills" / name
+            self.assertIn(
+                "disable-model-invocation: true", (skill / "SKILL.md").read_text(encoding="utf-8")
+            )
+            self.assertIn(
+                "allow_implicit_invocation: false",
+                (skill / "agents/openai.yaml").read_text(encoding="utf-8"),
+            )
+
+    def test_init_skill_example_can_preview_create_and_review(self):
+        doc = (ROOT / "skills/init/SKILL.md").read_text(encoding="utf-8")
+        preview, review = re.findall(r"^```sh\n(.*?)\n```", doc, re.MULTILINE | re.DOTALL)
+        command, example = preview.split(" <<'GUARD_INIT'\n")
+        data, terminator = example.splitlines()
+        self.assertEqual(terminator, "GUARD_INIT")
+        self.assertEqual(
+            shlex.split(command),
+            ["python3", "-I", "-B", "<GUARD>/scripts/initialize.py", "--stdin", "--preview"],
         )
+        with TemporaryDirectory(prefix="guard init ") as temp:
+
+            def run(line):
+                args = [arg.replace("<GUARD>", str(ROOT)) for arg in shlex.split(line)[1:]]
+                return subprocess.check_output(
+                    [sys.executable, *args], input=data, cwd=temp, text=True, timeout=10
+                )
+
+            self.assertIn("미리보기", run(command))
+            self.assertFalse(list(Path(temp).iterdir()))
+            self.assertIn("초기 설정 완료", run(command.replace(" --preview", "")))
+            self.assertIn("12개 영역", run(review))
 
     def test_shared_commands(self):
         with TemporaryDirectory(prefix="guard work ") as temp:

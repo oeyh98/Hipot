@@ -31,7 +31,11 @@ def load(path):
     require(path.is_file(), f"{path.name} 일반 파일이 필요합니다.")
     with path.open("rb") as stream:
         raw = stream.read(MAX_SIZE + 1)
-    require(len(raw) <= MAX_SIZE, f"{path.name} 크기가 4 MiB를 넘습니다.")
+    return parse_json(raw, path.name)
+
+
+def parse_json(raw, label):
+    require(len(raw) <= MAX_SIZE, f"{label} 크기가 4 MiB를 넘습니다.")
     try:
         data = json.loads(
             raw.decode("utf-8-sig"),
@@ -39,8 +43,8 @@ def load(path):
             parse_constant=lambda _: require(False, "유효하지 않은 숫자"),
         )
     except (ValueError, RecursionError):
-        raise ValueError(f"{path.name} UTF-8 JSON 문법과 중복 키를 확인하세요.") from None
-    require(data is not None, f"{path.name}에 null을 사용할 수 없습니다.")
+        raise ValueError(f"{label} UTF-8 JSON 문법과 중복 키를 확인하세요.") from None
+    require(data is not None, f"{label}에 null을 사용할 수 없습니다.")
     return data
 
 
