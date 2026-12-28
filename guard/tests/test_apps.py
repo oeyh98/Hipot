@@ -79,6 +79,17 @@ class AppsTests(unittest.TestCase):
                             self.assertIn(line, text)
             return apps, ledger, result.stdout
 
+    def test_exports_are_limited_to_the_app_with_evidence(self):
+        files = samples("exports")
+        for entry in (files["exports-policy.json"], files["exports-checks.json"]["results"][0]):
+            entry.update(environment="production", artifact="customer-42")
+        self.files.update({"apps/10/" + key: value for key, value in files.items()})
+        apps, ledger, out = self.review()
+        self.assertNotIn("exports", ledger)
+        self.assertEqual(out.count("관리자 101행 요청 거부 기록"), 1)
+        for app in apps["targets"]:
+            self.assertEqual("exports" in app["reports"], app["folder"] == 10)
+
     def test_admin_policy_belongs_only_to_the_matching_app(self):
         files = samples("admin")
         for entry in (files["admin-policy.json"], files["admin-checks.json"]["results"][0]):

@@ -97,6 +97,9 @@ async function main() {
       ["수집 확인 158초", "누락 4건", "보충 3건", "잔여 1건", "복구 가능 여부 미확인"]);
     await checkReport(browser, data.previews.revocation,
       ["취소 기록과 재사용 차단 확인", "대상 2번 회수 후 접근 허용", "별도 권한으로 회수 전후 접근 성공"]);
+    await checkReport(browser, data.previews.exports,
+      ["관리자 승인 기준 1회 100행", "관리자 100행 요청 · 파일 발급 · 100행 전달",
+        "관리자 101행 요청 거부 기록 · 파일 발급 · 1행 전달", "회원 1행 요청 거부(권한 없음) · 파일 미발급 · 0행 전달"]);
     await checkReport(browser, data.previews.admin,
       ["다중 인증 필수 승인 → 필수 적용", "로그인·관리자 세션 발급·기능 접근 성공",
         "다중 인증 미충족 상태에서 관리자 세션 발급·관리자 기능 접근 허용", "통합 로그인 미충족 시 관리자 세션과 기능 접근 차단 확인"]);

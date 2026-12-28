@@ -7,11 +7,20 @@ import json
 import re
 
 from guard_access import FIELDS, SESSION_FIELDS
-from guard_evidence import ADMIN_AREAS, ALERT_AREAS, RECOVERY_AREAS, REVOCATION_AREAS, SESSION_AREAS
+from guard_evidence import (
+    ADMIN_AREAS,
+    ALERT_AREAS,
+    EXPORT_AREAS,
+    RECOVERY_AREAS,
+    REVOCATION_AREAS,
+    SESSION_AREAS,
+)
 from guard_inputs import identifier, load, parse_json, positive_number, read_bytes, require
 from guard_scope import APPS, ENVIRONMENTS
 
 VERSION = 13
+SINGLE_RECEIPT = ("sessions", "admin", "exports")
+RECEIPT_PREFIXES = tuple(name + "." for name in SINGLE_RECEIPT)
 RECOVERY_TOPICS = {f"alerts.{key}": label for key, label in RECOVERY_AREAS.items()}
 PREVIOUS = "previous-ledger.json"
 SCOPE = "history-scope.json"
@@ -23,6 +32,7 @@ EVENTS = {
     "resolved": "해결",
 }
 TOPICS = {
+    **{f"exports.{key}": label for key, label in EXPORT_AREAS.items()},
     **{f"admin.{key}": label for key, label in ADMIN_AREAS.items()},
     **{f"sessions.{key}": label for key, label in SESSION_AREAS.items()},
     **{f"revocation.{key}": label for key, label in REVOCATION_AREAS.items()},
@@ -64,6 +74,7 @@ REASONS = {
     "revocation": "같은 초대 사건의 새 회수·정상 접근 증빙 필요",
     "sessions": "같은 기기와 세션 목록의 새 시험 증빙 필요",
     "admin": "같은 관리자와 인증 요건의 새 시험 증빙 필요",
+    "exports": "같은 사용자와 역할별 내보내기 한도의 새 시험 증빙 필요",
     "review": "재검증 결과와 독립 확인 기록 대조 필요",
 }
 INVALID = "이전 원장의 history 형식과 중복 항목을 확인하세요."
@@ -113,7 +124,7 @@ def read_previous(directory, path):
         require(isinstance(row, dict) and isinstance(row.get("topic"), str), INVALID)
         drill = row["topic"].startswith("alerts.")
         revocation = row["topic"].startswith("revocation.")
-        single_receipt = row["topic"].startswith(("sessions.", "admin."))
+        single_receipt = row["topic"].startswith(RECEIPT_PREFIXES)
         require(
             row.keys()
             == {
@@ -297,7 +308,7 @@ def transition(old, current, *, baseline=False):
             return pending("artifact")
     if was_open != is_open and (not current["run"] or old["run"] == current["run"]):
         return pending("run")
-    if was_open != is_open and current["topic"].startswith(("sessions.", "admin.")):
+    if was_open != is_open and current["topic"].startswith(RECEIPT_PREFIXES):
         if old["receipt_ref"] == current["receipt_ref"]:
             return pending(current["topic"].split(".", 1)[0])
     elif was_open != is_open and current["topic"].startswith("revocation."):
@@ -412,11 +423,11 @@ class Tracker:
             conflicts = record.get("conflicts", {})
             question = policy["question"]
 
-            if name in ("sessions", "admin"):
+            if name in SINGLE_RECEIPT:
                 scope = dict(policy["case"])
                 if name == "sessions":
                     scope["sessions"] = sorted(scope["sessions"], key=lambda session: session["id"])
-                else:
+                elif name == "admin":
                     scope["required"] = sorted(scope["required"])
                 row = checks[name]["results"][report.evidence - 1]
                 for part, status in record["areas"].items():

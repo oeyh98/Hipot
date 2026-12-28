@@ -23,6 +23,7 @@ from guard_alerts import drill_rows  # noqa: E402
 from guard_apps import AppsReview, STATES, WEB, assess_apps, review_features  # noqa: E402
 from guard_ci import AccountGate, account_gate  # noqa: E402
 from guard_documents import DocumentReview  # noqa: E402
+from guard_exports import result_rows as export_rows  # noqa: E402
 from guard_evidence import FeatureReview, OUTCOMES  # noqa: E402
 from guard_followup import Followup, assess_followup, previous_secrets, read_incidents  # noqa: E402
 from guard_gitleaks import read_scans  # noqa: E402
@@ -231,6 +232,7 @@ class Review:
     revocation: Optional[FeatureReview]
     sessions: Optional[FeatureReview]
     admin: Optional[FeatureReview]
+    exports: Optional[FeatureReview]
     project: Optional[ProjectPlan]
     apps: Optional[AppsReview]
     issues: list
@@ -277,6 +279,7 @@ class Review:
                 self.revocation,
                 self.sessions,
                 self.admin,
+                self.exports,
             )
             if section
         ]
@@ -288,7 +291,7 @@ class Review:
             return (
                 feature_lines,
                 "제출한 기능별 기록만 검토했습니다. 웹 키는 미검사입니다."
-                if self.alerts or self.revocation or self.sessions or self.admin
+                if self.alerts or self.revocation or self.sessions or self.admin or self.exports
                 else "제출한 견적서 관련 기록만 검토했습니다. 웹 키는 미검사입니다.",
             )
         if self.keys is None:
@@ -418,6 +421,7 @@ def review(directory, *, apps_mode=False, previous=None):
         reports.get("revocation"),
         reports.get("sessions"),
         reports.get("admin"),
+        reports.get("exports"),
         project,
         apps,
         issues,
@@ -594,11 +598,17 @@ def html_report(report, lines, demo):
     template = Template((ROOT / "scripts" / "report.html").read_text(encoding="utf-8"))
     headline, details, records, note = report.presentation()
     evidence = ""
-    for section in (report.admin, report.sessions, report.revocation, report.alerts):
+    for section in (report.exports, report.admin, report.sessions, report.revocation, report.alerts):
         if not section or not section.evidence:
             continue
         record = section.records[section.evidence - 1]
-        if section is report.admin:
+        if section is report.exports:
+            evidence += evidence_html(
+                "개인정보 내보내기 권한과 한도",
+                "고객사 한 곳의 역할별 승인 한도와 1회 요청에 대한 파일 발급·전달 행 수를 대조했습니다.",
+                ((None, "05", *row) for row in export_rows(record)),
+            )
+        elif section is report.admin:
             evidence += evidence_html(
                 "관리자 인증 정책",
                 "승인된 관리자 한 명의 설정과 조건별 시험 기록을 대조했습니다.",
@@ -683,6 +693,7 @@ def html_report(report, lines, demo):
                 report.revocation,
                 report.sessions,
                 report.admin,
+                report.exports,
                 report.sources,
                 report.gate,
             )
@@ -764,6 +775,7 @@ def ledger_data(report, demo, now):
                 report.revocation,
                 report.sessions,
                 report.admin,
+                report.exports,
                 report.project,
             )
         )
@@ -786,6 +798,7 @@ def ledger_data(report, demo, now):
         **({"revocation": asdict(report.revocation)} if report.revocation else {}),
         **({"sessions": asdict(report.sessions)} if report.sessions else {}),
         **({"admin": asdict(report.admin)} if report.admin else {}),
+        **({"exports": asdict(report.exports)} if report.exports else {}),
         "project": asdict(report.project) if report.project else None,
         "apps": asdict(report.apps) if report.apps else None,
         "recommendation": report.presentation()[0],
@@ -887,6 +900,7 @@ def main():
         "revocation": "팀 초대 취소와 부여 권한 회수",
         "sessions": "여러 기기 세션 일괄 회수와 로그인 복구",
         "admin": "관리자 인증 정책과 필수 조건별 권한 차단",
+        "exports": "개인정보 내보내기 권한과 한도",
         "ai": "AI 견적서 요약과 외부 발송 승인",
         "project": "프로젝트 기능별 검사 범위와 누락 자료",
         "apps": "여러 앱의 검사 범위와 조치 우선순위",

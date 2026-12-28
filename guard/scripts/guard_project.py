@@ -7,6 +7,7 @@ from guard_ci import JUNIT
 from guard_evidence import (
     ADMIN_AREAS,
     ALERT_AREAS,
+    EXPORT_AREAS,
     RECOVERY_AREAS,
     REVOCATION_AREAS,
     SESSION_AREAS,
@@ -114,7 +115,9 @@ class Task:
     note: str
 
     def describe(self):
-        if self.feature == "admin":
+        if self.feature == "exports":
+            label = "개인정보 내보내기"
+        elif self.feature == "admin":
             label = "관리자 인증"
         elif self.feature == "sessions":
             label = "다중 기기"
@@ -294,6 +297,7 @@ def plan_project(inventory, policies, checks, reports, deployment, coverage, key
             ("02", "admin", ADMIN_AREAS),
             ("02", "sessions", SESSION_AREAS),
             ("03", "revocation", REVOCATION_AREAS),
+            ("05", "exports", EXPORT_AREAS),
         ):
             if number == code and reports.get(section):
                 for key, label in labels.items():

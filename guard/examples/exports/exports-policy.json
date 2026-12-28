@@ -1,0 +1,18 @@
+{
+  "project": "demo-quotes",
+  "app": "customer",
+  "environment": "staging",
+  "build": 42,
+  "artifact": "quote-build-42",
+  "rule_version": 1,
+  "source": "test-ci",
+  "run": "exports-42",
+  "question": {"id": 27, "version": 1},
+  "case": {
+    "id": 14, "tenant": "A",
+    "roles": {
+      "admin": {"subject": 41, "max_rows": 100},
+      "member": {"subject": 42, "max_rows": 0}
+    }
+  }
+}

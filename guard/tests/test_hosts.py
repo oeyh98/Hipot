@@ -146,7 +146,7 @@ class HostTests(unittest.TestCase):
                 timeout=10,
             )
             (previous,) = baseline.glob("review-*/ledger.json")
-            for name, count in (("lab", 1), ("review", 50)):
+            for name, count in (("lab", 1), ("review", 52)):
                 doc = (ROOT / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
                 commands = re.findall(r"^python3 .+$", doc, re.MULTILINE)
                 self.assertEqual(len(commands), count)
@@ -202,6 +202,11 @@ class HostTests(unittest.TestCase):
                             self.assertIn("공유 철회 시 미리보기의 공유 권한도 회수하세요.", output)
                             self.assertIn("OAuth 해제 후 접근 차단 실패", output)
                             self.assertNotIn("배포 보류", output)
+                        elif "--demo-exports" in args:
+                            self.assertIn("[가상 예시]", output)
+                            self.assertIn("관리자 101행 요청 거부 기록 · 파일 발급 · 1행 전달", output)
+                            self.assertIn("회원 1행 요청 거부(권한 없음)", output)
+                            self.assertIn("웹 키는 미검사", output)
                         elif "--demo-admin" in args:
                             self.assertIn("[가상 예시]", output)
                             self.assertIn(
@@ -314,7 +319,7 @@ class HostTests(unittest.TestCase):
                             self.assertIn("외부 감사 0건", output)
                             self.assertIn("전체 범위 미확정", output)
             for file in ("report.html", "ledger.json"):
-                self.assertEqual(len(list((work / "data").glob("review-*/" + file))), 23)
+                self.assertEqual(len(list((work / "data").glob("review-*/" + file))), 24)
             for file in ("evaluation.html", "evaluation.json"):
                 self.assertEqual(len(list((work / "data").glob("evaluation-*/" + file))), 1)
             for file in ("benchmark.html", "benchmark.json"):

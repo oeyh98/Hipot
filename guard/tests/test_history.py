@@ -103,6 +103,50 @@ class HistoryTests(unittest.TestCase):
                     self.assertIn(f"{label} {n}건", content)
         return ledger
 
+    def test_exports_resolution_requires_same_limits_and_new_run_and_receipt(self):
+        files = samples("exports")
+        policy = files["exports-policy.json"]
+        row = files["exports-checks.json"]["results"][0]
+        previous = self.review(files)
+        row["denials"]["admin"].update(file_issued=False, delivered=0)
+        self.assertEqual(changes(self.review(files, previous), "pending")[0]["reason"], "run")
+        policy["run"] = row["run"] = "new-run"
+        self.assertEqual(changes(self.review(files, previous), "pending")[0]["reason"], "exports")
+        row["receipt"] += 1
+        wider = deepcopy(files)
+        wider["exports-policy.json"]["case"]["roles"]["admin"]["max_rows"] = 200
+        updated = wider["exports-checks.json"]["results"][0]
+        updated["effective"]["admin"] = 200
+        updated["normal"]["admin"].update(requested=200, delivered=200)
+        updated["denials"]["admin"]["requested"] = 201
+        changed = self.review(wider, previous)
+        self.assertEqual(changed["exports"]["status"], "verified")
+        self.assertEqual(changes(changed, "pending")[0]["topic"], "exports.export_denial")
+        partial = deepcopy(files)
+        partial["exports-checks.json"]["results"][0]["denials"].pop("member")
+        self.assertEqual(
+            changes(self.review(partial, previous), "pending")[0]["topic"], "exports.export_denial"
+        )
+        fixed = self.review(files, previous)
+        self.assertEqual([x["topic"] for x in changes(fixed, "resolved")], ["exports.export_denial"])
+        row["run"] = policy["run"] = "later"
+        row["receipt"] += 1
+        row["denials"]["member"].update(delivered=1)
+        self.assertEqual(
+            changes(self.review(files, fixed), "reopened")[0]["topic"], "exports.export_denial"
+        )
+
+    def test_exports_do_not_change_account_ci_or_close_on_omission(self):
+        files = {**account(), **samples("exports")}
+        ledger = self.review(files, flags=("--ci-accounts",))
+        self.assertEqual(ledger["account_gate"]["code"], 0)
+        self.assertEqual(ledger["exports"]["status"], "fix")
+        missing = self.review(account(), ledger)
+        self.assertEqual(changes(missing, "pending")[0]["topic"], "exports.export_denial")
+        entry = next(x for x in ledger["history"]["items"] if x["topic"] == "exports.export_denial")
+        entry["receipt_ref"] = PRIVATE
+        self.review(files, ledger, code=2)
+
     def test_admin_resolution_binds_requirements_and_fresh_execution(self):
         files = samples("admin")
         policy = files["admin-policy.json"]

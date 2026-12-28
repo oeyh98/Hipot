@@ -84,6 +84,18 @@ class ParallelTests(unittest.TestCase):
             ),
         )
 
+    def test_exports_have_a_separate_parallel_job(self):
+        self.load("exports")
+        self.assertEqual(self.cli(0, "--preview")["checks"]["exports"]["status"], "planned")
+        checks = self.cli(1)["checks"]
+        self.assertEqual(list(checks), ["exports"])
+        self.assertEqual(checks["exports"]["areas"]["export_denial"], "fix")
+        self.assertIn(
+            "관리자 101행 요청 거부 기록 · 파일 발급 · 1행 전달",
+            checks["exports"]["notes"]["export_denial"],
+        )
+        self.assertIn("파일 발급 · 1행 전달", self.cli(1, text=True))
+
     def test_admin_has_a_separate_parallel_job(self):
         self.load("admin")
         self.assertEqual(self.cli(0, "--preview")["checks"]["admin"]["status"], "planned")

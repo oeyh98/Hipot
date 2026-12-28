@@ -1,0 +1,35 @@
+{
+  "project": "demo-quotes",
+  "results": [
+    {
+      "app": "customer",
+      "environment": "staging",
+      "build": 42,
+      "artifact": "quote-build-42",
+      "rule_version": 1,
+      "source": "test-ci",
+      "run": "exports-42",
+      "case_id": 14, "tenant": "A", "receipt": 701,
+      "effective": {"admin": 100, "member": 0},
+      "normal": {
+        "admin": {
+          "id": 1, "tenant": "A", "role": "admin", "subject": 41,
+          "requested": 100, "result": "allowed", "reason": "granted",
+          "file_issued": true, "delivered": 100
+        }
+      },
+      "denials": {
+        "admin": {
+          "id": 2, "tenant": "A", "role": "admin", "subject": 41,
+          "requested": 101, "result": "denied", "reason": "limit",
+          "file_issued": true, "delivered": 1
+        },
+        "member": {
+          "id": 3, "tenant": "A", "role": "member", "subject": 42,
+          "requested": 1, "result": "denied", "reason": "role",
+          "file_issued": false, "delivered": 0
+        }
+      }
+    }
+  ]
+}

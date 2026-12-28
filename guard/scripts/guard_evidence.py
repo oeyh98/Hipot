@@ -27,7 +27,13 @@ ADMIN_AREAS = {
     "normal": "요건 충족 시 관리자 로그인",
     "enforcement": "필수 조건별 권한 차단",
 }
+EXPORT_AREAS = {
+    "export_settings": "역할별 내보내기 권한과 한도",
+    "export_normal": "한도 내 정상 내보내기",
+    "export_denial": "권한 없음·한도 초과 시 차단",
+}
 AREA_LABELS = {
+    **EXPORT_AREAS,
     **ADMIN_AREAS,
     **SESSION_AREAS,
     **REVOCATION_AREAS,
@@ -136,6 +142,7 @@ def select_evidence(policy, project, rows, deployment, filename, version, evalua
             "revocation-policy.json": "초대 회수",
             "sessions-policy.json": "세션 회수",
             "admin-policy.json": "관리자 인증",
+            "exports-policy.json": "개인정보 내보내기",
         }.get(filename, "견적서")
         target = {
             "app": APPS.get(policy["app"], "웹"),
