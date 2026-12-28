@@ -112,6 +112,20 @@ class AppsTests(unittest.TestCase):
         for app in apps["targets"]:
             self.assertEqual("volume" in app["reports"], app["folder"] == 10)
 
+    def test_grant_alert_is_limited_to_the_matched_app(self):
+        files = samples("grants")
+        for entry in (files["sharing-policy.json"], files["sharing-checks.json"]["results"][0]):
+            entry.update(environment="production", artifact="customer-42")
+        self.files.update({"apps/10/" + key: value for key, value in files.items()})
+        apps, ledger, out = self.review()
+        self.assertIsNone(ledger["sharing"])
+        self.assertEqual(out.count("누락된 시험 권한 2번"), 1)
+        for app in apps["targets"]:
+            report = app["reports"].get("sharing")
+            self.assertEqual(
+                bool(report and "grant_alert" in report["records"][0]), app["folder"] == 10
+            )
+
     def test_restoration_belongs_to_the_selected_app_only(self):
         files = samples("restoration")
         for entry in (files["suspension-policy.json"], files["suspension-checks.json"]["results"][0]):

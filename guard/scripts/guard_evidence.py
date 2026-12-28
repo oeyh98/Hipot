@@ -76,6 +76,7 @@ AREA_LABELS = {
     "input": "공개 입력",
     "files": "파일 공유",
     "integration": "외부 연동",
+    "grant_alert": "외부 연동 신규 권한 경보",
     "deployment": "배포 환경",
     "supply": "공급망",
     "limits": "자원·비용",

@@ -21,12 +21,13 @@ from guard_evidence import (
     VOLUME_AREAS,
     VOLUME_CONTROLS,
 )
+from guard_grants import grants
 from guard_inputs import identifier, load, parse_json, positive_number, read_bytes, require
 from guard_scope import APPS, ENVIRONMENTS
 
 VERSION = 13
 DRILLS = ("alerts", "volume", "downloads")
-DRILL_PREFIXES = tuple(name + "." for name in DRILLS)
+DRILL_PREFIXES = tuple(name + "." for name in DRILLS) + ("sharing.grant_alert",)
 SINGLE_RECEIPT = ("sessions", "admin", "exports", "suspension")
 RECEIPT_PREFIXES = tuple(name + "." for name in SINGLE_RECEIPT)
 PURPOSE_TOPICS = {f"document.{key}": label for key, label in PURPOSE_AREAS.items()}
@@ -65,6 +66,7 @@ TOPICS = {
     "sharing.input": "공개 입력",
     "sharing.files": "파일 공유",
     "sharing.integration": "외부 연동",
+    "sharing.grant_alert": "외부 연동 신규 권한 경보",
     "operations.deployment": "배포 권한",
     "operations.supply": "공급망",
     "operations.limits": "사용량 한도",
@@ -372,6 +374,15 @@ def transition(old, current, *, baseline=False):
 
 def alert_evidence(policy, row, part):
     """Identify the approved scope separately from the evidence for a particular run."""
+    if part == "grant_alert":
+        plan, drill = policy[part], row[part]
+        setup = (
+            plan["recipient"],
+            plan["max_seconds"],
+            sorted(grants(plan["added"], "시험 기준")),
+            sorted(grants(drill["before"], "변경 전")),
+        )
+        return setup, plan["id"], drill.get("delivery", {}).get("receipt")
     if part in VOLUME_CONTROLS:
         setup = {**policy["case"], **policy["controls"][part]}
         event = setup.pop("id")
@@ -562,14 +573,16 @@ class Tracker:
                     "operations": "pdf",
                     "ai": "ai",
                 }.get(name, part)
-                if name in DRILLS:
+                is_drill = name in DRILLS or (name == "sharing" and part == "grant_alert")
+                if is_drill:
                     if status not in ("verified", "restore", "fix"):
                         return
+                    required = {"downloads": "files", "sharing": "integration"}.get(name)
                     if (
-                        name == "downloads"
+                        required
                         and status == "verified"
                         and inventory
-                        and inventory["features"].get("files") != "used"
+                        and inventory["features"].get(required) != "used"
                     ):
                         return
                     setup, event, receipt = alert_evidence(
@@ -603,7 +616,7 @@ class Tracker:
                 if observation and name == "document" and part in PURPOSE_AREAS:
                     receipt = checks[name]["results"][report.evidence - 1]["purposes"]["receipt"]
                     observation["receipt_ref"] = token(observation["id"], receipt)
-                if observation and name in DRILLS:
+                if observation and is_drill:
                     observation["event_ref"] = token(observation["id"], "event", event)
                     observation["receipt_ref"] = (
                         token(observation["id"], "receipt", receipt) if receipt else None

@@ -251,7 +251,12 @@ def declared_usage(key, policies, checks, inventory):
         declared = policy.get("features", {}).get(key)
         extra = {"files": "copies", "integration": "grants"}.get(key)
         if (key == "files" and policy.get("variants")) or (
-            key == "integration" and policy.get("grants")
+            key == "integration"
+            and (
+                policy.get("grants")
+                or "grant_alert" in policy
+                or any("grant_alert" in row for row in rows)
+            )
         ):
             return "used"
         if any(
@@ -303,6 +308,11 @@ def plan_project(inventory, policies, checks, reports, deployment, coverage, key
         return Task(key, status, note)
 
     alerts = reports.get("alerts")
+    sharing = reports.get("sharing")
+    grant_alert = sharing and (
+        "grant_alert" in (policies["sharing"] or {})
+        or any("grant_alert" in row for row in sharing.records)
+    )
     documents = reports.get("document")
     purposes = documents and (
         "purposes" in (policies["document"] or {})
@@ -332,6 +342,10 @@ def plan_project(inventory, policies, checks, reports, deployment, coverage, key
         for key, part in parts.items():
             current = task(number, key, part)
             tasks.append(current)
+            if grant_alert and key == "integration":
+                check = task(number, key, "grant_alert")
+                check.note = "신규 권한 경보 · " + check.note
+                tasks.append(check)
             if purposes and key == "documents" and part == "data":
                 for purpose, label in PURPOSE_AREAS.items():
                     check = task(number, key, purpose)

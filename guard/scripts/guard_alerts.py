@@ -110,7 +110,7 @@ def event_matches(area, key, expected, event):
     return True
 
 
-def measure(area, stage, expected, record, receipts, start):
+def measure(area, stage, expected, record, receipts, start, origin="기준 초과"):
     label, state = STAGES[stage], record.get("status")
     if state in UNAVAILABLE:
         area.issue("missing", label + " " + UNAVAILABLE[state])
@@ -136,9 +136,9 @@ def measure(area, stage, expected, record, receipts, start):
     seconds = record["seconds"] - start
     if seconds < 0:
         if state == "absent":
-            area.issue("missing", f"기준 초과 전 {label} 관찰 종료")
+            area.issue("missing", f"{origin} 전 {label} 관찰 종료")
         else:
-            area.issue("conflict", f"기준 초과 전 {label} 기록")
+            area.issue("conflict", f"{origin} 전 {label} 기록")
         return None
     if state in ("raised", "received") and seconds < expected.get("min_gap_seconds", 0):
         area.issue("conflict", f"수집 중단 기준 도달 전 {label} 기록")
@@ -166,11 +166,11 @@ def timing_conflict(area, alarm, delivery):
     return False
 
 
-def compare_timing(area, expected, drill, receipts, *, start=0):
+def compare_timing(area, expected, drill, receipts, *, start=0, origin="기준 초과"):
     """Measure alarm and delivery from the same event origin, in elapsed seconds."""
     deadline = expected["max_seconds"]
-    alarm = measure(area, "alarm", expected, drill.get("alarm", {}), receipts, start)
-    delivery = measure(area, "delivery", expected, drill.get("delivery", {}), receipts, start)
+    alarm = measure(area, "alarm", expected, drill.get("alarm", {}), receipts, start, origin)
+    delivery = measure(area, "delivery", expected, drill.get("delivery", {}), receipts, start, origin)
     result = {"max_seconds": deadline, "alarm": alarm, "delivery": delivery}
     if timing_conflict(area, alarm, delivery):
         return result

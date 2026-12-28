@@ -248,6 +248,53 @@ class HistoryTests(unittest.TestCase):
             changes(self.review(files, fixed), "reopened")[0]["topic"], "volume.mixed_tenants"
         )
 
+    def test_grant_alert_requires_the_same_change_and_new_event_and_receipt(self):
+        files = samples("grants")
+        policy = files["sharing-policy.json"]
+        row = files["sharing-checks.json"]["results"][0]
+        plan, drill = policy["grant_alert"], row["grant_alert"]
+        previous = self.review(files)
+        topic = "sharing.grant_alert"
+        self.assertEqual([i["topic"] for i in changes(previous, "baseline")], [topic])
+        drill["alarm"]["grants"] = deepcopy(plan["added"])
+        drill["delivery"]["seconds"] = 40
+        self.assertEqual(changes(self.review(files, previous), "pending")[0]["reason"], "run")
+        policy["run"] = row["run"] = "again"
+        self.assertEqual(changes(self.review(files, previous), "pending")[0]["reason"], "drill")
+        for item in (plan, drill["event"], drill["alarm"], drill["delivery"]):
+            item["id"] += 1
+        self.assertEqual(changes(self.review(files, previous), "pending")[0]["reason"], "drill")
+        drill["delivery"]["receipt"] += 1
+        plan["max_seconds"] += 1
+        self.assertEqual(changes(self.review(files, previous), "pending")[0]["reason"], "missing")
+        plan["max_seconds"] -= 1
+        for items in (row["grants"], policy["grants"], drill["before"]):
+            items[0]["operation"] = "other"
+        self.assertEqual(changes(self.review(files, previous), "pending")[0]["reason"], "missing")
+        for items in (row["grants"], policy["grants"], drill["before"]):
+            items[0]["operation"] = "read"
+        plan["added"].reverse()
+        row["grants"].reverse()
+        fixed = self.review(files, previous)
+        self.assertEqual([i["topic"] for i in changes(fixed, "resolved")], [topic])
+        policy["run"] = row["run"] = "later"
+        for item in (plan, drill["event"], drill["alarm"], drill["delivery"]):
+            item["id"] += 1
+        drill["delivery"]["receipt"] += 1
+        drill["alarm"]["grants"].pop()
+        self.assertEqual([i["topic"] for i in changes(self.review(files, fixed), "reopened")], [topic])
+
+    def test_grant_alert_missing_receipt_and_omission_do_not_close_an_issue(self):
+        files = samples("grants")
+        row = files["sharing-checks.json"]["results"][0]
+        row["grant_alert"]["delivery"].pop("receipt")
+        previous = self.review(files)
+        self.assertIsNone(changes(previous, "baseline")[0]["receipt_ref"])
+        files["sharing-policy.json"].pop("grant_alert")
+        row.pop("grant_alert")
+        compared = self.review(files, previous)
+        self.assertEqual([i["topic"] for i in changes(compared, "pending")], ["sharing.grant_alert"])
+
     def test_restoration_requires_a_new_restore_receipt_for_the_same_approval(self):
         files = samples("restoration")
         policy = files["suspension-policy.json"]

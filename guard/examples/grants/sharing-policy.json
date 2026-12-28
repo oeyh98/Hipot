@@ -1,0 +1,25 @@
+{
+  "project": "demo-quotes",
+  "app": "customer",
+  "environment": "staging",
+  "build": 42,
+  "artifact": "quote-build-42",
+  "rule_version": 1,
+  "source": "test-ci",
+  "run": "grants-42",
+  "question": {"id": 19, "version": 1},
+  "features": {"input": "unused", "files": "unused", "integration": "used"},
+  "exclusions": {"input": "form-disabled", "files": "files-disabled"},
+  "grants": [
+    {"tenant": "company-a", "service": "crm", "operation": "read"},
+    {"tenant": "company-a", "service": "crm", "operation": "write"},
+    {"tenant": "company-b", "service": "reports", "operation": "read"}
+  ],
+  "grant_alert": {
+    "id": 502, "recipient": 61, "max_seconds": 30,
+    "added": [
+      {"tenant": "company-a", "service": "crm", "operation": "write"},
+      {"tenant": "company-b", "service": "reports", "operation": "read"}
+    ]
+  }
+}

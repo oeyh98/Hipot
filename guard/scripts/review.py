@@ -26,6 +26,7 @@ from guard_documents import DocumentReview  # noqa: E402
 from guard_downloads import result_rows as download_rows  # noqa: E402
 from guard_suspension import result_rows as suspension_rows  # noqa: E402
 import guard_exposure  # noqa: E402
+import guard_grants  # noqa: E402
 import guard_purposes  # noqa: E402
 from guard_exports import result_rows as export_rows  # noqa: E402
 from guard_evidence import FeatureReview, OUTCOMES, VOLUME_CONTROLS  # noqa: E402
@@ -621,6 +622,17 @@ def html_report(report, lines, demo):
     template = Template((ROOT / "scripts" / "report.html").read_text(encoding="utf-8"))
     headline, details, records, note = report.presentation()
     evidence = ""
+    if report.sharing and report.sharing.evidence:
+        record = report.sharing.records[report.sharing.evidence - 1]
+        if "grant_alert" in record:
+            evidence += evidence_html(
+                "외부 연동 신규 권한 경보",
+                "변경 전후의 권한 차이를 감사 기록과 경보에 대조합니다. 경보와 수신 시간은 권한 부여 시점부터 계산합니다.",
+                [guard_grants.result_row(record)],
+            )
+            shown = guard_grants.detail(record)
+            details = [line for line in details if line != shown]
+            records = [line for line in records if line != shown]
     if report.documents and report.documents.evidence:
         record = report.documents.records[report.documents.evidence - 1]
         if "purposes" in record:
@@ -985,6 +997,7 @@ def main():
         "accounts": "회원 가입·로그인과 고객사 관리자 격리",
         "invite": "팀 초대 거절 뒤 저장과 승인 뒤 복수 생성",
         "sharing": "공개 입력·파일 공유·외부 연동",
+        "grants": "외부 연동 신규 권한 경보와 담당자 수신",
         "operations": "PDF 배포·공급망·사용량·보안 알림",
         "alerts": "비정상 로그인·권한 변경·감사 로그 수집 중단 모의 경보",
         "recovery": "감사 로그 수집 재개와 중단 구간 복구",

@@ -1,0 +1,43 @@
+{
+  "project": "demo-quotes",
+  "results": [
+    {
+      "app": "customer",
+      "environment": "staging",
+      "build": 42,
+      "artifact": "quote-build-42",
+      "rule_version": 1,
+      "source": "test-ci",
+      "run": "grants-42",
+      "checks": {
+        "sync": "pass", "sender": "pass", "tenant": "pass",
+        "destination": "pass", "replay": "pass", "disconnected": "pass"
+      },
+      "grants": [
+        {"tenant": "company-a", "service": "crm", "operation": "read"},
+        {"tenant": "company-a", "service": "crm", "operation": "write"},
+        {"tenant": "company-b", "service": "reports", "operation": "read"}
+      ],
+      "grant_alert": {
+        "before": [
+          {"tenant": "company-a", "service": "crm", "operation": "read"}
+        ],
+        "event": {
+          "id": 502, "status": "observed", "seconds": 10,
+          "grants": [
+            {"tenant": "company-a", "service": "crm", "operation": "write"},
+            {"tenant": "company-b", "service": "reports", "operation": "read"}
+          ]
+        },
+        "alarm": {
+          "id": 502, "status": "raised", "seconds": 14,
+          "grants": [
+            {"tenant": "company-a", "service": "crm", "operation": "write"},
+            {"tenant": "company-a", "service": "reports", "operation": "read"}
+          ]
+        },
+        "delivery": {"id": 502, "status": "received", "seconds": 52, "recipient": 61, "receipt": 703}
+      }
+    }
+  ]
+}

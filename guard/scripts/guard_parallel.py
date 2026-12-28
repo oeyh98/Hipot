@@ -249,6 +249,9 @@ def submitted(fd, names, deployment, inventory, name):
             data["exposure"] = row["exposure"]
         if "purposes" in row:
             data["purposes"] = row["purposes"]
+        if "grant_alert" in row:
+            data["grant_alert"] = row["grant_alert"]
+            data["incomplete"] = row["grant_alert"]["incomplete"]
         if name == "revocation":
             data["grant_counts"] = row["grant_counts"]
         if name == "sessions":
@@ -450,6 +453,8 @@ def summary(report, source_summary):
         if "exposure" in row:
             for notes in row["exposure"]["notes"].values():
                 yield "  " + " · ".join(notes)
+        if "grant_alert" in row:
+            yield "  " + " · ".join(row["grant_alert"]["notes"])
         for part, info in row.get("purposes", {}).items():
             yield "  " + " · ".join([AREA_LABELS[part], *info["notes"]])
         if row.get("grant_counts"):

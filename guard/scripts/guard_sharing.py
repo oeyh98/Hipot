@@ -1,6 +1,8 @@
 """Interpret locally submitted form, attachment and integration test evidence."""
 
+import guard_grants
 from guard_evidence import STATUS, feature_review, read_policy, read_results, worst_status
+from guard_grants import grants
 from guard_inputs import choice, identifier, require
 
 AREAS = {"input": "04 공개 입력", "files": "06 파일 공유", "integration": "07 외부 연동"}
@@ -25,22 +27,6 @@ CHECKS = {key: label for tests in TESTS.values() for key, label in tests.items()
 NORMAL = {"accepted", "upload", "sync", "shared", "owner"}
 VARIANTS = {"original": "원본", "preview": "미리보기", "thumbnail": "썸네일", "download": "다운로드본"}
 ACCESS = {"shared": "철회 전 정상 열람", "revoked": "철회 후 공유 차단", "owner": "소유자 정상 열람"}
-GRANT_FIELDS = ("tenant", "service", "operation")
-
-
-def grants(rows, where):
-    require(isinstance(rows, list), f"{where} grants 배열을 확인하세요.")
-    result = set()
-    for index, row in enumerate(rows, 1):
-        location = f"{where} 권한 {index}번"
-        require(
-            isinstance(row, dict) and row.keys() == set(GRANT_FIELDS),
-            f"{location}에 tenant, service, operation이 필요합니다.",
-        )
-        grant = tuple(identifier(row, key, location) for key in GRANT_FIELDS)
-        require(grant not in result, f"{location} 권한 조합이 중복됐습니다.")
-        result.add(grant)
-    return result
 
 
 def read_settings(policy):
@@ -85,7 +71,7 @@ def check_outcomes(results):
     ] + ["missing" for value in results.values() if value in ("missing", "skip")]
 
 
-def evaluate_sharing(row, number, settings):
+def evaluate_sharing(row, number, settings, alert=None):
     features, exclusions, variants, allowed = settings
     where = f"sharing-checks.json {number}번"
     checks = row.get("checks", {})
@@ -98,7 +84,7 @@ def evaluate_sharing(row, number, settings):
         if name == "files":
             submitted |= "copies" in row or bool(variants)
         elif name == "integration":
-            submitted |= "grants" in row or bool(allowed)
+            submitted |= "grants" in row or bool(allowed) or alert is not None
         if state == "unused" and not submitted and name in exclusions:
             areas[name] = "excluded"
             details.append(f"{label} · 미사용 근거 제출 · 적용 제외")
@@ -159,30 +145,44 @@ def evaluate_sharing(row, number, settings):
         if "restore" in problems:
             actions.append(f"{label}의 정상 이용을 복구하고 보호 조건을 다시 확인하세요.")
         areas[name] = worst_status(problems) if problems else "verified"
-    outcome = worst_status(areas.values())
-    return {
+    record = {
         "areas": areas,
         "checks": checks,
         "copies": copies,
         "details": details,
         "actions": actions,
-    }, outcome
+    }
+    if alert is not None:
+        guard_grants.assess(record, row, granted, alert)
+    return record, worst_status(areas.values())
 
 
 def assess_sharing(policy, data, deployment):
     if policy is None and data is None:
         return None
-    read_policy(policy, "sharing-policy.json", {"features", "exclusions", "variants", "grants"})
+    read_policy(
+        policy, "sharing-policy.json", {"features", "exclusions", "variants", "grants", "grant_alert"}
+    )
     settings = read_settings(policy or {})
-    project, rows = read_results(data, "sharing-checks.json", CHECKS, {"copies", "grants"})
-    return feature_review(
+    project, rows = read_results(
+        data, "sharing-checks.json", CHECKS, {"copies", "grants", "grant_alert"}
+    )
+    alert = guard_grants.read_alert(policy, project, rows)
+    question = "입력을 안전하게 표시하고 공유 철회와 외부 연동 해제를 모든 대상에 반영하는가?"
+    if alert is not None:
+        question += " 새로 부여한 연동 권한이 경보에 정확히 표시되고 담당자에게 제때 전달되는가?"
+    report = feature_review(
         policy,
         project,
         rows,
         deployment,
         "sharing-policy.json",
-        lambda row, n: evaluate_sharing(row, n, settings),
+        lambda row, n: evaluate_sharing(row, n, settings, alert),
         title="견적서 입력·공유·연동",
         rule="tenant.document.share",
-        question="입력을 안전하게 표시하고 공유 철회와 외부 연동 해제를 모든 대상에 반영하는가?",
+        question=question,
     )
+    if alert is not None:
+        for record in report.records:
+            guard_grants.summarize(record)
+    return report

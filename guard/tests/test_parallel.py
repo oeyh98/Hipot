@@ -138,6 +138,27 @@ class ParallelTests(unittest.TestCase):
         self.write("volume-checks.json", data)
         self.assertFalse(self.cli(1)["incomplete"])
 
+    def test_grant_alert_keeps_late_delivery_and_missing_contents_visible(self):
+        self.load("grants")
+        self.assertEqual(self.cli(0, "--preview")["checks"]["sharing"]["status"], "planned")
+        report = self.cli(1)
+        self.assertEqual(list(report["checks"]), ["sharing"])
+        job = report["checks"]["sharing"]
+        self.assertEqual(job["grant_alert"]["counts"]["omitted"], 1)
+        self.assertEqual(job["areas"]["integration"], "verified")
+        self.assertIn("누락된 시험 권한 2번", self.cli(1, text=True))
+        data = samples("grants")["sharing-checks.json"]
+        drill = data["results"][0]["grant_alert"]
+        drill["alarm"].pop("grants")
+        self.write("sharing-checks.json", data)
+        report = self.cli(2)
+        self.assertEqual(report["incomplete"], ["sharing"])
+        self.assertEqual(report["decision"], "action")
+        drill["alarm"]["grants"] = drill["event"]["grants"]
+        drill["delivery"]["seconds"] = 39
+        self.write("sharing-checks.json", data)
+        self.assertEqual(self.cli(0)["decision"], "clear")
+
     def test_restoration_and_cutoff_share_one_job_with_separate_counts(self):
         self.load("restoration")
         job = self.cli(1)["checks"]["suspension"]
