@@ -73,7 +73,7 @@ function fixture(data, variant, { control, failure }) {
   };
 }
 
-async function checkRecovery(browser, html) {
+async function checkReport(browser, html, expected) {
   for (const width of [375, 1000]) {
     const page = await browser.newPage({
       offline: true, javaScriptEnabled: false, viewport: { width, height: 820 },
@@ -82,8 +82,7 @@ async function checkRecovery(browser, html) {
       await page.setContent(html);
       const text = await page.locator("body").innerText();
       const fits = await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
-      const expected = ["수집 확인 158초", "누락 4건", "보충 3건", "잔여 1건", "복구 가능 여부 미확인"];
-      if (!fits || !expected.every(label => text.includes(label))) throw new Error("Recovery report");
+      if (!fits || !expected.every(label => text.includes(label))) throw new Error("Report rendering");
     } finally {
       await page.close();
     }
@@ -94,7 +93,10 @@ async function main() {
   const data = JSON.parse(readFileSync(0));
   const browser = await chromium.launch({ headless: true, timeout: 15000 });
   try {
-    await checkRecovery(browser, data.recovery);
+    await checkReport(browser, data.previews.recovery,
+      ["수집 확인 158초", "누락 4건", "보충 3건", "잔여 1건", "복구 가능 여부 미확인"]);
+    await checkReport(browser, data.previews.revocation,
+      ["취소 기록과 재사용 차단 확인", "대상 2번 회수 후 접근 허용", "별도 권한으로 회수 전후 접근 성공"]);
     const results = {};
     for (const variant of ["clean", "api", "mixed", "extra", "blocked", "missing"]) {
       results[variant] = await collect(browser, data.receipt, opts => fixture(data, variant, opts),

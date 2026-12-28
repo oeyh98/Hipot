@@ -1,6 +1,6 @@
 ---
 name: review
-description: 솔빛 가상 프로젝트에서 12개 영역의 탐지 품질을 측정하거나 Guard의 판정과 이력을 자체 평가한다. 이전 검사 원장과 비교해 신규 발견·지속·해결·재발·확인 필요를 구분한다. 여러 앱의 배포 차단 사유와 앱별 조치 우선순위를 비교한다. 프로젝트 기능 목록으로 12개 보안 영역의 적용 여부와 검사 누락을 확인한다. JUnit XML 또는 JSON으로 제출된 회원 가입·로그인, 고객사별 관리자와 회원의 초대·쓰기와 세션 회수, 견적서 조회와 파일 공유, AI 문서 접근과 외부 발송 승인, 공개 입력, 웹훅·OAuth 연동, Gitleaks 변환 결과, 여러 앱이 공유하는 키의 발견 위치·권한·영향과 사고 조치, 배포 환경과 공급망, 사용량 한도와 비정상 로그인·권한 변경·감사 로그 수집 중단 모의 경보와 로그 복구 증빙을 검토한다. 보안 보고서 정리와 재점검에 사용한다.
+description: 솔빛 가상 프로젝트에서 12개 영역의 탐지 품질을 측정하거나 Guard의 판정과 이력을 자체 평가한다. 이전 검사 원장과 비교해 신규 발견·지속·해결·재발·확인 필요를 구분한다. 여러 앱의 배포 차단 사유와 앱별 조치 우선순위를 비교한다. 프로젝트 기능 목록으로 12개 보안 영역의 적용 여부와 검사 누락을 확인한다. JUnit XML 또는 JSON으로 제출된 회원 가입·로그인, 고객사별 관리자와 회원의 초대·쓰기와 세션 회수, 초대 취소와 파생 권한 회수, 견적서 조회와 파일 공유, AI 문서 접근과 외부 발송 승인, 공개 입력, 웹훅·OAuth 연동, Gitleaks 변환 결과, 여러 앱이 공유하는 키의 발견 위치·권한·영향과 사고 조치, 배포 환경과 공급망, 사용량 한도와 비정상 로그인·권한 변경·감사 로그 수집 중단 모의 경보와 로그 복구 증빙을 검토한다. 보안 보고서 정리와 재점검에 사용한다.
 ---
 
 # 보안 조치 검토
@@ -16,7 +16,7 @@ description: 솔빛 가상 프로젝트에서 12개 영역의 탐지 품질을 �
 
 설치 경로를 확인할 수 없으면 중단한다. 작업 폴더에서 동명의 스크립트를 찾지 않는다. 저장 권한이 없을 때 임의로 고객 저장소에 쓰지 않는다.
 
-1. 현재 작업 폴더에서 아래 명령 중 하나만 실행한다. 기본은 첫 번째다. 여러 앱의 통합 검토를 요청하면 `--apps`를 사용한다. 계정 CI 판정을 요청하면 `ci accounts`에 해당하는 `--ci-accounts`를 사용한다. 가상 예시는 `demo`(웹 키), `demo impact`(공유 키의 영향과 조치), `demo fix`(수정 배포), `demo document`(조회), `demo history`(세 차례의 검사 비교), `demo ci`(JUnit 계정 검사), `demo invite`(팀 초대 생성 검증), `demo accounts`(가입·로그인 및 관리자), `demo sharing`(입력·파일·연동), `demo operations`(배포·공급망·한도·알림), `demo alerts`(모의 사건별 경보 전달), `demo recovery`(로그 수집 재개와 중단 구간 복구), `demo ai`(AI 요약·발송 승인), `demo project`(프로젝트 기능별 검사 범위), `demo apps`(여러 앱 비교), `demo gitleaks`(소스·빌드 발견 기록)에 맞는 플래그를 고른다. 저장을 명시적으로 요청한 경우에만 `--save-to`가 있는 명령을 고른다. 보고서 원문을 모델로 가져오거나 네트워크 요청, 코드 검색, 외부 테스트 실행, 고객 파일 수정은 하지 않는다.
+1. 현재 작업 폴더에서 아래 명령 중 하나만 실행한다. 기본은 첫 번째다. 여러 앱의 통합 검토를 요청하면 `--apps`를 사용한다. 계정 CI 판정을 요청하면 `ci accounts`에 해당하는 `--ci-accounts`를 사용한다. 가상 예시는 `demo`(웹 키), `demo impact`(공유 키의 영향과 조치), `demo fix`(수정 배포), `demo document`(조회), `demo history`(세 차례의 검사 비교), `demo ci`(JUnit 계정 검사), `demo invite`(팀 초대 생성 검증), `demo revocation`(초대 취소와 부여 권한 회수), `demo accounts`(가입·로그인 및 관리자), `demo sharing`(입력·파일·연동), `demo operations`(배포·공급망·한도·알림), `demo alerts`(모의 사건별 경보 전달), `demo recovery`(로그 수집 재개와 중단 구간 복구), `demo ai`(AI 요약·발송 승인), `demo project`(프로젝트 기능별 검사 범위), `demo apps`(여러 앱 비교), `demo gitleaks`(소스·빌드 발견 기록)에 맞는 플래그를 고른다. 저장을 명시적으로 요청한 경우에만 `--save-to`가 있는 명령을 고른다. 보고서 원문을 모델로 가져오거나 네트워크 요청, 코드 검색, 외부 테스트 실행, 고객 파일 수정은 하지 않는다.
 
 ```sh
 python3 -I -B "<GUARD>/scripts/review.py"
@@ -37,6 +37,7 @@ python3 -I -B "<GUARD>/scripts/review.py" --demo-apps
 python3 -I -B "<GUARD>/scripts/review.py" --demo-gitleaks
 python3 -I -B "<GUARD>/scripts/review.py" --demo-ci
 python3 -I -B "<GUARD>/scripts/review.py" --demo-invite
+python3 -I -B "<GUARD>/scripts/review.py" --demo-revocation
 python3 -I -B "<GUARD>/scripts/review.py" --demo-history
 python3 -I -B "<GUARD>/scripts/review.py" --previous "<PREVIOUS>"
 python3 -I -B "<GUARD>/scripts/review.py" --ci-accounts
@@ -59,6 +60,7 @@ python3 -I -B "<GUARD>/scripts/review.py" --demo-apps --save-to "<DATA>"
 python3 -I -B "<GUARD>/scripts/review.py" --demo-gitleaks --save-to "<DATA>"
 python3 -I -B "<GUARD>/scripts/review.py" --demo-ci --save-to "<DATA>"
 python3 -I -B "<GUARD>/scripts/review.py" --demo-invite --save-to "<DATA>"
+python3 -I -B "<GUARD>/scripts/review.py" --demo-revocation --save-to "<DATA>"
 python3 -I -B "<GUARD>/scripts/review.py" --demo-history --save-to "<DATA>"
 python3 -I -B "<GUARD>/scripts/review.py" --previous "<PREVIOUS>" --save-to "<DATA>"
 python3 -I -B "<GUARD>/scripts/review.py" --ci-accounts --save-to "<DATA>"
@@ -74,6 +76,8 @@ python3 -I -B "<GUARD>/scripts/review.py" --apps --save-to "<DATA>"
 4. 계정 준비는 `account-policy.json`만 있으면 된다. A·B사 회원과 관리자별로 테스트 번호, 가입 여부와 미지정 역할을 안내하고 검사 결과는 보류한다. `account-junit.xml`과 `account-checks.json` 중 하나가 있으면 가입·로그인 결과, 소속과 역할, 자기 회사와 타사 조회를 각각 설명한다. 추가 권한 검사가 있으면 초대·고객사별 쓰기와 로그아웃·계정 회수 뒤 조회를 역할별로 비교한다. 판정 가능 건수에는 확인된 실패도 들어간다. 기존 조회 자료만으로 추가 검사를 통과했다고 설명하지 않는다. 시험 오류·미실시를 차단 성공에 포함하지 않는다. `--ci-accounts`에서는 종료 코드 0은 계정 기준 충족, 1은 조치 필요, 2는 입력·저장 오류, 3은 확인 필요로 안내한다. 코드 1과 3의 검토 결과도 전달한다. 배포 권고는 별도로 설명한다. 실제 로그인 정보와 시험 로그 원문은 요청하지 않는다.
 
    초대 거절 뒤 저장, 승인 뒤 복수 생성, 기대 대상 불일치를 구분한다. 기존 분류값만 있으면 원인을 추정하지 않는다. 다른 계정의 가입 성공을 해당 초대로 인한 가입·접근으로 해석하지 않는다. 관리자 전용 초대의 재검증은 같은 회사 회원 차단과 관리자 정상 생성 결과를 함께 설명한다.
+
+   초대 후속 조치는 `revocation-policy.json`과 `revocation-checks.json`에서 초대 취소·재사용 차단, 해당 초대의 파생 권한별 회수와 접근 결과, 같은 사용자의 정상 권한 유지를 각각 확인한다. 승인 목록의 순번으로 남은 대상을 알린다. 계정 전체 비활성화나 초대 만료만으로 회수 완료를 판단하지 않는다. 계정 CI와 초대 생성 수정 여부는 따로 안내한다. 연락처와 초대 원문은 요청하지 않는다.
 5. 입력·공유·연동 검토는 `sharing-policy.json`과 `sharing-checks.json`을 받는다. 미사용 근거가 없는 항목을 임의로 제외하지 않는다.
 6. 운영 검토는 `operations-policy.json`과 `operations-checks.json`을 받는다. 배포본과 승인 권한, 구성요소와 패치, 한도 설정과 실제 시험 결과, 담당자 수신 및 후속 조치를 나눠 설명한다. 배포 원문이나 감사 로그 원문을 요청하지 않는다. 웹 키와 운영 검토의 결론은 각각 해당 범위에 한정한다.
 

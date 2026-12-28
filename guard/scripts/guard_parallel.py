@@ -34,6 +34,7 @@ LABELS = {
     "sharing": "입력·파일·연동",
     "operations": "배포·공급망·운영",
     "alerts": "모의 경보 전달",
+    "revocation": "초대와 부여 권한 회수",
     "ai": "AI 열람·발송",
 }
 FEATURES = {
@@ -42,6 +43,7 @@ FEATURES = {
     "sharing": ("input", "files", "integration"),
     "operations": ("pdf",),
     "alerts": (),
+    "revocation": (),
     "ai": ("ai",),
     "web": ("web",),
 }
@@ -230,6 +232,8 @@ def submitted(fd, names, deployment, inventory, name):
             data["access_coverage"] = row["access_coverage"]
         if "recovery" in row:
             data["recovery"] = row["recovery"]
+        if name == "revocation":
+            data["grant_counts"] = row["grant_counts"]
     if inventory and not decision:
         for key in FEATURES[name]:
             state = inventory["features"].get(key, "unknown")
@@ -395,12 +399,17 @@ def summary(report, source_summary):
                 yield "  " + line
         if row.get("areas"):
             yield "  " + " · ".join(f"{AREA_LABELS[k]} {STATUS[v]}" for k, v in row["areas"].items())
+        if row.get("grant_counts"):
+            counts = row["grant_counts"]
+            yield f"  회수 확인 {counts['revoked']}건 · 잔존 확인 {counts['remaining']}건 · 미확인 {counts['unknown']}건"
         for part, measure in row.get("recovery", {}).items():
             yield "  " + " · ".join([AREA_LABELS[part], *measure["notes"]])
         if name == "build" and "data" in row:
             for item in row["data"]["files"]:
                 if item["server"]:
-                    yield f"  파일 {item['file']}번 · 서버용 표식 " + ", ".join(map(str, item["server"]))
+                    yield f"  파일 {item['file']}번 · 서버용 표식 " + ", ".join(
+                        map(str, item["server"])
+                    )
             for gap in row["data"]["gaps"]:
                 yield "  " + build.GAPS[gap]
         if name == "browser":

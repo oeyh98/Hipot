@@ -15,7 +15,9 @@ ALERT_AREAS = {
     "audit_gap": ("12", "감사 로그 수집 중단"),
 }
 RECOVERY_AREAS = {"collection": "감사 로그 수집 재개", "backfill": "중단 구간 로그 복구"}
+REVOCATION_AREAS = {"ticket": "초대 취소", "grants": "부여 권한 회수", "control": "정상 권한 유지"}
 AREA_LABELS = {
+    **REVOCATION_AREAS,
     **RECOVERY_AREAS,
     **{key: label for key, (_, label) in ALERT_AREAS.items()},
     "authentication": "인증·세션",
@@ -116,7 +118,9 @@ def select_evidence(policy, project, rows, deployment, filename, version, evalua
     """Keep historical outcomes but only accept a uniquely matching CI record."""
     target, gaps, records = None, [], []
     if policy:
-        subject = "경보" if filename == "alerts-policy.json" else "견적서"
+        subject = {"alerts-policy.json": "경보", "revocation-policy.json": "초대 회수"}.get(
+            filename, "견적서"
+        )
         target = {
             "app": APPS.get(policy["app"], "웹"),
             "environment": ENVIRONMENTS[policy["environment"]],
@@ -284,7 +288,9 @@ class FeatureReview:
                 lines.append(f"검사 기록 {self.evidence}번")
                 lines.extend(row["details"])
             else:
-                lines.append(f"검사 기록 {row['number']}번 · 이번 판정 제외 · " + ", ".join(row["gaps"]))
+                lines.append(
+                    f"검사 기록 {row['number']}번 · 이번 판정 제외 · " + ", ".join(row["gaps"])
+                )
         return lines
 
 

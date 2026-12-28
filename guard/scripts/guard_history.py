@@ -7,7 +7,7 @@ import json
 import re
 
 from guard_access import FIELDS, SESSION_FIELDS
-from guard_evidence import ALERT_AREAS, RECOVERY_AREAS
+from guard_evidence import ALERT_AREAS, RECOVERY_AREAS, REVOCATION_AREAS
 from guard_inputs import identifier, load, parse_json, positive_number, read_bytes, require
 from guard_scope import APPS, ENVIRONMENTS
 
@@ -23,6 +23,7 @@ EVENTS = {
     "resolved": "해결",
 }
 TOPICS = {
+    **{f"revocation.{key}": label for key, label in REVOCATION_AREAS.items()},
     **RECOVERY_TOPICS,
     **{f"alerts.{key}": label + " 모의 경보" for key, (_, label) in ALERT_AREAS.items()},
     "web": "공개 배포 후보의 서버 전용 값",
@@ -58,6 +59,7 @@ REASONS = {
     "run": "판정 변경에 필요한 새 실행 증빙 없음",
     "drill": "이전 모의 사건 또는 수신 증빙 번호 재사용",
     "recovery": "같은 중단 구간의 새 복구 증빙 필요",
+    "revocation": "같은 초대 사건의 새 회수·정상 접근 증빙 필요",
     "review": "재검증 결과와 독립 확인 기록 대조 필요",
 }
 INVALID = "이전 원장의 history 형식과 중복 항목을 확인하세요."
@@ -106,6 +108,7 @@ def read_previous(directory, path):
     for row in history["items"]:
         require(isinstance(row, dict) and isinstance(row.get("topic"), str), INVALID)
         drill = row["topic"].startswith("alerts.")
+        revocation = row["topic"].startswith("revocation.")
         require(
             row.keys()
             == {
@@ -123,9 +126,13 @@ def read_previous(directory, path):
                 "before",
                 "reason",
             }
-            | ({"event_ref", "receipt_ref"} if drill else set()),
+            | ({"event_ref", "receipt_ref"} if drill else set())
+            | ({"receipt_ref", "control_ref"} if revocation else set()),
             INVALID,
         )
+        if revocation:
+            require(valid_token(row["receipt_ref"]), INVALID)
+            require(row["control_ref"] is None or valid_token(row["control_ref"]), INVALID)
         if drill:
             require(valid_token(row["event_ref"]), INVALID)
             require(
@@ -283,7 +290,12 @@ def transition(old, current, *, baseline=False):
             return pending("artifact")
     if was_open != is_open and (not current["run"] or old["run"] == current["run"]):
         return pending("run")
-    if was_open != is_open and current["topic"] in RECOVERY_TOPICS:
+    if was_open != is_open and current["topic"].startswith("revocation."):
+        if old["receipt_ref"] == current["receipt_ref"] or (
+            current["control_ref"] and old["control_ref"] == current["control_ref"]
+        ):
+            return pending("revocation")
+    elif was_open != is_open and current["topic"] in RECOVERY_TOPICS:
         # The scope already binds the original outage. A live collection retest needs a fresh probe.
         if old["receipt_ref"] == current["receipt_ref"] or (
             current["topic"] == "alerts.collection" and old["event_ref"] == current["event_ref"]
@@ -389,6 +401,27 @@ class Tracker:
             record = report.records[report.evidence - 1]
             conflicts = record.get("conflicts", {})
             question = policy["question"]
+
+            if name == "revocation":
+                case = policy.get("case", {})
+                row = checks[name]["results"][report.evidence - 1]
+                for part, status in record["areas"].items():
+                    if part in conflicts or status not in ("fix", "restore", "verified"):
+                        continue
+                    scope = dict(case)
+                    if "grants" in scope:
+                        scope["grants"] = sorted(scope["grants"])
+                    observation = self.add(
+                        f"revocation.{part}", status, policy, question["id"], identity=(question, scope)
+                    )
+                    observation["receipt_ref"] = token(observation["id"], row[part]["receipt"])
+                    control = row.get("control", {}).get("receipt")
+                    observation["control_ref"] = (
+                        token(observation["id"], control)
+                        if part == "grants" and control and scope.get("grants")
+                        else None
+                    )
+                continue
 
             def observe(part, status, slot=None, setup=None):
                 area = "isolation" if part in ("own", "other") else part

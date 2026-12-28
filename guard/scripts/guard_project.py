@@ -4,7 +4,7 @@ from collections import Counter
 from dataclasses import dataclass
 
 from guard_ci import JUNIT
-from guard_evidence import ALERT_AREAS, RECOVERY_AREAS, checks_label
+from guard_evidence import ALERT_AREAS, RECOVERY_AREAS, REVOCATION_AREAS, checks_label
 from guard_inputs import choice, identifier, positive_number, require
 from guard_scope import APPS, ENVIRONMENTS
 from guard_sharing import TESTS as SHARING_TESTS
@@ -107,7 +107,9 @@ class Task:
     note: str
 
     def describe(self):
-        if self.feature in ("alerts", "recovery"):
+        if self.feature == "revocation":
+            label = "초대 후속 조치"
+        elif self.feature in ("alerts", "recovery"):
             label = "모의 경보" if self.feature == "alerts" else "로그 복구"
         else:
             label = FEATURES[self.feature][0]
@@ -226,7 +228,9 @@ def declared_usage(key, policies, checks, inventory):
             key == "integration" and policy.get("grants")
         ):
             return "used"
-        if any(row.get("checks", {}).keys() & SHARING_TESTS[key].keys() or extra in row for row in rows):
+        if any(
+            row.get("checks", {}).keys() & SHARING_TESTS[key].keys() or extra in row for row in rows
+        ):
             return "used"
         return declared
     return "used" if policy or rows else None
@@ -275,12 +279,20 @@ def plan_project(inventory, policies, checks, reports, deployment, coverage, key
     areas = {}
     for number, (name, parts) in AREAS.items():
         tasks = [task(number, key, part) for key, part in parts.items()]
+        if number == "03" and reports.get("revocation"):
+            for key, label in REVOCATION_AREAS.items():
+                status, note = feature_result(
+                    "revocation", key, reports["revocation"], policies["revocation"]
+                )
+                tasks.append(Task("revocation", status, f"{label} · {note}"))
         if alerts and number in drills:
             key, label = drills[number]
             status, note = feature_result("alerts", key, alerts, policies["alerts"])
             tasks.append(Task("alerts", status, f"{label} · {note}"))
-            if number == "12" and ("recovery" in (policies["alerts"] or {}) or
-                    any("recovery" in row for row in alerts.records)):
+            if number == "12" and (
+                "recovery" in (policies["alerts"] or {})
+                or any("recovery" in row for row in alerts.records)
+            ):
                 for key, label in RECOVERY_AREAS.items():
                     status, note = feature_result("alerts", key, alerts, policies["alerts"])
                     tasks.append(Task("recovery", status, f"{label} · {note}"))

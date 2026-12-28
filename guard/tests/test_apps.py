@@ -79,6 +79,17 @@ class AppsTests(unittest.TestCase):
                             self.assertIn(line, text)
             return apps, ledger, result.stdout
 
+    def test_revocation_does_not_change_a_sibling_app(self):
+        files = samples("revocation")
+        for entry in (files["revocation-policy.json"], files["revocation-checks.json"]["results"][0]):
+            entry.update(environment="production", artifact="customer-42")
+        self.files.update({"apps/10/" + key: value for key, value in files.items()})
+        apps, ledger, out = self.review()
+        self.assertNotIn("revocation", ledger)
+        self.assertEqual(out.count("대상 2번 회수 후 접근 허용"), 1)
+        for app in apps["targets"]:
+            self.assertEqual("revocation" in app["reports"], app["folder"] == 10)
+
     def test_recovery_stays_with_the_app_that_submitted_it(self):
         files = samples("recovery")
         for entry in (files["alerts-policy.json"], files["alerts-checks.json"]["results"][0]):

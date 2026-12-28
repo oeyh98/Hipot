@@ -67,16 +67,19 @@ def main():
     work = Path(mkdtemp(prefix="browser-probe-", dir=runtime))
     prepare(work, "clean")
     reports = work / "security-reports"
-    preview = work / "recovery.html"
-    subprocess.run(
-        PY + [str(GUARD / "review.py"), "--demo-recovery", "--html", str(preview)],
-        cwd=work,
-        check=True,
-        capture_output=True,
-        timeout=15,
-    )
+    previews = {}
+    for name in ("recovery", "revocation"):
+        preview = work / (name + ".html")
+        subprocess.run(
+            PY + [str(GUARD / "review.py"), "--demo-" + name, "--html", str(preview)],
+            cwd=work,
+            check=True,
+            capture_output=True,
+            timeout=15,
+        )
+        previews[name] = preview.read_text(encoding="utf-8")
     fixture = dict(
-        recovery=preview.read_text(encoding="utf-8"),
+        previews=previews,
         receipt=(reports / "build-probe.json").read_text(),
         main=(work / "dist/main.js").read_text(),
         chunk=(work / "dist/chunk.js").read_text(),
@@ -100,7 +103,7 @@ def main():
     records = json.loads(proc.stdout)
     if records.keys() != CASES.keys():
         raise SystemExit("미완료 브라우저 검사")
-    print("감사 로그 복구 보고서 · 375px와 1000px에서 수집 재개·잔여 건수 표시 확인")
+    print("감사 로그 복구·초대 회수 보고서 · 375px와 1000px에서 결과 표시 확인")
     for variant, (decision, code, checked) in CASES.items():
         # Preserve each measurement alongside the exact build it covered.
         case = work / variant

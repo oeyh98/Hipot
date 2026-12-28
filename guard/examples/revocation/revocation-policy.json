@@ -1,0 +1,15 @@
+{
+  "project": "demo-quotes",
+  "app": "customer",
+  "environment": "staging",
+  "build": 42,
+  "artifact": "quote-build-42",
+  "rule_version": 1,
+  "source": "test-ci",
+  "run": "revocation-42",
+  "question": {"id": 24, "version": 1},
+  "case": {
+    "id": 11, "tenant": "A", "subject": 41, "invitation": 21,
+    "grants": [71, 72], "control": 94
+  }
+}

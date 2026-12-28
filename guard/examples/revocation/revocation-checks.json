@@ -1,0 +1,31 @@
+{
+  "project": "demo-quotes",
+  "results": [
+    {
+      "app": "customer",
+      "environment": "staging",
+      "build": 42,
+      "artifact": "quote-build-42",
+      "rule_version": 1,
+      "source": "test-ci",
+      "run": "revocation-42",
+      "case_id": 11,
+      "ticket": {
+        "tenant": "A", "invitation": 21, "receipt": 301,
+        "state": "revoked", "reuse": "denied"
+      },
+      "grants": {
+        "tenant": "A", "subject": 41, "invitation": 21, "receipt": 302,
+        "status": "complete",
+        "items": [
+          {"id": 71, "state": "revoked", "access": "denied"},
+          {"id": 72, "state": "revoked", "access": "allowed"}
+        ]
+      },
+      "control": {
+        "tenant": "A", "subject": 41, "control": 94, "receipt": 303,
+        "before": "allowed", "after": "allowed"
+      }
+    }
+  ]
+}

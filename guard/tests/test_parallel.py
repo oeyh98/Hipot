@@ -84,6 +84,13 @@ class ParallelTests(unittest.TestCase):
             ),
         )
 
+    def test_revocation_has_its_own_parallel_job(self):
+        self.load("revocation")
+        data = self.cli(1)
+        self.assertEqual(list(data["checks"]), ["revocation"])
+        self.assertEqual(data["checks"]["revocation"]["grant_counts"]["remaining"], 1)
+        self.assertIn("회수 확인 1건 · 잔존 확인 1건", self.cli(1, text=True))
+
     def test_recovery_counts_and_status_in_one_parallel_job(self):
         self.load("recovery")
         result = self.cli(1)

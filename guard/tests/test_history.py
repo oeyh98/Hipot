@@ -103,6 +103,45 @@ class HistoryTests(unittest.TestCase):
                     self.assertIn(f"{label} {n}건", content)
         return ledger
 
+    def test_revocation_history_requires_the_original_scope_and_fresh_checks(self):
+        files = samples("revocation")
+        policy = files["revocation-policy.json"]
+        row = files["revocation-checks.json"]["results"][0]
+        prior = self.review(files)
+        row["grants"]["items"][1]["access"] = "denied"
+        self.assertEqual(changes(self.review(files, prior), "pending")[0]["reason"], "run")
+        row["run"] = policy["run"] = "recheck"
+        self.assertEqual(changes(self.review(files, prior), "pending")[0]["reason"], "revocation")
+        row["grants"]["receipt"] = 402
+        self.assertEqual(changes(self.review(files, prior), "pending")[0]["reason"], "revocation")
+        row["control"]["receipt"] = 403
+        smaller = deepcopy(files)
+        smaller["revocation-policy.json"]["case"]["grants"].pop()
+        smaller["revocation-checks.json"]["results"][0]["grants"]["items"].pop()
+        self.assertFalse(changes(self.review(smaller, prior), "resolved"))
+        other = deepcopy(files)
+        other["revocation-policy.json"]["case"]["id"] = 99
+        other["revocation-checks.json"]["results"][0]["case_id"] = 99
+        self.assertFalse(changes(self.review(other, prior), "resolved"))
+        policy["case"]["grants"].reverse()
+        fixed = self.review(files, prior)
+        self.assertEqual([x["topic"] for x in changes(fixed, "resolved")], ["revocation.grants"])
+        row["run"] = policy["run"] = "again"
+        row["grants"]["receipt"] = 502
+        row["control"]["receipt"] = 503
+        row["grants"]["items"][1]["access"] = "allowed"
+        self.assertEqual(
+            changes(self.review(files, fixed), "reopened")[0]["topic"], "revocation.grants"
+        )
+
+    def test_account_ci_does_not_close_a_revocation_finding(self):
+        files = {**account(), **samples("revocation")}
+        ledger = self.review(files, flags=("--ci-accounts",))
+        self.assertEqual(ledger["account_gate"]["code"], 0)
+        self.assertEqual(ledger["revocation"]["status"], "fix")
+        only_accounts = self.review(account(), ledger)
+        self.assertEqual(changes(only_accounts, "pending")[0]["topic"], "revocation.grants")
+
     def test_backfill_requires_same_outage_and_original_snapshot_but_fresh_evidence(self):
         files = samples("recovery")
         policy = files["alerts-policy.json"]

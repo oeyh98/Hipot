@@ -30,6 +30,7 @@ import guard_impact  # noqa: E402
 from guard_inputs import choice, identifier, load, require  # noqa: E402
 from guard_keys import KeyReview, assess_web  # noqa: E402
 from guard_project import LABELS, ProjectPlan, read_inventory  # noqa: E402
+from guard_revocation import result_rows as revocation_rows  # noqa: E402
 from guard_scope import Scope, compare_scope  # noqa: E402
 from guard_web import read_web  # noqa: E402
 
@@ -225,6 +226,7 @@ class Review:
     operations: Optional[FeatureReview]
     ai: Optional[FeatureReview]
     alerts: Optional[FeatureReview]
+    revocation: Optional[FeatureReview]
     project: Optional[ProjectPlan]
     apps: Optional[AppsReview]
     issues: list
@@ -261,7 +263,15 @@ class Review:
     def release_summary(self):
         features = [
             section
-            for section in (self.accounts, self.documents, self.sharing, self.operations, self.ai, self.alerts)
+            for section in (
+                self.accounts,
+                self.documents,
+                self.sharing,
+                self.operations,
+                self.ai,
+                self.alerts,
+                self.revocation,
+            )
             if section
         ]
         features.sort(key=lambda section: list(OUTCOMES).index(section.status))
@@ -272,7 +282,8 @@ class Review:
             return (
                 feature_lines,
                 "제출한 기능별 기록만 검토했습니다. 웹 키는 미검사입니다."
-                if self.alerts else "제출한 견적서 관련 기록만 검토했습니다. 웹 키는 미검사입니다.",
+                if self.alerts or self.revocation
+                else "제출한 견적서 관련 기록만 검토했습니다. 웹 키는 미검사입니다.",
             )
         if self.keys is None:
             lines, note = self.scope.summary(), SCOPE_NOTE
@@ -324,7 +335,13 @@ def review(directory, *, apps_mode=False, previous=None):
     else:
         inventory = read_inventory(load(directory / "project-scope.json"))
         project, reports = review_features(
-            directory, inventory, deployment, coverage, rollout, keys.decision if keys else None, tracker
+            directory,
+            inventory,
+            deployment,
+            coverage,
+            rollout,
+            keys.decision if keys else None,
+            tracker,
         )
     has_feature_input = project is not None or any(reports.values())
     groups = defaultdict(list)
@@ -392,6 +409,7 @@ def review(directory, *, apps_mode=False, previous=None):
         reports.get("operations"),
         reports.get("ai"),
         reports.get("alerts"),
+        reports.get("revocation"),
         project,
         apps,
         issues,
@@ -406,7 +424,8 @@ def review(directory, *, apps_mode=False, previous=None):
 def summary(issues, sources, rejected):
     counts = Counter(item.status for item in issues)
     origins = " · ".join(
-        f"{name} {sources[name]}건" if name in sources else f"{name} 미제출" for name in SOURCES.values()
+        f"{name} {sources[name]}건" if name in sources else f"{name} 미제출"
+        for name in SOURCES.values()
     )
     return [
         origins,
@@ -543,40 +562,49 @@ def history_html(history):
     )
 
 
-def alerts_html(record):
+def evidence_html(title, caption, observations):
     badges = {
-        "verified": ("done", "기한 내 수신"),
+        "verified": ("done", "기준 충족"),
         "fix": ("urgent", "조치 필요"),
         "restore": ("urgent", "복구 필요"),
         "missing": ("pending", "미확인"),
         "conflict": ("pending", "기록 충돌"),
     }
     rows = []
-    for key, code, label, status, notes in drill_rows(record):
+    for key, code, label, status, notes in observations:
         tone, badge = badges[status]
-        if status == "verified" and key in ("collection", "backfill"):
-            badge = "수집 재개" if key == "collection" else "잔여 없음"
+        if status == "verified" and key:
+            badge = {"collection": "수집 재개", "backfill": "잔여 없음"}.get(key, "기한 내 수신")
         rows.append(
             f'<li class="drill area {tone}"><span><small>{code}</small> {label}</span>'
-            f'<strong>{badge}</strong><ul><li>{escape(" · ".join(notes))}</li></ul></li>'
+            f"<strong>{badge}</strong><ul><li>{escape(' · '.join(notes))}</li></ul></li>"
         )
-    title = "모의 경보 전달과 감사 로그 복구" if "recovery" in record else "모의 사건별 경보 전달"
-    return (
-        f'<h2>{title}</h2>'
-        '<small>시간은 모의 사건 발생 또는 수집 중단 시작부터 계산합니다.</small>'
-        '<ol class="matrix">' + "".join(rows) + "</ol>"
-    )
+    return f'<h2>{title}</h2><small>{caption}</small><ol class="matrix">' + "".join(rows) + "</ol>"
 
 
 def html_report(report, lines, demo):
     template = Template((ROOT / "scripts" / "report.html").read_text(encoding="utf-8"))
     headline, details, records, note = report.presentation()
-    alerts = ""
-    if report.alerts and report.alerts.evidence:
-        drill = report.alerts.records[report.alerts.evidence - 1]
-        alerts = alerts_html(drill)
-        details = [line for line in details if line not in drill["details"]]
-        records = [line for line in records if line not in drill["details"]]
+    evidence = ""
+    for section in (report.revocation, report.alerts):
+        if not section or not section.evidence:
+            continue
+        record = section.records[section.evidence - 1]
+        if section is report.revocation:
+            evidence += evidence_html(
+                "초대 취소와 권한 회수",
+                "대상 번호는 승인한 회수 목록의 순서입니다.",
+                ((None, "03", *row) for row in revocation_rows(record)),
+            )
+        else:
+            title = (
+                "모의 경보 전달과 감사 로그 복구" if "recovery" in record else "모의 사건별 경보 전달"
+            )
+            evidence += evidence_html(
+                title, "시간은 모의 사건 발생 또는 수집 중단 시작부터 계산합니다.", drill_rows(record)
+            )
+        details = [line for line in details if line not in record["details"]]
+        records = [line for line in records if line not in record["details"]]
     if report.gate:
         details = [report.gate.describe(), *details]
     cards = []
@@ -632,6 +660,7 @@ def html_report(report, lines, demo):
                 report.operations,
                 report.ai,
                 report.alerts,
+                report.revocation,
                 report.sources,
                 report.gate,
             )
@@ -653,7 +682,7 @@ def html_report(report, lines, demo):
         details=detail_list,
         scope_note=note,
         history=history_html(report.history),
-        alerts=alerts,
+        evidence=evidence,
         impacts=guard_impact.render(report.keys.impacts) if report.keys else "",
         project=apps_html(report.apps, records)
         if report.apps
@@ -710,6 +739,7 @@ def ledger_data(report, demo, now):
                 report.operations,
                 report.ai,
                 report.alerts,
+                report.revocation,
                 report.project,
             )
         )
@@ -729,6 +759,7 @@ def ledger_data(report, demo, now):
         "operations": asdict(report.operations) if report.operations else None,
         "ai": asdict(report.ai) if report.ai else None,
         **({"alerts": asdict(report.alerts)} if report.alerts else {}),
+        **({"revocation": asdict(report.revocation)} if report.revocation else {}),
         "project": asdict(report.project) if report.project else None,
         "apps": asdict(report.apps) if report.apps else None,
         "recommendation": report.presentation()[0],
@@ -809,7 +840,9 @@ def main():
         help="비교할 이전 검사 원장 파일 (기본 입력 폴더의 previous-ledger.json)",
     )
     demos = parser.add_mutually_exclusive_group()
-    demos.add_argument("--benchmark", action="store_true", help="솔빛 가상 프로젝트에서 12개 영역의 탐지 품질 평가")
+    demos.add_argument(
+        "--benchmark", action="store_true", help="솔빛 가상 프로젝트에서 12개 영역의 탐지 품질 평가"
+    )
     demos.add_argument(
         "--evaluate", action="store_true", help="가상 기록으로 12개 영역의 Guard 판정 평가"
     )
@@ -825,6 +858,7 @@ def main():
         "operations": "PDF 배포·공급망·사용량·보안 알림",
         "alerts": "비정상 로그인·권한 변경·감사 로그 수집 중단 모의 경보",
         "recovery": "감사 로그 수집 재개와 중단 구간 복구",
+        "revocation": "팀 초대 취소와 부여 권한 회수",
         "ai": "AI 견적서 요약과 외부 발송 승인",
         "project": "프로젝트 기능별 검사 범위와 누락 자료",
         "apps": "여러 앱의 검사 범위와 조치 우선순위",
