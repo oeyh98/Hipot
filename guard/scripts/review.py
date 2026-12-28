@@ -24,7 +24,7 @@ from guard_apps import AppsReview, STATES, WEB, assess_apps, review_features  # 
 from guard_ci import AccountGate, account_gate  # noqa: E402
 from guard_documents import DocumentReview  # noqa: E402
 from guard_exports import result_rows as export_rows  # noqa: E402
-from guard_evidence import FeatureReview, OUTCOMES  # noqa: E402
+from guard_evidence import FeatureReview, OUTCOMES, VOLUME_CONTROLS  # noqa: E402
 from guard_followup import Followup, assess_followup, previous_secrets, read_incidents  # noqa: E402
 from guard_gitleaks import read_scans  # noqa: E402
 from guard_history import EVENTS, NOTE, VERSION, History, Tracker, read_previous, read_scope  # noqa: E402
@@ -35,6 +35,7 @@ from guard_project import LABELS, ProjectPlan, read_inventory  # noqa: E402
 from guard_revocation import result_rows as revocation_rows  # noqa: E402
 from guard_scope import Scope, compare_scope  # noqa: E402
 from guard_sessions import result_rows as session_rows  # noqa: E402
+from guard_volume import result_rows as volume_rows  # noqa: E402
 from guard_web import read_web  # noqa: E402
 
 SOURCES = {"external.json": "외부 감사", "internal.json": "내부 리뷰", "findings.json": "Cloudflare"}
@@ -593,7 +594,9 @@ def evidence_html(title, caption, observations):
     rows = []
     for key, code, label, status, notes in observations:
         tone, badge = badges[status]
-        if status == "verified" and key:
+        if status == "verified" and key in VOLUME_CONTROLS:
+            badge = "오경보 없음"
+        elif status == "verified" and key:
             badge = {"collection": "수집 재개", "backfill": "잔여 없음"}.get(key, "기한 내 수신")
         rows.append(
             f'<li class="drill area {tone}"><span><small>{code}</small> {label}</span>'
@@ -618,18 +621,13 @@ def html_report(report, lines, demo):
             continue
         record = section.records[section.evidence - 1]
         if section is report.volume:
+            caption = "경보와 수신 시간은 누적 조회량이 기준을 처음 넘은 시점부터 계산합니다."
+            if "controls" in record:
+                caption = "기준 초과 시험은 최초 초과 시점부터, 오탐 대조 시험은 각 시험 시작부터 시간을 표시합니다."
             evidence += evidence_html(
                 "개인정보 대량 조회 경보",
-                "경보와 수신 시간은 누적 조회량이 기준을 처음 넘은 시점부터 계산합니다.",
-                [
-                    (
-                        "volume_alert",
-                        "05",
-                        "대량 조회 경보",
-                        section.status,
-                        record["notes"]["volume_alert"],
-                    )
-                ],
+                caption,
+                volume_rows(record),
             )
         elif section is report.exports:
             evidence += evidence_html(
@@ -934,6 +932,7 @@ def main():
         "admin": "관리자 인증 정책과 필수 조건별 권한 차단",
         "exports": "개인정보 내보내기 권한과 한도",
         "volume": "개인정보 대량 조회 경보와 담당자 수신",
+        "noise": "대량 조회 경보의 정상 조회·고객사별·사용자별 오탐 검증",
         "ai": "AI 견적서 요약과 외부 발송 승인",
         "project": "프로젝트 기능별 검사 범위와 누락 자료",
         "apps": "여러 앱의 검사 범위와 조치 우선순위",

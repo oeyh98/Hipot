@@ -33,8 +33,14 @@ EXPORT_AREAS = {
     "export_denial": "권한 없음·한도 초과 시 차단",
 }
 VOLUME_AREAS = {"volume_alert": "대량 조회 경보"}
+VOLUME_CONTROLS = {
+    "at_limit": "기준과 같은 조회량",
+    "mixed_tenants": "서로 다른 고객사의 조회",
+    "mixed_users": "같은 고객사의 다른 사용자 조회",
+}
 AREA_LABELS = {
     **VOLUME_AREAS,
+    **VOLUME_CONTROLS,
     **EXPORT_AREAS,
     **ADMIN_AREAS,
     **SESSION_AREAS,

@@ -84,6 +84,27 @@ class ParallelTests(unittest.TestCase):
             ),
         )
 
+    def test_noise_shares_the_positive_drill_job_but_preserves_each_outcome(self):
+        self.load("noise")
+        report = self.cli(2)
+        self.assertEqual(report["incomplete"], ["volume"])
+        self.assertEqual(report["decision"], "action")
+        checks = report["checks"]
+        self.assertEqual(list(checks), ["volume"])
+        volume = checks["volume"]
+        self.assertEqual(
+            volume["areas"],
+            dict(
+                volume_alert="verified", at_limit="verified", mixed_tenants="fix", mixed_users="missing"
+            ),
+        )
+        self.assertEqual(volume["controls"]["at_limit"]["observe_until"], 50)
+        self.assertIn("오경보 확인 · 경보 발생 24초", self.cli(2, text=True))
+        data = samples("noise")["volume-checks.json"]
+        data["results"][0]["controls"]["mixed_users"]["delivery"]["seconds"] = 50
+        self.write("volume-checks.json", data)
+        self.assertFalse(self.cli(1)["incomplete"])
+
     def test_volume_uses_a_separate_job_and_counts_elapsed_from_the_crossing(self):
         self.load("volume")
         self.assertEqual(self.cli(0, "--preview")["checks"]["volume"]["status"], "planned")

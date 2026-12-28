@@ -155,18 +155,25 @@ def compare_drill(area, key, expected, drill, ids, receipts):
     return compare_timing(area, expected, drill, receipts)
 
 
+def timing_conflict(area, alarm, delivery):
+    if not alarm or not delivery or delivery["status"] != "received":
+        return False
+    if delivery["seconds"] < alarm["seconds"] or (
+        alarm["status"] == "absent" and delivery["seconds"] == alarm["seconds"]
+    ):
+        area.issue("conflict", "경보 발생과 수신 시간 순서 충돌")
+        return True
+    return False
+
+
 def compare_timing(area, expected, drill, receipts, *, start=0):
     """Measure alarm and delivery from the same event origin, in elapsed seconds."""
     deadline = expected["max_seconds"]
     alarm = measure(area, "alarm", expected, drill.get("alarm", {}), receipts, start)
     delivery = measure(area, "delivery", expected, drill.get("delivery", {}), receipts, start)
     result = {"max_seconds": deadline, "alarm": alarm, "delivery": delivery}
-    if delivery and delivery["status"] == "received" and alarm:
-        if delivery["seconds"] < alarm["seconds"] or (
-            alarm["status"] == "absent" and delivery["seconds"] == alarm["seconds"]
-        ):
-            area.issue("conflict", "경보 발생과 수신 시간 순서 충돌")
-            return result
+    if timing_conflict(area, alarm, delivery):
+        return result
     area.notes.append(f"기한 {deadline}초")
     for stage, record in (("alarm", alarm), ("delivery", delivery)):
         if not record:

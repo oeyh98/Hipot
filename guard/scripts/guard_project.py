@@ -12,6 +12,7 @@ from guard_evidence import (
     REVOCATION_AREAS,
     SESSION_AREAS,
     VOLUME_AREAS,
+    VOLUME_CONTROLS,
     checks_label,
 )
 from guard_inputs import choice, identifier, positive_number, require
@@ -292,6 +293,12 @@ def plan_project(inventory, policies, checks, reports, deployment, coverage, key
         return Task(key, status, note)
 
     alerts = reports.get("alerts")
+    volume = reports.get("volume")
+    volume_areas = VOLUME_AREAS
+    if volume and (
+        "controls" in (policies["volume"] or {}) or any("controls" in row for row in volume.records)
+    ):
+        volume_areas = {**VOLUME_AREAS, **VOLUME_CONTROLS}
     drills = {number: (key, label) for key, (number, label) in ALERT_AREAS.items()}
     areas = {}
     for number, (name, parts) in AREAS.items():
@@ -301,7 +308,7 @@ def plan_project(inventory, policies, checks, reports, deployment, coverage, key
             ("02", "sessions", SESSION_AREAS),
             ("03", "revocation", REVOCATION_AREAS),
             ("05", "exports", EXPORT_AREAS),
-            ("05", "volume", VOLUME_AREAS),
+            ("05", "volume", volume_areas),
         ):
             if number == code and reports.get(section):
                 for key, label in labels.items():

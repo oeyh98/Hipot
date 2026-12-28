@@ -103,6 +103,53 @@ class HistoryTests(unittest.TestCase):
                     self.assertIn(f"{label} {n}건", content)
         return ledger
 
+    def test_noise_resolution_requires_the_same_load_and_new_observation(self):
+        files = samples("noise")
+        policy = files["volume-policy.json"]
+        row = files["volume-checks.json"]["results"][0]
+        previous = self.review(files)
+        trial = row["controls"]["mixed_tenants"]
+        trial["alarm"].update(status="absent", seconds=50)
+        trial["delivery"].update(status="absent", seconds=50)
+        trial["delivery"].pop("receipt")
+        self.assertEqual(changes(self.review(files, previous), "pending")[0]["reason"], "run")
+        policy["run"] = row["run"] = "again"
+        self.assertEqual(changes(self.review(files, previous), "pending")[0]["reason"], "drill")
+        for item in (
+            policy["controls"]["mixed_tenants"],
+            trial["event"],
+            trial["alarm"],
+            trial["delivery"],
+        ):
+            item["id"] += 10
+        self.assertEqual(changes(self.review(files, previous), "pending")[0]["reason"], "drill")
+        trial["observation"] += 100
+        requests = trial["event"]["requests"]
+        requests[0]["rows"] -= 1
+        changed = self.review(files, previous)
+        self.assertEqual(changes(changed, "pending")[0]["topic"], "volume.mixed_tenants")
+        self.assertFalse(changes(changed, "resolved"))
+        requests[0]["rows"] += 1
+        requests.reverse()
+        row["delivery"]["seconds"] = 51
+        self.assertFalse(changes(self.review(files, previous), "resolved"))
+        row["delivery"]["seconds"] = 50
+        fixed = self.review(files, previous)
+        self.assertEqual([x["topic"] for x in changes(fixed, "resolved")], ["volume.mixed_tenants"])
+        policy["run"] = row["run"] = "later"
+        for item in (
+            policy["controls"]["mixed_tenants"],
+            trial["event"],
+            trial["alarm"],
+            trial["delivery"],
+        ):
+            item["id"] += 1
+        trial["observation"] += 1
+        trial["alarm"].update(status="raised", seconds=40)
+        self.assertEqual(
+            changes(self.review(files, fixed), "reopened")[0]["topic"], "volume.mixed_tenants"
+        )
+
     def test_volume_requires_fresh_run_event_and_delivery_for_the_same_policy(self):
         files = samples("volume")
         policy = files["volume-policy.json"]

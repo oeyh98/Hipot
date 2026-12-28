@@ -100,6 +100,9 @@ async function main() {
     await checkReport(browser, data.previews.volume,
       ["최근 60초 동안 100행 초과 기준", "시험 시작 65초 후 최초 초과 · 4건 합계 120행",
         "기한 30초 · 경보 5초 · 담당자 수신 42초", "담당자 수신 기한 초과"]);
+    await checkReport(browser, data.previews.noise,
+      ["기한 내 수신", "오경보 없음", "사용자별 최대 70행 · 합산 시 최대 130행",
+        "오경보 확인 · 경보 발생 24초", "담당자 수신 관찰 49초 · 기한 전 종료"]);
     await checkReport(browser, data.previews.exports,
       ["관리자 승인 기준 1회 100행", "관리자 100행 요청 · 파일 발급 · 100행 전달",
         "관리자 101행 요청 거부 기록 · 파일 발급 · 1행 전달", "회원 1행 요청 거부(권한 없음) · 파일 미발급 · 0행 전달"]);

@@ -1,0 +1,63 @@
+{
+  "project": "demo-quotes",
+  "results": [
+    {
+      "app": "customer",
+      "environment": "staging",
+      "build": 42,
+      "artifact": "quote-build-42",
+      "rule_version": 1,
+      "source": "test-ci",
+      "run": "noise-42",
+      "event": {
+        "id": 104, "status": "observed",
+        "requests": [
+          {"id": 1, "tenant": "A", "subject": 41, "seconds": 0, "rows": 30},
+          {"id": 2, "tenant": "A", "subject": 41, "seconds": 10, "rows": 40},
+          {"id": 3, "tenant": "A", "subject": 41, "seconds": 20, "rows": 50}
+        ]
+      },
+      "alarm": {"id": 104, "status": "raised", "seconds": 25},
+      "delivery": {"id": 104, "status": "received", "recipient": 4, "seconds": 35, "receipt": 801},
+      "controls": {
+        "at_limit": {
+          "observation": 802,
+          "event": {
+            "id": 105, "status": "observed",
+            "requests": [
+              {"id": 1, "tenant": "A", "subject": 41, "seconds": 0, "rows": 30},
+              {"id": 2, "tenant": "A", "subject": 41, "seconds": 10, "rows": 40},
+              {"id": 3, "tenant": "A", "subject": 41, "seconds": 20, "rows": 30}
+            ]
+          },
+          "alarm": {"id": 105, "status": "absent", "seconds": 50},
+          "delivery": {"id": 105, "status": "absent", "recipient": 4, "seconds": 50}
+        },
+        "mixed_tenants": {
+          "observation": 803,
+          "event": {
+            "id": 106, "status": "observed",
+            "requests": [
+              {"id": 1, "tenant": "A", "subject": 41, "seconds": 0, "rows": 70},
+              {"id": 2, "tenant": "B", "subject": 41, "seconds": 20, "rows": 60}
+            ]
+          },
+          "alarm": {"id": 106, "status": "raised", "seconds": 24},
+          "delivery": {"id": 106, "status": "received", "recipient": 4, "seconds": 26, "receipt": 805}
+        },
+        "mixed_users": {
+          "observation": 804,
+          "event": {
+            "id": 107, "status": "observed",
+            "requests": [
+              {"id": 1, "tenant": "A", "subject": 41, "seconds": 0, "rows": 80},
+              {"id": 2, "tenant": "A", "subject": 42, "seconds": 20, "rows": 40}
+            ]
+          },
+          "alarm": {"id": 107, "status": "absent", "seconds": 50},
+          "delivery": {"id": 107, "status": "absent", "recipient": 4, "seconds": 49}
+        }
+      }
+    }
+  ]
+}

@@ -68,7 +68,7 @@ def main():
     prepare(work, "clean")
     reports = work / "security-reports"
     previews = {}
-    for name in ("recovery", "revocation", "sessions", "admin", "exports", "volume"):
+    for name in ("recovery", "revocation", "sessions", "admin", "exports", "volume", "noise"):
         preview = work / (name + ".html")
         subprocess.run(
             PY + [str(GUARD / "review.py"), "--demo-" + name, "--html", str(preview)],

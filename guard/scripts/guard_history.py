@@ -15,6 +15,7 @@ from guard_evidence import (
     REVOCATION_AREAS,
     SESSION_AREAS,
     VOLUME_AREAS,
+    VOLUME_CONTROLS,
 )
 from guard_inputs import identifier, load, parse_json, positive_number, read_bytes, require
 from guard_scope import APPS, ENVIRONMENTS
@@ -36,6 +37,7 @@ EVENTS = {
 }
 TOPICS = {
     **{f"volume.{key}": label for key, label in VOLUME_AREAS.items()},
+    **{f"volume.{key}": label for key, label in VOLUME_CONTROLS.items()},
     **{f"exports.{key}": label for key, label in EXPORT_AREAS.items()},
     **{f"admin.{key}": label for key, label in ADMIN_AREAS.items()},
     **{f"sessions.{key}": label for key, label in SESSION_AREAS.items()},
@@ -73,7 +75,7 @@ REASONS = {
     "older": "이전보다 낮은 빌드 번호",
     "artifact": "같은 빌드 번호에 서로 다른 산출물",
     "run": "판정 변경에 필요한 새 실행 증빙 없음",
-    "drill": "이전 모의 사건 또는 수신 증빙 번호 재사용",
+    "drill": "이전 모의 사건 또는 수신·관찰 증빙 번호 재사용",
     "recovery": "같은 중단 구간의 새 복구 증빙 필요",
     "revocation": "같은 초대 사건의 새 회수·정상 접근 증빙 필요",
     "sessions": "같은 기기와 세션 목록의 새 시험 증빙 필요",
@@ -344,6 +346,15 @@ def transition(old, current, *, baseline=False):
 
 def alert_evidence(policy, row, part):
     """Identify the approved scope separately from the evidence for a particular run."""
+    if part in VOLUME_CONTROLS:
+        setup = {**policy["case"], **policy["controls"][part]}
+        event = setup.pop("id")
+        drill = row["controls"][part]
+        # Reordering a drill is harmless. A lighter workload cannot resolve a prior false alarm.
+        setup["profile"] = sorted(
+            (r["tenant"], r["subject"], r["seconds"], r["rows"]) for r in drill["event"]["requests"]
+        )
+        return setup, event, drill.get("observation")
     if part in VOLUME_AREAS:
         setup = dict(policy["case"])
         event = setup.pop("id")

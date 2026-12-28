@@ -250,6 +250,8 @@ def submitted(fd, names, deployment, inventory, name):
         if name == "volume":
             data["window"] = row["window"]
             data["timing"] = row["timing"]
+            if "controls" in row:
+                data["controls"] = row["controls"]
         if name == "admin":
             data["blocked"] = row["blocked"]
     if inventory and not decision:
