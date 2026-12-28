@@ -11,6 +11,7 @@ from guard_evidence import (
     ADMIN_AREAS,
     ALERT_AREAS,
     EXPORT_AREAS,
+    PURPOSE_AREAS,
     RECOVERY_AREAS,
     REVOCATION_AREAS,
     SESSION_AREAS,
@@ -25,6 +26,7 @@ DRILLS = ("alerts", "volume")
 DRILL_PREFIXES = tuple(name + "." for name in DRILLS)
 SINGLE_RECEIPT = ("sessions", "admin", "exports")
 RECEIPT_PREFIXES = tuple(name + "." for name in SINGLE_RECEIPT)
+PURPOSE_TOPICS = {f"document.{key}": label for key, label in PURPOSE_AREAS.items()}
 RECOVERY_TOPICS = {f"alerts.{key}": label for key, label in RECOVERY_AREAS.items()}
 PREVIOUS = "previous-ledger.json"
 SCOPE = "history-scope.json"
@@ -36,6 +38,7 @@ EVENTS = {
     "resolved": "해결",
 }
 TOPICS = {
+    **PURPOSE_TOPICS,
     **{f"volume.{key}": label for key, label in VOLUME_AREAS.items()},
     **{f"volume.{key}": label for key, label in VOLUME_CONTROLS.items()},
     **{f"exports.{key}": label for key, label in EXPORT_AREAS.items()},
@@ -83,6 +86,7 @@ REASONS = {
     "admin": "같은 관리자와 인증 요건의 새 시험 증빙 필요",
     "exports": "같은 사용자와 역할별 내보내기 한도의 새 시험 증빙 필요",
     "exposure": "같은 노출 사건에 대한 새 재검사 증빙 필요",
+    "purposes": "같은 경로의 필드 사용 목적에 대한 새 검토 증빙 필요",
     "review": "재검증 결과와 독립 확인 기록 대조 필요",
 }
 INVALID = "이전 원장의 history 형식과 중복 항목을 확인하세요."
@@ -133,7 +137,9 @@ def read_previous(directory, path):
         drill = row["topic"].startswith(DRILL_PREFIXES)
         revocation = row["topic"].startswith("revocation.")
         single_receipt = (
-            row["topic"].startswith(RECEIPT_PREFIXES) or row["topic"] == "document.field_recheck"
+            row["topic"].startswith(RECEIPT_PREFIXES)
+            or row["topic"] == "document.field_recheck"
+            or row["topic"] in PURPOSE_TOPICS
         )
         require(
             row.keys()
@@ -318,7 +324,10 @@ def transition(old, current, *, baseline=False):
             return pending("artifact")
     if was_open != is_open and (not current["run"] or old["run"] == current["run"]):
         return pending("run")
-    if was_open != is_open and current["topic"] == "document.field_recheck":
+    if was_open != is_open and current["topic"] in PURPOSE_TOPICS:
+        if old["receipt_ref"] == current["receipt_ref"]:
+            return pending("purposes")
+    elif was_open != is_open and current["topic"] == "document.field_recheck":
         if old["receipt_ref"] == current["receipt_ref"]:
             return pending("exposure")
     elif was_open != is_open and current["topic"].startswith(RECEIPT_PREFIXES):
@@ -525,6 +534,11 @@ class Tracker:
                     status == "verified" and inventory and inventory["features"].get(feature) != "used"
                 ):
                     return
+                if name == "document" and part in PURPOSE_AREAS:
+                    if status not in ("fix", "verified"):
+                        return
+                    # Retain the approved inventory even after a field leaves the current allowlist.
+                    setup = policy["purposes"][part.split("_", 1)[1]]
                 if name == "document" and "exposure" in record:
                     if part == "affected":
                         # A count is supporting evidence, not an issue to close.
@@ -541,6 +555,9 @@ class Tracker:
                     slot=slot,
                     identity=(question, setup),
                 )
+                if observation and name == "document" and part in PURPOSE_AREAS:
+                    receipt = checks[name]["results"][report.evidence - 1]["purposes"]["receipt"]
+                    observation["receipt_ref"] = token(observation["id"], receipt)
                 if observation and name in DRILLS:
                     observation["event_ref"] = token(observation["id"], "event", event)
                     observation["receipt_ref"] = (

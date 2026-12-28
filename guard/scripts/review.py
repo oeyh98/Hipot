@@ -24,6 +24,7 @@ from guard_apps import AppsReview, STATES, WEB, assess_apps, review_features  # 
 from guard_ci import AccountGate, account_gate  # noqa: E402
 from guard_documents import DocumentReview  # noqa: E402
 import guard_exposure  # noqa: E402
+import guard_purposes  # noqa: E402
 from guard_exports import result_rows as export_rows  # noqa: E402
 from guard_evidence import FeatureReview, OUTCOMES, VOLUME_CONTROLS  # noqa: E402
 from guard_followup import Followup, assess_followup, previous_secrets, read_incidents  # noqa: E402
@@ -612,8 +613,17 @@ def html_report(report, lines, demo):
     evidence = ""
     if report.documents and report.documents.evidence:
         record = report.documents.records[report.documents.evidence - 1]
+        if "purposes" in record:
+            evidence += evidence_html(
+                "필드 사용 목적과 승인 근거",
+                "경로별 허용 목록의 순번을 표시합니다. 목록에서 빠진 재검사 대상은 뒤에 이어집니다.",
+                guard_purposes.result_rows(record),
+            )
+            shown = guard_purposes.details(record)
+            details = [line for line in details if line not in shown]
+            records = [line for line in records if line not in shown]
         if "exposure" in record:
-            evidence = evidence_html(
+            evidence += evidence_html(
                 "개인정보 노출 후 복구",
                 "경로별 인원은 겹칠 수 있습니다. 전체 인원은 제출된 중복 제거 집계로 확인합니다.",
                 guard_exposure.result_rows(record),
@@ -933,6 +943,7 @@ def main():
         "fix": "수정 배포와 기존 사고 조치",
         "impact": "공유 키의 영향 범위와 담당자별 조치",
         "document": "견적서 조회와 전달 필드",
+        "purposes": "화면·API 응답·분석 이벤트별 필드 사용 목적과 승인 근거",
         "exposure": "개인정보 노출 기간과 경로별 영향 집계 및 수정본 재검사",
         "accounts": "회원 가입·로그인과 고객사 관리자 격리",
         "invite": "팀 초대 거절 뒤 저장과 승인 뒤 복수 생성",

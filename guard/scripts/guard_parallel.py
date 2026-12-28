@@ -243,6 +243,8 @@ def submitted(fd, names, deployment, inventory, name):
             data["recovery"] = row["recovery"]
         if "exposure" in row:
             data["exposure"] = row["exposure"]
+        if "purposes" in row:
+            data["purposes"] = row["purposes"]
         if name == "revocation":
             data["grant_counts"] = row["grant_counts"]
         if name == "sessions":
@@ -350,6 +352,7 @@ def run(scan, *, preview=False, root=Path(".")):
         name
         for name, row in checks.items()
         if row["status"] not in ("verified", "excluded", "complete", "planned", "fix", "restore")
+        or any(info["incomplete"] for info in row.get("purposes", {}).values())
         or any(
             value not in ("verified", "excluded", "fix", "restore")
             for value in row.get("areas", {}).values()
@@ -427,6 +430,8 @@ def summary(report, source_summary):
         if "exposure" in row:
             for notes in row["exposure"]["notes"].values():
                 yield "  " + " · ".join(notes)
+        for part, info in row.get("purposes", {}).items():
+            yield "  " + " · ".join([AREA_LABELS[part], *info["notes"]])
         if row.get("grant_counts"):
             counts = row["grant_counts"]
             yield f"  회수 확인 {counts['revoked']}건 · 잔존 확인 {counts['remaining']}건 · 미확인 {counts['unknown']}건"

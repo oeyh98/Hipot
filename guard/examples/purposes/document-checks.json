@@ -1,0 +1,44 @@
+{
+  "project": "demo-quotes",
+  "results": [
+    {
+      "app": "customer",
+      "environment": "staging",
+      "build": 42,
+      "artifact": "quote-build-42",
+      "rule_version": 1,
+      "source": "test-ci",
+      "run": "purposes-42",
+      "checks": {
+        "active": "pass", "anonymous": "pass", "expired": "pass",
+        "revoked": "pass", "isolated": "pass", "authorized": "pass"
+      },
+      "observed": {
+        "screen": ["quote_id", "company", "amount"],
+        "api": ["quote_id", "company", "amount", "email"],
+        "analytics": ["event", "email"]
+      },
+      "purposes": {
+        "receipt": 902,
+        "channels": {
+          "screen": {
+            "quote_id": {"purpose": "display", "approval": 301, "decision": "approved", "necessity": "required"},
+            "company": {"purpose": "display", "approval": 302, "decision": "approved", "necessity": "required"},
+            "amount": {"purpose": "display", "approval": 303, "decision": "approved", "necessity": "required"}
+          },
+          "api": {
+            "quote_id": {"purpose": "display", "approval": 304, "decision": "approved", "necessity": "required"},
+            "company": {"purpose": "display", "approval": 305, "decision": "approved", "necessity": "required"},
+            "amount": {"purpose": "calculation", "approval": 306, "decision": "approved", "necessity": "required"},
+            "email": {"purpose": "contact", "decision": "approved", "necessity": "required"}
+          },
+          "analytics": {
+            "event": {"purpose": "measurement", "approval": 308, "decision": "approved", "necessity": "required"},
+            "email": {"purpose": "measurement", "approval": 309, "decision": "approved", "necessity": "required"},
+            "phone": {"purpose": "contact", "approval": 310, "decision": "approved", "necessity": "unneeded"}
+          }
+        }
+      }
+    }
+  ]
+}

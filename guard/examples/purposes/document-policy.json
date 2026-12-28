@@ -1,0 +1,34 @@
+{
+  "project": "demo-quotes",
+  "app": "customer",
+  "environment": "staging",
+  "build": 42,
+  "artifact": "quote-build-42",
+  "rule_version": 1,
+  "source": "test-ci",
+  "run": "purposes-42",
+  "question": {"id": 17, "version": 4},
+  "allowed": {
+    "screen": ["quote_id", "company", "amount"],
+    "api": ["quote_id", "company", "amount", "email"],
+    "analytics": ["event", "email", "phone"]
+  },
+  "purposes": {
+    "screen": {
+      "quote_id": {"purpose": "display", "approval": 301},
+      "company": {"purpose": "display", "approval": 302},
+      "amount": {"purpose": "display", "approval": 303}
+    },
+    "api": {
+      "quote_id": {"purpose": "display", "approval": 304},
+      "company": {"purpose": "display", "approval": 305},
+      "amount": {"purpose": "calculation", "approval": 306},
+      "email": {"purpose": "contact", "approval": 307}
+    },
+    "analytics": {
+      "event": {"purpose": "measurement", "approval": 308},
+      "email": {"purpose": "contact", "approval": 309},
+      "phone": {"purpose": "contact", "approval": 310}
+    }
+  }
+}

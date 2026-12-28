@@ -79,6 +79,17 @@ class AppsTests(unittest.TestCase):
                             self.assertIn(line, text)
             return apps, ledger, result.stdout
 
+    def test_purposes_are_scoped_per_app(self):
+        files = samples("purposes")
+        for entry in (files["document-policy.json"], files["document-checks.json"]["results"][0]):
+            entry.update(environment="production", artifact="customer-42")
+        self.files.update({"apps/10/" + name: value for name, value in files.items()})
+        apps, _, out = self.review()
+        self.assertEqual(out.count("불필요한 필드 허용 · 이번 응답 미포함"), 1)
+        for app in apps["targets"]:
+            for row in app["reports"].get("document", {}).get("records", []):
+                self.assertEqual("purposes" in row, app["folder"] == 10)
+
     def test_exposure_counts_only_appear_in_the_app_with_the_incident(self):
         files = samples("exposure")
         for entry in (files["document-policy.json"], files["document-checks.json"]["results"][0]):

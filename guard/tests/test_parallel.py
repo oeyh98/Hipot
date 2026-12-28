@@ -84,6 +84,24 @@ class ParallelTests(unittest.TestCase):
             ),
         )
 
+    def test_purposes_share_document_job_and_keep_partial_results(self):
+        self.load("purposes")
+        report = self.cli(2)
+        self.assertEqual(report["decision"], "action")
+        self.assertEqual(report["incomplete"], ["document"])
+        areas = report["checks"]["document"]["areas"]
+        self.assertEqual(areas["data"], "verified")
+        self.assertEqual(areas["purpose_analytics"], "fix")
+        self.assertIn("불필요한 필드 허용 · 이번 응답 미포함", self.cli(2, text=True))
+        data = samples("purposes")["document-checks.json"]
+        channels = data["results"][0]["purposes"]["channels"]
+        channels["api"]["email"]["approval"] = 307
+        self.write("document-checks.json", data)
+        self.assertFalse(self.cli(1)["incomplete"])
+        channels["analytics"]["event"].pop("decision")
+        self.write("document-checks.json", data)
+        self.assertEqual(self.cli(2)["incomplete"], ["document"])
+
     def test_exposure_retains_impact_and_recheck_as_independent_document_results(self):
         self.load("exposure")
         report = self.cli(1)

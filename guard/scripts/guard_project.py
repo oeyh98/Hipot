@@ -8,6 +8,7 @@ from guard_evidence import (
     ADMIN_AREAS,
     ALERT_AREAS,
     EXPORT_AREAS,
+    PURPOSE_AREAS,
     RECOVERY_AREAS,
     REVOCATION_AREAS,
     SESSION_AREAS,
@@ -294,6 +295,10 @@ def plan_project(inventory, policies, checks, reports, deployment, coverage, key
 
     alerts = reports.get("alerts")
     documents = reports.get("document")
+    purposes = documents and (
+        "purposes" in (policies["document"] or {})
+        or any("purposes" in row for row in documents.records)
+    )
     exposure = documents and (
         "exposure" in (policies["document"] or {})
         or any("exposure" in row for row in documents.records)
@@ -311,6 +316,11 @@ def plan_project(inventory, policies, checks, reports, deployment, coverage, key
         for key, part in parts.items():
             current = task(number, key, part)
             tasks.append(current)
+            if purposes and key == "documents" and part == "data":
+                for purpose, label in PURPOSE_AREAS.items():
+                    check = task(number, key, purpose)
+                    check.note = f"{label} · {check.note}"
+                    tasks.append(check)
             if exposure and key == "documents" and part == "data":
                 current.note = "수정본 전달 필드 재검사 · " + current.note
                 impact = task(number, key, "affected")

@@ -38,7 +38,10 @@ VOLUME_CONTROLS = {
     "mixed_tenants": "서로 다른 고객사의 조회",
     "mixed_users": "같은 고객사의 다른 사용자 조회",
 }
+CHANNELS = {"screen": "화면", "api": "API 응답", "analytics": "분석 이벤트"}
+PURPOSE_AREAS = {f"purpose_{key}": f"{label} 필드 사용 목적" for key, label in CHANNELS.items()}
 AREA_LABELS = {
+    **PURPOSE_AREAS,
     **VOLUME_AREAS,
     **VOLUME_CONTROLS,
     **EXPORT_AREAS,

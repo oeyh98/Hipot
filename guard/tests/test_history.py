@@ -103,6 +103,46 @@ class HistoryTests(unittest.TestCase):
                     self.assertIn(f"{label} {n}건", content)
         return ledger
 
+    def test_purposes_recheck_requires_the_original_scope_and_fresh_proof(self):
+        files = samples("purposes")
+        policy = files["document-policy.json"]
+        row = files["document-checks.json"]["results"][0]
+        previous = self.review(files)
+        review = row["purposes"]["channels"]["analytics"]
+        review["email"]["purpose"] = "contact"
+        policy["allowed"]["analytics"].remove("phone")
+        self.assertEqual(changes(self.review(files, previous), "pending")[0]["reason"], "run")
+        policy["run"] = row["run"] = "again"
+        self.assertEqual(changes(self.review(files, previous), "pending")[0]["reason"], "purposes")
+        row["purposes"]["receipt"] += 1
+        changed = deepcopy(files)
+        changed["document-policy.json"]["purposes"]["analytics"].pop("phone")
+        changed["document-checks.json"]["results"][0]["purposes"]["channels"]["analytics"].pop("phone")
+        reduced = self.review(changed, previous)
+        self.assertFalse(changes(reduced, "resolved"))
+        self.assertEqual(changes(reduced, "pending")[0]["topic"], "document.purpose_analytics")
+        policy["allowed"]["analytics"].reverse()
+        fixed = self.review(files, previous)
+        self.assertEqual(
+            [x["topic"] for x in changes(fixed, "resolved")], ["document.purpose_analytics"]
+        )
+        policy["run"] = row["run"] = "later"
+        row["purposes"]["receipt"] += 1
+        policy["allowed"]["analytics"].append("phone")
+        self.assertEqual(
+            changes(self.review(files, fixed), "reopened")[0]["topic"], "document.purpose_analytics"
+        )
+        item = next(
+            x for x in previous["history"]["items"] if x["topic"] == "document.purpose_analytics"
+        )
+        item["receipt_ref"] = PRIVATE
+        self.review(files, previous, code=2)
+
+    def test_purposes_do_not_change_account_ci(self):
+        ledger = self.review({**account(), **samples("purposes")}, flags=("--ci-accounts",))
+        self.assertEqual(ledger["account_gate"]["code"], 0)
+        self.assertEqual(ledger["documents"]["status"], "fix")
+
     def test_exposure_requires_same_incident_scope_new_run_and_receipt(self):
         files = samples("exposure")
         policy = files["document-policy.json"]

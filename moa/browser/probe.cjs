@@ -100,6 +100,9 @@ async function main() {
     await checkReport(browser, data.previews.volume,
       ["최근 60초 동안 100행 초과 기준", "시험 시작 65초 후 최초 초과 · 4건 합계 120행",
         "기한 30초 · 경보 5초 · 담당자 수신 42초", "담당자 수신 기한 초과"]);
+    await checkReport(browser, data.previews.purposes,
+      ["필드 사용 목적과 승인 근거", "이메일 · 승인 번호 미확인 · 전달 확인",
+        "승인 목적 연락 · 검토 목적 이용 분석", "전화번호 · 불필요한 필드 허용 · 이번 응답 미포함"]);
     await checkReport(browser, data.previews.exposure,
       ["과거 영향 대상 집계", "전체 경로 중복 제거 9명", "수정본 전달 필드 재검사",
         "API 응답 · 기존 노출 필드 1개 제거 · 필수 필드 유지", "분석 이벤트 · 기존 노출 필드 1개 잔존"]);

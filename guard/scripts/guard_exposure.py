@@ -3,11 +3,10 @@
 from collections import Counter
 from datetime import date
 
-from guard_evidence import OUTCOMES, Area
+from guard_evidence import CHANNELS, OUTCOMES, Area
 from guard_inputs import identifier, positive_number, require
 from guard_scope import binding_gaps
 
-CHANNELS = {"screen": "화면", "api": "API 응답", "analytics": "분석 이벤트"}
 PARTS = {"affected": "과거 영향 대상 집계", "data": "수정본 전달 필드 재검사"}
 INCIDENT = {"id", "build", "artifact"}
 

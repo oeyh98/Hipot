@@ -4,8 +4,8 @@ from dataclasses import dataclass
 from typing import Optional
 
 import guard_exposure
-from guard_exposure import CHANNELS
-from guard_evidence import STATUS, read_policy, read_results, select_evidence, worst_status
+import guard_purposes
+from guard_evidence import CHANNELS, STATUS, read_policy, read_results, select_evidence, worst_status
 from guard_inputs import identifier, require
 
 RULE = "tenant.document.read"
@@ -164,6 +164,8 @@ class DocumentReview:
                 lines.append(f"05 데이터 노출 · {label} · {detail}")
             if "exposure" in row:
                 lines.extend(guard_exposure.details(row))
+            if "purposes" in row:
+                lines.extend(guard_purposes.details(row))
         lines.append(f"운영 담당자 확인 필요 · {self.operations_question}")
         return lines
 
@@ -171,9 +173,12 @@ class DocumentReview:
 def assess_documents(policy, data, deployment):
     if policy is None and data is None:
         return None
-    read_policy(policy, "document-policy.json", {"allowed", "exposure"})
-    project, rows = read_results(data, "document-checks.json", CHECKS, {"observed", "exposure"})
+    read_policy(policy, "document-policy.json", {"allowed", "exposure", "purposes"})
+    project, rows = read_results(
+        data, "document-checks.json", CHECKS, {"observed", "exposure", "purposes"}
+    )
     exposure, receipts = guard_exposure.prepare(policy, project, rows)
+    purposes, purpose_receipts = guard_purposes.prepare(policy, project, rows)
     fields = (policy or {}).get("allowed", {})
     validate_channels(fields, "document-policy.json allowed")
     allowed = {key: set(values) for key, values in fields.items()}
@@ -190,6 +195,8 @@ def assess_documents(policy, data, deployment):
         result = {"checks": checks, "channels": channels, "areas": areas}
         if exposure:
             guard_exposure.assess(policy, receipts, row, allowed, result)
+        if purposes:
+            guard_purposes.assess(policy or {}, purpose_receipts, row, result, FIELD_LABELS)
         return result, worst_status(areas.values())
 
     status, target, records, evidence, gaps = select_evidence(
@@ -207,6 +214,8 @@ def assess_documents(policy, data, deployment):
         question = dict(question, text=QUESTION)
     selected = records[evidence - 1] if evidence else None
     actions = next_actions(status, selected)
+    if purposes and selected:
+        actions.extend(guard_purposes.finalize(selected))
     if exposure and selected:
         actions.extend(selected["exposure"]["actions"])
         if "affected" in selected.get("conflicts", {}):
@@ -220,8 +229,11 @@ def assess_documents(policy, data, deployment):
             "과거 집계와 수정본을 따로 확인하세요. 실제 피해와 사고 종결은 담당자가 판단합니다."
         )
     report = DocumentReview(status, RULE, VERSION, question, target, records, evidence, gaps, actions)
+    questions = []
+    if purposes:
+        questions.append("기능 담당자가 경로별 사용 목적과 승인 기록, 필드 필요성을 확인했나요?")
     if exposure:
-        report.operations_question = (
-            "원본 집계에서 경로 간 중복을 제거했고 검사한 수정본을 실제로 배포했나요?"
-        )
+        questions.append("원본 집계에서 경로 간 중복을 제거했고 검사한 수정본을 실제로 배포했나요?")
+    if questions:
+        report.operations_question = " ".join(questions)
     return report
