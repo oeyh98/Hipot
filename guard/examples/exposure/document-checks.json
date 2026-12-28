@@ -1,0 +1,40 @@
+{
+  "project": "demo-quotes",
+  "results": [
+    {
+      "app": "customer",
+      "environment": "staging",
+      "build": 42,
+      "artifact": "quote-build-42",
+      "rule_version": 1,
+      "source": "test-ci",
+      "run": "exposure-42",
+      "checks": {
+        "active": "pass", "anonymous": "pass", "expired": "pass",
+        "revoked": "pass", "isolated": "pass", "authorized": "pass"
+      },
+      "observed": {
+        "screen": ["quote_id", "company", "amount"],
+        "api": ["quote_id", "company", "amount", "email"],
+        "analytics": ["event", "email"]
+      },
+      "exposure": {
+        "id": 201,
+        "build": 41,
+        "artifact": "quote-build-41",
+        "receipt": 901,
+        "distinct": 9,
+        "channels": {
+          "api": {
+            "days": {"2026-11-01": 4, "2026-11-02": 3, "2026-11-03": 3},
+            "distinct": 7
+          },
+          "analytics": {
+            "days": {"2026-11-02": 3, "2026-11-03": 2},
+            "distinct": 4
+          }
+        }
+      }
+    }
+  ]
+}

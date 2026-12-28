@@ -84,6 +84,21 @@ class ParallelTests(unittest.TestCase):
             ),
         )
 
+    def test_exposure_retains_impact_and_recheck_as_independent_document_results(self):
+        self.load("exposure")
+        report = self.cli(1)
+        document = report["checks"]["document"]
+        self.assertEqual(document["areas"]["affected"], "verified")
+        self.assertEqual(document["areas"]["data"], "fix")
+        self.assertEqual(document["exposure"]["distinct"], 9)
+        self.assertIn("전체 경로 중복 제거 9명", self.cli(1, text=True))
+        data = samples("exposure")["document-checks.json"]
+        data["results"][0]["exposure"].pop("distinct")
+        self.write("document-checks.json", data)
+        partial = self.cli(2)
+        self.assertEqual(partial["decision"], "action")
+        self.assertEqual(partial["incomplete"], ["document"])
+
     def test_noise_shares_the_positive_drill_job_but_preserves_each_outcome(self):
         self.load("noise")
         report = self.cli(2)

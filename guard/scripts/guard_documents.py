@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 from typing import Optional
 
+import guard_exposure
+from guard_exposure import CHANNELS
 from guard_evidence import STATUS, read_policy, read_results, select_evidence, worst_status
 from guard_inputs import identifier, require
 
@@ -29,7 +31,6 @@ REPAIRS = {
     "revoked": "계정 회수 시 기존 세션의 조회 권한도 회수하세요.",
     "isolated": "서버에서 사용자의 소속 고객사와 견적서 소유 고객사를 대조하세요.",
 }
-CHANNELS = {"screen": "화면", "api": "API 응답", "analytics": "분석 이벤트"}
 FIELD_LABELS = {
     "quote_id": "견적서 번호",
     "amount": "금액",
@@ -161,6 +162,8 @@ class DocumentReview:
                 else:
                     detail = f"전달 필드 {result['observed']}개 · 허용 범위 내"
                 lines.append(f"05 데이터 노출 · {label} · {detail}")
+            if "exposure" in row:
+                lines.extend(guard_exposure.details(row))
         lines.append(f"운영 담당자 확인 필요 · {self.operations_question}")
         return lines
 
@@ -168,8 +171,9 @@ class DocumentReview:
 def assess_documents(policy, data, deployment):
     if policy is None and data is None:
         return None
-    read_policy(policy, "document-policy.json", {"allowed"})
-    project, rows = read_results(data, "document-checks.json", CHECKS, {"observed"})
+    read_policy(policy, "document-policy.json", {"allowed", "exposure"})
+    project, rows = read_results(data, "document-checks.json", CHECKS, {"observed", "exposure"})
+    exposure, receipts = guard_exposure.prepare(policy, project, rows)
     fields = (policy or {}).get("allowed", {})
     validate_channels(fields, "document-policy.json allowed")
     allowed = {key: set(values) for key, values in fields.items()}
@@ -183,13 +187,41 @@ def assess_documents(policy, data, deployment):
             area: verdict({key: checks[key] for key in fields}) for area, (_, fields) in AREAS.items()
         }
         areas["data"] = verdict({key: item["status"] for key, item in channels.items()})
-        return {"checks": checks, "channels": channels, "areas": areas}, worst_status(areas.values())
+        result = {"checks": checks, "channels": channels, "areas": areas}
+        if exposure:
+            guard_exposure.assess(policy, receipts, row, allowed, result)
+        return result, worst_status(areas.values())
 
     status, target, records, evidence, gaps = select_evidence(
-        policy, project, rows, deployment, "document-policy.json", VERSION, evaluate
+        policy,
+        project,
+        rows,
+        deployment,
+        "document-policy.json",
+        VERSION,
+        evaluate,
+        disputes=guard_exposure.disputes if exposure else None,
     )
     question = (policy or {}).get("question")
     if question:
         question = dict(question, text=QUESTION)
-    actions = next_actions(status, records[evidence - 1] if evidence else None)
-    return DocumentReview(status, RULE, VERSION, question, target, records, evidence, gaps, actions)
+    selected = records[evidence - 1] if evidence else None
+    actions = next_actions(status, selected)
+    if exposure and selected:
+        actions.extend(selected["exposure"]["actions"])
+        if "affected" in selected.get("conflicts", {}):
+            selected["exposure"]["distinct"] = None
+            selected["exposure"]["notes"]["affected"] = [
+                "다른 실행의 집계와 충돌해 전체 영향 인원 미확인"
+            ]
+        if "data" in selected.get("conflicts", {}):
+            selected["exposure"]["notes"]["data"].append("다른 실행의 기록과 충돌해 확인 보류")
+        actions.append(
+            "과거 집계와 수정본을 따로 확인하세요. 실제 피해와 사고 종결은 담당자가 판단합니다."
+        )
+    report = DocumentReview(status, RULE, VERSION, question, target, records, evidence, gaps, actions)
+    if exposure:
+        report.operations_question = (
+            "원본 집계에서 경로 간 중복을 제거했고 검사한 수정본을 실제로 배포했나요?"
+        )
+    return report

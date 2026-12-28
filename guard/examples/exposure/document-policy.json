@@ -1,0 +1,31 @@
+{
+  "project": "demo-quotes",
+  "app": "customer",
+  "environment": "staging",
+  "build": 42,
+  "artifact": "quote-build-42",
+  "rule_version": 1,
+  "source": "test-ci",
+  "run": "exposure-42",
+  "question": {"id": 17, "version": 3},
+  "allowed": {
+    "screen": ["quote_id", "company", "amount"],
+    "api": ["quote_id", "company", "amount", "email"],
+    "analytics": ["event"]
+  },
+  "exposure": {
+    "id": 201,
+    "build": 41,
+    "artifact": "quote-build-41",
+    "channels": {
+      "api": {
+        "start": "2026-11-01", "end": "2026-11-03",
+        "fields": ["phone"], "required": ["quote_id", "amount"]
+      },
+      "analytics": {
+        "start": "2026-11-02", "end": "2026-11-03",
+        "fields": ["email"], "required": ["event"]
+      }
+    }
+  }
+}

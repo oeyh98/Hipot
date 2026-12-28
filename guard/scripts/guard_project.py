@@ -293,6 +293,11 @@ def plan_project(inventory, policies, checks, reports, deployment, coverage, key
         return Task(key, status, note)
 
     alerts = reports.get("alerts")
+    documents = reports.get("document")
+    exposure = documents and (
+        "exposure" in (policies["document"] or {})
+        or any("exposure" in row for row in documents.records)
+    )
     volume = reports.get("volume")
     volume_areas = VOLUME_AREAS
     if volume and (
@@ -302,7 +307,15 @@ def plan_project(inventory, policies, checks, reports, deployment, coverage, key
     drills = {number: (key, label) for key, (number, label) in ALERT_AREAS.items()}
     areas = {}
     for number, (name, parts) in AREAS.items():
-        tasks = [task(number, key, part) for key, part in parts.items()]
+        tasks = []
+        for key, part in parts.items():
+            current = task(number, key, part)
+            tasks.append(current)
+            if exposure and key == "documents" and part == "data":
+                current.note = "수정본 전달 필드 재검사 · " + current.note
+                impact = task(number, key, "affected")
+                impact.note = "과거 영향 대상 집계 · " + impact.note
+                tasks.append(impact)
         for code, section, labels in (
             ("02", "admin", ADMIN_AREAS),
             ("02", "sessions", SESSION_AREAS),

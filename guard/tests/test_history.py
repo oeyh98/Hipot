@@ -103,6 +103,64 @@ class HistoryTests(unittest.TestCase):
                     self.assertIn(f"{label} {n}건", content)
         return ledger
 
+    def test_exposure_requires_same_incident_scope_new_run_and_receipt(self):
+        files = samples("exposure")
+        policy = files["document-policy.json"]
+        row = files["document-checks.json"]["results"][0]
+        previous = self.review(files)
+        row["observed"]["analytics"] = ["event"]
+        self.assertEqual(changes(self.review(files, previous), "pending")[0]["reason"], "run")
+        policy["run"] = row["run"] = "again"
+        self.assertEqual(changes(self.review(files, previous), "pending")[0]["reason"], "exposure")
+        row["exposure"]["receipt"] += 1
+        policy["exposure"]["channels"]["api"]["required"].reverse()
+        policy["allowed"]["api"].reverse()
+        for field in ("id", "start", "fields", "required", "allowed"):
+            changed = deepcopy(files)
+            approval = changed["document-policy.json"]
+            evidence = changed["document-checks.json"]["results"][0]["exposure"]
+            api = approval["exposure"]["channels"]["api"]
+            if field == "id":
+                approval["exposure"]["id"] = evidence["id"] = 211
+            elif field == "start":
+                api["start"] = "2026-10-31"
+                evidence["channels"]["api"]["days"][api["start"]] = 0
+            elif field == "fields":
+                api[field] = ["address"]
+            elif field == "required":
+                api[field] = ["amount"]
+            else:
+                approval["allowed"]["screen"].append("email")
+            result = self.review(changed, previous)
+            self.assertEqual(result["documents"]["status"], "verified")
+            self.assertEqual(changes(result, "pending")[0]["topic"], "document.field_recheck")
+            self.assertFalse(changes(result, "resolved"))
+        fixed = self.review(files, previous)
+        self.assertEqual([r["topic"] for r in changes(fixed, "resolved")], ["document.field_recheck"])
+        policy["run"] = row["run"] = "later"
+        row["exposure"]["receipt"] += 1
+        row["observed"]["analytics"].append("email")
+        self.assertEqual(
+            changes(self.review(files, fixed), "reopened")[0]["topic"], "document.field_recheck"
+        )
+
+    def test_exposure_without_counts_still_reports_a_recheck_and_leaves_ci_unchanged(self):
+        files = {**account(), **samples("exposure")}
+        previous = self.review(files, flags=("--ci-accounts",))
+        self.assertEqual(previous["account_gate"]["code"], 0)
+        policy = files["document-policy.json"]
+        row = files["document-checks.json"]["results"][0]
+        row["exposure"].pop("distinct")
+        policy["run"] = row["run"] = "again"
+        row["observed"]["analytics"] = ["event"]
+        row["exposure"]["receipt"] += 1
+        incomplete = self.review(files, previous)
+        self.assertEqual(incomplete["documents"]["status"], "missing")
+        self.assertEqual(changes(incomplete, "resolved")[0]["topic"], "document.field_recheck")
+        entry = next(x for x in previous["history"]["items"] if x["topic"] == "document.field_recheck")
+        entry["receipt_ref"] = PRIVATE
+        self.review(files, previous, code=2)
+
     def test_noise_resolution_requires_the_same_load_and_new_observation(self):
         files = samples("noise")
         policy = files["volume-policy.json"]

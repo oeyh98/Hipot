@@ -241,6 +241,8 @@ def submitted(fd, names, deployment, inventory, name):
             data["access_coverage"] = row["access_coverage"]
         if "recovery" in row:
             data["recovery"] = row["recovery"]
+        if "exposure" in row:
+            data["exposure"] = row["exposure"]
         if name == "revocation":
             data["grant_counts"] = row["grant_counts"]
         if name == "sessions":
@@ -421,6 +423,9 @@ def summary(report, source_summary):
             yield "  " + " · ".join(f"{AREA_LABELS[k]} {STATUS[v]}" for k, v in row["areas"].items())
         if name in ("admin", "exports", "volume"):
             for notes in row.get("notes", {}).values():
+                yield "  " + " · ".join(notes)
+        if "exposure" in row:
+            for notes in row["exposure"]["notes"].values():
                 yield "  " + " · ".join(notes)
         if row.get("grant_counts"):
             counts = row["grant_counts"]

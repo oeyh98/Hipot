@@ -52,6 +52,7 @@ TOPICS = {
     "document.authentication": "견적서 인증·세션",
     "document.isolation": "견적서 고객사 격리",
     "document.data": "견적서 전달 필드",
+    "document.field_recheck": "노출 사건의 수정본 전달 필드 재검사",
     "sharing.input": "공개 입력",
     "sharing.files": "파일 공유",
     "sharing.integration": "외부 연동",
@@ -81,6 +82,7 @@ REASONS = {
     "sessions": "같은 기기와 세션 목록의 새 시험 증빙 필요",
     "admin": "같은 관리자와 인증 요건의 새 시험 증빙 필요",
     "exports": "같은 사용자와 역할별 내보내기 한도의 새 시험 증빙 필요",
+    "exposure": "같은 노출 사건에 대한 새 재검사 증빙 필요",
     "review": "재검증 결과와 독립 확인 기록 대조 필요",
 }
 INVALID = "이전 원장의 history 형식과 중복 항목을 확인하세요."
@@ -130,7 +132,9 @@ def read_previous(directory, path):
         require(isinstance(row, dict) and isinstance(row.get("topic"), str), INVALID)
         drill = row["topic"].startswith(DRILL_PREFIXES)
         revocation = row["topic"].startswith("revocation.")
-        single_receipt = row["topic"].startswith(RECEIPT_PREFIXES)
+        single_receipt = (
+            row["topic"].startswith(RECEIPT_PREFIXES) or row["topic"] == "document.field_recheck"
+        )
         require(
             row.keys()
             == {
@@ -314,7 +318,10 @@ def transition(old, current, *, baseline=False):
             return pending("artifact")
     if was_open != is_open and (not current["run"] or old["run"] == current["run"]):
         return pending("run")
-    if was_open != is_open and current["topic"].startswith(RECEIPT_PREFIXES):
+    if was_open != is_open and current["topic"] == "document.field_recheck":
+        if old["receipt_ref"] == current["receipt_ref"]:
+            return pending("exposure")
+    elif was_open != is_open and current["topic"].startswith(RECEIPT_PREFIXES):
         if old["receipt_ref"] == current["receipt_ref"]:
             return pending(current["topic"].split(".", 1)[0])
     elif was_open != is_open and current["topic"].startswith("revocation."):
@@ -429,6 +436,24 @@ class Tracker:
                 continue
             self.add("web", status, dict(target, project=deployment["project"]), n)
 
+    def field_recheck(self, policy, receipt, status):
+        scope = policy["exposure"]
+        channels = {
+            key: dict(value, fields=sorted(value["fields"]), required=sorted(value["required"]))
+            for key, value in scope["channels"].items()
+        }
+        allowed = {key: sorted(fields) for key, fields in policy.get("allowed", {}).items()}
+        question = policy["question"]
+        observation = self.add(
+            "document.field_recheck",
+            status,
+            policy,
+            question["id"],
+            identity=(question, dict(scope, channels=channels), allowed),
+        )
+        if observation:
+            observation["receipt_ref"] = token(observation["id"], receipt)
+
     def features(self, inventory, policies, checks, reports):
         self.bind((inventory or {}).get("project"))
         for name, policy in policies.items():
@@ -500,6 +525,14 @@ class Tracker:
                     status == "verified" and inventory and inventory["features"].get(feature) != "used"
                 ):
                     return
+                if name == "document" and "exposure" in record:
+                    if part == "affected":
+                        # A count is supporting evidence, not an issue to close.
+                        return
+                    if part == "data" and record["exposure"]["bound"]:
+                        row = checks[name]["results"][report.evidence - 1]
+                        self.field_recheck(policy, row["exposure"]["receipt"], status)
+                        return
                 observation = self.add(
                     f"{name}.{part}",
                     status,

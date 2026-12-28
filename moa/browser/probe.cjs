@@ -100,6 +100,9 @@ async function main() {
     await checkReport(browser, data.previews.volume,
       ["최근 60초 동안 100행 초과 기준", "시험 시작 65초 후 최초 초과 · 4건 합계 120행",
         "기한 30초 · 경보 5초 · 담당자 수신 42초", "담당자 수신 기한 초과"]);
+    await checkReport(browser, data.previews.exposure,
+      ["과거 영향 대상 집계", "전체 경로 중복 제거 9명", "수정본 전달 필드 재검사",
+        "API 응답 · 기존 노출 필드 1개 제거 · 필수 필드 유지", "분석 이벤트 · 기존 노출 필드 1개 잔존"]);
     await checkReport(browser, data.previews.noise,
       ["기한 내 수신", "오경보 없음", "사용자별 최대 70행 · 합산 시 최대 130행",
         "오경보 확인 · 경보 발생 24초", "담당자 수신 관찰 49초 · 기한 전 종료"]);

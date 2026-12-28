@@ -50,6 +50,7 @@ AREA_LABELS = {
     "authentication": "인증·세션",
     "isolation": "고객사 격리",
     "data": "데이터 노출",
+    "affected": "과거 영향 대상 집계",
     "input": "공개 입력",
     "files": "파일 공유",
     "integration": "외부 연동",
@@ -141,7 +142,7 @@ def checks_label(policy_file):
     return f"{checks} 또는 {JUNIT}" if policy_file == "account-policy.json" else checks
 
 
-def select_evidence(policy, project, rows, deployment, filename, version, evaluate):
+def select_evidence(policy, project, rows, deployment, filename, version, evaluate, *, disputes=None):
     """Keep historical outcomes but only accept a uniquely matching CI record."""
     target, gaps, records = None, [], []
     if policy:
@@ -223,6 +224,8 @@ def select_evidence(policy, project, rows, deployment, filename, version, evalua
         evidence = record["number"]
         status = record["outcome"]
         conflicts = area_conflicts(record, unverified)
+        if disputes:
+            disputes(record, unverified, rows, conflicts)
         if conflicts:
             record["conflicts"] = conflicts
             status = worst_status((status, "conflict"))

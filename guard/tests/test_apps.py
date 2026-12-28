@@ -79,6 +79,17 @@ class AppsTests(unittest.TestCase):
                             self.assertIn(line, text)
             return apps, ledger, result.stdout
 
+    def test_exposure_counts_only_appear_in_the_app_with_the_incident(self):
+        files = samples("exposure")
+        for entry in (files["document-policy.json"], files["document-checks.json"]["results"][0]):
+            entry.update(environment="production", artifact="customer-42")
+        self.files.update({"apps/10/" + name: value for name, value in files.items()})
+        apps, _, out = self.review()
+        self.assertEqual(out.count("전체 경로 중복 제거 9명"), 1)
+        for app in apps["targets"]:
+            for row in app["reports"].get("document", {}).get("records", []):
+                self.assertEqual("exposure" in row, app["folder"] == 10)
+
     def test_noise_controls_are_local_to_the_selected_app(self):
         files = samples("noise")
         for entry in (files["volume-policy.json"], files["volume-checks.json"]["results"][0]):
