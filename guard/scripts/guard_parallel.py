@@ -19,6 +19,7 @@ from guard_inputs import require
 from guard_keys import assess_web
 from guard_project import FILENAME, declared_usage, read_inventory
 from guard_scope import compare_scope, read_records
+from guard_sessions import count_note
 from guard_source import MANIFESTS
 from guard_web import read_web
 
@@ -35,6 +36,7 @@ LABELS = {
     "operations": "배포·공급망·운영",
     "alerts": "모의 경보 전달",
     "revocation": "초대와 부여 권한 회수",
+    "sessions": "다중 기기 세션 회수와 로그인 복구",
     "ai": "AI 열람·발송",
 }
 FEATURES = {
@@ -44,6 +46,7 @@ FEATURES = {
     "operations": ("pdf",),
     "alerts": (),
     "revocation": (),
+    "sessions": (),
     "ai": ("ai",),
     "web": ("web",),
 }
@@ -234,6 +237,8 @@ def submitted(fd, names, deployment, inventory, name):
             data["recovery"] = row["recovery"]
         if name == "revocation":
             data["grant_counts"] = row["grant_counts"]
+        if name == "sessions":
+            data["session_counts"] = row["session_counts"]
     if inventory and not decision:
         for key in FEATURES[name]:
             state = inventory["features"].get(key, "unknown")
@@ -402,6 +407,9 @@ def summary(report, source_summary):
         if row.get("grant_counts"):
             counts = row["grant_counts"]
             yield f"  회수 확인 {counts['revoked']}건 · 잔존 확인 {counts['remaining']}건 · 미확인 {counts['unknown']}건"
+        for part, counts in row.get("session_counts", {}).items():
+            if counts:
+                yield f"  {AREA_LABELS[part]} · {count_note(counts)}"
         for part, measure in row.get("recovery", {}).items():
             yield "  " + " · ".join([AREA_LABELS[part], *measure["notes"]])
         if name == "build" and "data" in row:

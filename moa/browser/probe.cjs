@@ -97,6 +97,9 @@ async function main() {
       ["수집 확인 158초", "누락 4건", "보충 3건", "잔여 1건", "복구 가능 여부 미확인"]);
     await checkReport(browser, data.previews.revocation,
       ["취소 기록과 재사용 차단 확인", "대상 2번 회수 후 접근 허용", "별도 권한으로 회수 전후 접근 성공"]);
+    await checkReport(browser, data.previews.sessions,
+      ["대상 3건 · 차단 3건", "차단 2건 · 접근 허용 1건", "기기 2번 · 세션 2번 접근 허용", "전체 차단 1대 · 접근 허용 1대",
+        "승인 후 새 세션으로 로그인과 정상 접근 성공", "다른 사용자의 같은 세션으로 회수 전후 접근 성공"]);
     const results = {};
     for (const variant of ["clean", "api", "mixed", "extra", "blocked", "missing"]) {
       results[variant] = await collect(browser, data.receipt, opts => fixture(data, variant, opts),

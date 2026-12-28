@@ -16,7 +16,14 @@ ALERT_AREAS = {
 }
 RECOVERY_AREAS = {"collection": "감사 로그 수집 재개", "backfill": "중단 구간 로그 복구"}
 REVOCATION_AREAS = {"ticket": "초대 취소", "grants": "부여 권한 회수", "control": "정상 권한 유지"}
+SESSION_AREAS = {
+    "cutoff": "기존 세션 일괄 회수",
+    "unaffected": "다른 사용자 세션 유지",
+    "login": "복구 승인 후 새 로그인",
+    "recheck": "재로그인 후 기존 세션 차단",
+}
 AREA_LABELS = {
+    **SESSION_AREAS,
     **REVOCATION_AREAS,
     **RECOVERY_AREAS,
     **{key: label for key, (_, label) in ALERT_AREAS.items()},
@@ -118,9 +125,11 @@ def select_evidence(policy, project, rows, deployment, filename, version, evalua
     """Keep historical outcomes but only accept a uniquely matching CI record."""
     target, gaps, records = None, [], []
     if policy:
-        subject = {"alerts-policy.json": "경보", "revocation-policy.json": "초대 회수"}.get(
-            filename, "견적서"
-        )
+        subject = {
+            "alerts-policy.json": "경보",
+            "revocation-policy.json": "초대 회수",
+            "sessions-policy.json": "세션 회수",
+        }.get(filename, "견적서")
         target = {
             "app": APPS.get(policy["app"], "웹"),
             "environment": ENVIRONMENTS[policy["environment"]],

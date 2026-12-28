@@ -79,6 +79,17 @@ class AppsTests(unittest.TestCase):
                             self.assertIn(line, text)
             return apps, ledger, result.stdout
 
+    def test_sessions_are_scoped_to_the_app_with_evidence(self):
+        files = samples("sessions")
+        for entry in (files["sessions-policy.json"], files["sessions-checks.json"]["results"][0]):
+            entry.update(environment="production", artifact="customer-42")
+        self.files.update({"apps/10/" + key: value for key, value in files.items()})
+        apps, ledger, out = self.review()
+        self.assertNotIn("sessions", ledger)
+        self.assertEqual(out.count("기기 2번 · 세션 2번 접근 허용"), 1)
+        for app in apps["targets"]:
+            self.assertEqual("sessions" in app["reports"], app["folder"] == 10)
+
     def test_revocation_does_not_change_a_sibling_app(self):
         files = samples("revocation")
         for entry in (files["revocation-policy.json"], files["revocation-checks.json"]["results"][0]):

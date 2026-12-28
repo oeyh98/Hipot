@@ -7,7 +7,7 @@ import json
 import re
 
 from guard_access import FIELDS, SESSION_FIELDS
-from guard_evidence import ALERT_AREAS, RECOVERY_AREAS, REVOCATION_AREAS
+from guard_evidence import ALERT_AREAS, RECOVERY_AREAS, REVOCATION_AREAS, SESSION_AREAS
 from guard_inputs import identifier, load, parse_json, positive_number, read_bytes, require
 from guard_scope import APPS, ENVIRONMENTS
 
@@ -23,6 +23,7 @@ EVENTS = {
     "resolved": "해결",
 }
 TOPICS = {
+    **{f"sessions.{key}": label for key, label in SESSION_AREAS.items()},
     **{f"revocation.{key}": label for key, label in REVOCATION_AREAS.items()},
     **RECOVERY_TOPICS,
     **{f"alerts.{key}": label + " 모의 경보" for key, (_, label) in ALERT_AREAS.items()},
@@ -60,6 +61,7 @@ REASONS = {
     "drill": "이전 모의 사건 또는 수신 증빙 번호 재사용",
     "recovery": "같은 중단 구간의 새 복구 증빙 필요",
     "revocation": "같은 초대 사건의 새 회수·정상 접근 증빙 필요",
+    "sessions": "같은 기기와 세션 목록의 새 시험 증빙 필요",
     "review": "재검증 결과와 독립 확인 기록 대조 필요",
 }
 INVALID = "이전 원장의 history 형식과 중복 항목을 확인하세요."
@@ -109,6 +111,7 @@ def read_previous(directory, path):
         require(isinstance(row, dict) and isinstance(row.get("topic"), str), INVALID)
         drill = row["topic"].startswith("alerts.")
         revocation = row["topic"].startswith("revocation.")
+        sessions = row["topic"].startswith("sessions.")
         require(
             row.keys()
             == {
@@ -127,11 +130,13 @@ def read_previous(directory, path):
                 "reason",
             }
             | ({"event_ref", "receipt_ref"} if drill else set())
+            | ({"receipt_ref"} if sessions else set())
             | ({"receipt_ref", "control_ref"} if revocation else set()),
             INVALID,
         )
-        if revocation:
+        if sessions or revocation:
             require(valid_token(row["receipt_ref"]), INVALID)
+        if revocation:
             require(row["control_ref"] is None or valid_token(row["control_ref"]), INVALID)
         if drill:
             require(valid_token(row["event_ref"]), INVALID)
@@ -290,7 +295,10 @@ def transition(old, current, *, baseline=False):
             return pending("artifact")
     if was_open != is_open and (not current["run"] or old["run"] == current["run"]):
         return pending("run")
-    if was_open != is_open and current["topic"].startswith("revocation."):
+    if was_open != is_open and current["topic"].startswith("sessions."):
+        if old["receipt_ref"] == current["receipt_ref"]:
+            return pending("sessions")
+    elif was_open != is_open and current["topic"].startswith("revocation."):
         if old["receipt_ref"] == current["receipt_ref"] or (
             current["control_ref"] and old["control_ref"] == current["control_ref"]
         ):
@@ -402,6 +410,18 @@ class Tracker:
             conflicts = record.get("conflicts", {})
             question = policy["question"]
 
+            if name == "sessions":
+                scope = dict(policy["case"])
+                scope["sessions"] = sorted(scope["sessions"], key=lambda session: session["id"])
+                row = checks[name]["results"][report.evidence - 1]
+                for part, status in record["areas"].items():
+                    if part in conflicts or status not in ("fix", "restore", "verified"):
+                        continue
+                    observation = self.add(
+                        f"sessions.{part}", status, policy, question["id"], identity=(question, scope)
+                    )
+                    observation["receipt_ref"] = token(observation["id"], row["receipt"])
+                continue
             if name == "revocation":
                 case = policy.get("case", {})
                 row = checks[name]["results"][report.evidence - 1]

@@ -13,10 +13,11 @@ from guard_documents import assess_documents
 from guard_inputs import load, require
 from guard_operations import assess_operations
 from guard_revocation import assess_revocation
+from guard_sessions import assess_sessions
 from guard_project import FILENAME, LABELS, ProjectPlan, plan_project, read_inventory
 from guard_sharing import assess_sharing
 
-NAMES = ("account", "document", "sharing", "operations", "ai", "alerts", "revocation")
+NAMES = ("account", "document", "sharing", "operations", "ai", "alerts", "revocation", "sessions")
 APP_FILES = {FILENAME, JUNIT} | {
     f"{name}-{kind}.json" for name in NAMES for kind in ("policy", "checks")
 }
@@ -42,6 +43,7 @@ def assess_feature(name, policy, checks, deployment, rollout, junit):
         "ai": assess_ai,
         "alerts": assess_alerts,
         "revocation": assess_revocation,
+        "sessions": assess_sessions,
     }[name]
     return check(policy, checks, deployment)
 

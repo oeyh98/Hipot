@@ -1,0 +1,26 @@
+{
+  "project": "demo-quotes",
+  "results": [
+    {
+      "app": "customer",
+      "environment": "staging",
+      "build": 42,
+      "artifact": "quote-build-42",
+      "rule_version": 1,
+      "source": "test-ci",
+      "run": "sessions-42",
+      "case_id": 12, "tenant": "A", "subject": 41, "receipt": 401,
+      "before_at": 10, "revoked_at": 20, "after_at": 25,
+      "approval": {"id": 92, "at": 35},
+      "login": {"subject": 41, "at": 42, "result": "allowed", "id": 65, "access": "allowed"},
+      "recheck_at": 46,
+      "status": "complete",
+      "sessions": [
+        {"device": 1, "id": 61, "before": "allowed", "after": "denied", "recheck": "denied"},
+        {"device": 2, "id": 62, "before": "allowed", "after": "denied", "recheck": "allowed"},
+        {"device": 2, "id": 63, "before": "allowed", "after": "denied", "recheck": "denied"}
+      ],
+      "control": {"subject": 42, "id": 64, "before": "allowed", "after": "allowed"}
+    }
+  ]
+}

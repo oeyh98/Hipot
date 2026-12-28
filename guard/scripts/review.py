@@ -32,6 +32,7 @@ from guard_keys import KeyReview, assess_web  # noqa: E402
 from guard_project import LABELS, ProjectPlan, read_inventory  # noqa: E402
 from guard_revocation import result_rows as revocation_rows  # noqa: E402
 from guard_scope import Scope, compare_scope  # noqa: E402
+from guard_sessions import result_rows as session_rows  # noqa: E402
 from guard_web import read_web  # noqa: E402
 
 SOURCES = {"external.json": "외부 감사", "internal.json": "내부 리뷰", "findings.json": "Cloudflare"}
@@ -227,6 +228,7 @@ class Review:
     ai: Optional[FeatureReview]
     alerts: Optional[FeatureReview]
     revocation: Optional[FeatureReview]
+    sessions: Optional[FeatureReview]
     project: Optional[ProjectPlan]
     apps: Optional[AppsReview]
     issues: list
@@ -271,6 +273,7 @@ class Review:
                 self.ai,
                 self.alerts,
                 self.revocation,
+                self.sessions,
             )
             if section
         ]
@@ -282,7 +285,7 @@ class Review:
             return (
                 feature_lines,
                 "제출한 기능별 기록만 검토했습니다. 웹 키는 미검사입니다."
-                if self.alerts or self.revocation
+                if self.alerts or self.revocation or self.sessions
                 else "제출한 견적서 관련 기록만 검토했습니다. 웹 키는 미검사입니다.",
             )
         if self.keys is None:
@@ -410,6 +413,7 @@ def review(directory, *, apps_mode=False, previous=None):
         reports.get("ai"),
         reports.get("alerts"),
         reports.get("revocation"),
+        reports.get("sessions"),
         project,
         apps,
         issues,
@@ -586,11 +590,17 @@ def html_report(report, lines, demo):
     template = Template((ROOT / "scripts" / "report.html").read_text(encoding="utf-8"))
     headline, details, records, note = report.presentation()
     evidence = ""
-    for section in (report.revocation, report.alerts):
+    for section in (report.sessions, report.revocation, report.alerts):
         if not section or not section.evidence:
             continue
         record = section.records[section.evidence - 1]
-        if section is report.revocation:
+        if section is report.sessions:
+            evidence += evidence_html(
+                "다중 기기 세션 회수와 로그인 복구",
+                "기기는 승인 목록에 처음 나온 순서로, 세션은 목록 전체에서의 순서로 표시합니다.",
+                ((None, "02", *row) for row in session_rows(record)),
+            )
+        elif section is report.revocation:
             evidence += evidence_html(
                 "초대 취소와 권한 회수",
                 "대상 번호는 승인한 회수 목록의 순서입니다.",
@@ -661,6 +671,7 @@ def html_report(report, lines, demo):
                 report.ai,
                 report.alerts,
                 report.revocation,
+                report.sessions,
                 report.sources,
                 report.gate,
             )
@@ -740,6 +751,7 @@ def ledger_data(report, demo, now):
                 report.ai,
                 report.alerts,
                 report.revocation,
+                report.sessions,
                 report.project,
             )
         )
@@ -760,6 +772,7 @@ def ledger_data(report, demo, now):
         "ai": asdict(report.ai) if report.ai else None,
         **({"alerts": asdict(report.alerts)} if report.alerts else {}),
         **({"revocation": asdict(report.revocation)} if report.revocation else {}),
+        **({"sessions": asdict(report.sessions)} if report.sessions else {}),
         "project": asdict(report.project) if report.project else None,
         "apps": asdict(report.apps) if report.apps else None,
         "recommendation": report.presentation()[0],
@@ -859,6 +872,7 @@ def main():
         "alerts": "비정상 로그인·권한 변경·감사 로그 수집 중단 모의 경보",
         "recovery": "감사 로그 수집 재개와 중단 구간 복구",
         "revocation": "팀 초대 취소와 부여 권한 회수",
+        "sessions": "여러 기기 세션 일괄 회수와 로그인 복구",
         "ai": "AI 견적서 요약과 외부 발송 승인",
         "project": "프로젝트 기능별 검사 범위와 누락 자료",
         "apps": "여러 앱의 검사 범위와 조치 우선순위",

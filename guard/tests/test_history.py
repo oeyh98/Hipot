@@ -103,6 +103,38 @@ class HistoryTests(unittest.TestCase):
                     self.assertIn(f"{label} {n}건", content)
         return ledger
 
+    def test_sessions_resolution_requires_same_set_and_fresh_run_and_receipt(self):
+        files = samples("sessions")
+        policy = files["sessions-policy.json"]
+        row = files["sessions-checks.json"]["results"][0]
+        prior = self.review(files)
+        row["sessions"][1]["recheck"] = "denied"
+        self.assertEqual(changes(self.review(files, prior), "pending")[0]["reason"], "run")
+        policy["run"] = row["run"] = "next"
+        self.assertEqual(changes(self.review(files, prior), "pending")[0]["reason"], "sessions")
+        row["receipt"] = 501
+        smaller = deepcopy(files)
+        smaller["sessions-policy.json"]["case"]["sessions"].pop(1)
+        smaller["sessions-checks.json"]["results"][0]["sessions"].pop(1)
+        self.assertFalse(changes(self.review(smaller, prior), "resolved"))
+        policy["case"]["sessions"].reverse()
+        fixed = self.review(files, prior)
+        self.assertEqual([x["topic"] for x in changes(fixed, "resolved")], ["sessions.recheck"])
+        policy["run"] = row["run"] = "again"
+        row["receipt"] = 502
+        row["sessions"][2]["recheck"] = "allowed"
+        self.assertEqual(changes(self.review(files, fixed), "reopened")[0]["topic"], "sessions.recheck")
+
+    def test_account_ci_cannot_close_sessions_and_untrusted_history_is_rejected(self):
+        files = {**account(), **samples("sessions")}
+        ledger = self.review(files, flags=("--ci-accounts",))
+        self.assertEqual(ledger["account_gate"]["code"], 0)
+        self.assertEqual(ledger["sessions"]["status"], "fix")
+        missing = self.review(account(), ledger)
+        self.assertEqual(changes(missing, "pending")[0]["topic"], "sessions.recheck")
+        changes(ledger, "baseline")[0]["receipt_ref"] = PRIVATE
+        self.review(files, ledger, code=2)
+
     def test_revocation_history_requires_the_original_scope_and_fresh_checks(self):
         files = samples("revocation")
         policy = files["revocation-policy.json"]

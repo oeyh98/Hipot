@@ -4,7 +4,7 @@ from collections import Counter
 from dataclasses import dataclass
 
 from guard_ci import JUNIT
-from guard_evidence import ALERT_AREAS, RECOVERY_AREAS, REVOCATION_AREAS, checks_label
+from guard_evidence import ALERT_AREAS, RECOVERY_AREAS, REVOCATION_AREAS, SESSION_AREAS, checks_label
 from guard_inputs import choice, identifier, positive_number, require
 from guard_scope import APPS, ENVIRONMENTS
 from guard_sharing import TESTS as SHARING_TESTS
@@ -107,7 +107,9 @@ class Task:
     note: str
 
     def describe(self):
-        if self.feature == "revocation":
+        if self.feature == "sessions":
+            label = "다중 기기"
+        elif self.feature == "revocation":
             label = "초대 후속 조치"
         elif self.feature in ("alerts", "recovery"):
             label = "모의 경보" if self.feature == "alerts" else "로그 복구"
@@ -279,12 +281,14 @@ def plan_project(inventory, policies, checks, reports, deployment, coverage, key
     areas = {}
     for number, (name, parts) in AREAS.items():
         tasks = [task(number, key, part) for key, part in parts.items()]
-        if number == "03" and reports.get("revocation"):
-            for key, label in REVOCATION_AREAS.items():
-                status, note = feature_result(
-                    "revocation", key, reports["revocation"], policies["revocation"]
-                )
-                tasks.append(Task("revocation", status, f"{label} · {note}"))
+        for code, section, labels in (
+            ("02", "sessions", SESSION_AREAS),
+            ("03", "revocation", REVOCATION_AREAS),
+        ):
+            if number == code and reports.get(section):
+                for key, label in labels.items():
+                    status, note = feature_result(section, key, reports[section], policies[section])
+                    tasks.append(Task(section, status, f"{label} · {note}"))
         if alerts and number in drills:
             key, label = drills[number]
             status, note = feature_result("alerts", key, alerts, policies["alerts"])

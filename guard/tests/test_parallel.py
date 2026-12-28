@@ -84,6 +84,16 @@ class ParallelTests(unittest.TestCase):
             ),
         )
 
+    def test_sessions_are_checked_in_one_parallel_job(self):
+        self.load("sessions")
+        self.assertEqual(self.cli(0, "--preview")["checks"]["sessions"]["status"], "planned")
+        result = self.cli(1)
+        self.assertEqual(list(result["checks"]), ["sessions"])
+        counts = result["checks"]["sessions"]["session_counts"]
+        self.assertEqual(counts["cutoff"]["blocked"], 3)
+        self.assertEqual(counts["recheck"]["remaining"], 1)
+        self.assertIn("차단 2건 · 접근 허용 1건", self.cli(1, text=True))
+
     def test_revocation_has_its_own_parallel_job(self):
         self.load("revocation")
         data = self.cli(1)

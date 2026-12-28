@@ -1,0 +1,20 @@
+{
+  "project": "demo-quotes",
+  "app": "customer",
+  "environment": "staging",
+  "build": 42,
+  "artifact": "quote-build-42",
+  "rule_version": 1,
+  "source": "test-ci",
+  "run": "sessions-42",
+  "question": {"id": 25, "version": 1},
+  "case": {
+    "id": 12, "tenant": "A", "subject": 41, "approval": 92,
+    "sessions": [
+      {"device": 1, "id": 61},
+      {"device": 2, "id": 62},
+      {"device": 2, "id": 63}
+    ],
+    "control_subject": 42, "control_session": 64
+  }
+}
