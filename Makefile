@@ -18,6 +18,7 @@ probe:
 
 browser:
 	"$(PYTHON)" -I -B moa/run.py check --browser
+	"$(PYTHON)" -I -B moa/probe_browser.py
 
 serve-moa:
 	"$(PYTHON)" -I -B moa/run.py serve

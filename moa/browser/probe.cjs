@@ -1,0 +1,73 @@
+// Reference integration for the synthetic Moa build. Only fixed in-memory fixtures.
+"use strict";
+const { chromium } = require("./node_modules/playwright-core");
+const { readFileSync } = require("node:fs");
+const { collect } = require("../../guard/browser/probe.cjs");
+
+function fixture(data, variant, { control, failure }) {
+  const build = JSON.parse(data.receipt);
+  const marker = number => "GUARD_PROBE_V1_" + build.run.slice(6) + "_0" + number + "_END";
+  const guide = marker(0);
+  const mix = !control && variant === "mixed";
+  const api = { version: 1, guide };
+  if (!control && failure && variant === "api") api.note = marker(1);
+  const initial = JSON.stringify({ version: 1, label: control ? guide : "Welcome" });
+  const html = '<!doctype html><details id="demo-guide"><summary>' + (control ? guide : "open") +
+    '</summary><p></p></details><script id="moa-initial" type="application/json">' + initial +
+    '</script><script type="module" src="/assets/main.js"></script>';
+  return {
+    responses: new Map([
+      ["/", { contentType: "text/html", body: html }],
+      ["/assets/main.js", { contentType: "text/javascript", body: data.main }],
+      ["/assets/chunk.js", { contentType: "text/javascript", body: data.chunk }],
+      ["/guide.json", { contentType: "application/json", body: JSON.stringify(api),
+        status: failure ? 503 : 200 }],
+    ]),
+    assets: new Map([["/assets/main.js", "main.js"], ["/assets/chunk.js", "chunk.js"]]),
+    initialId: "moa-initial",
+    events: { analytics: "moa:analytics", errors: "moa:errors" },
+    api: "/guide.json",
+    async act(page) {
+      if (control) {
+        await page.evaluate(async value => {
+          localStorage.setItem("test", value);
+          sessionStorage.setItem("test", value);
+          const cache = await caches.open("test");
+          await cache.put("/guide.json", new Response(value));
+        }, guide);
+      }
+      if (mix) {
+        await page.evaluate(value => {
+          Object.defineProperty(window, "caches", { value: undefined });
+          sessionStorage.setItem("test", value);
+        }, marker(2));
+      }
+      if (!control && !failure && variant === "extra") {
+        await page.evaluate(() => fetch("/unlisted").catch(() => {}));
+      }
+      await page.locator("#demo-guide summary").click();
+    },
+    async after(page) {
+      if (!control) return;
+      await page.evaluate(({ name, value }) => {
+        document.dispatchEvent(new CustomEvent(name, { detail: { value } }));
+      }, { name: failure ? "moa:errors" : "moa:analytics", value: guide });
+    },
+  };
+}
+
+async function main() {
+  const data = JSON.parse(readFileSync(0));
+  const browser = await chromium.launch({ headless: true, timeout: 15000 });
+  try {
+    const results = {};
+    for (const variant of ["clean", "api", "mixed", "extra"]) {
+      results[variant] = await collect(browser, data.receipt, opts => fixture(data, variant, opts));
+    }
+    process.stdout.write(JSON.stringify(results));
+  } finally {
+    await browser.close();
+  }
+}
+
+main().catch(() => { process.exitCode = 1; });

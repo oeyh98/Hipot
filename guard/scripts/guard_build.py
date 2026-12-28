@@ -92,15 +92,20 @@ def folder(name, parent=None):
         os.close(fd)
 
 
-def metadata(directory, name):
+def metadata_bytes(directory, name):
     info = os.stat(name, dir_fd=directory, follow_symlinks=False)
-    return parse_json(read_regular(directory, name, info, MAX_SIZE), name)
+    return read_regular(directory, name, info, MAX_SIZE)
+
+
+def metadata(directory, name):
+    return parse_json(metadata_bytes(directory, name), name)
 
 
 def plan(root):
     with folder(root / "security-reports") as reports:
         project, targets = read_records(metadata(reports, "deployment.json"), inventory=True)
-        receipt = metadata(reports, "build-probe.json")
+        raw = metadata_bytes(reports, "build-probe.json")
+        receipt = parse_json(raw, "build-probe.json")
     fields = {
         "project",
         "app",
@@ -163,7 +168,7 @@ def plan(root):
             )
         )
         node[name] = (record["sha256"], rows[-1])
-    return probe.run[6:].encode(), receipt["slots"], tree, rows
+    return probe.run[6:].encode(), receipt["slots"], tree, rows, sha256(raw).hexdigest()
 
 
 def inspect_file(directory, name, digest, row, budget):
@@ -242,11 +247,16 @@ def inspect(root, tree, nonce, slots, gaps):
 
 
 def check(root=Path("."), *, preview=False):
+    return bound_check(root, preview=preview)[0]
+
+
+def bound_check(root, *, preview=False):
+    """Keep the receipt fingerprint private and tied to the same snapshot as the plan."""
     gaps = Counter()
     rows = []
-    slots = None
+    slots = fingerprint = None
     try:
-        nonce, slots, tree, rows = plan(root)
+        nonce, slots, tree, rows, fingerprint = plan(root)
     except (OSError, ValueError) as exc:
         gaps["binding" if str(exc) == "binding" else "input"] += 1
     else:
@@ -266,7 +276,7 @@ def check(root=Path("."), *, preview=False):
         checked=sum(row["status"] == "checked" for row in rows),
         gaps=dict(gaps),
         exit_code=2 if gaps else 1 if leaks else 0,
-    )
+    ), fingerprint
 
 
 def demo():

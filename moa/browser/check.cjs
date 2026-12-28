@@ -4,7 +4,7 @@ const { chromium } = require("playwright-core");
 const { readFileSync } = require("node:fs");
 const { createHash } = require("node:crypto");
 
-const origin = "http://127.0.0.1:18766";
+const { observe } = require("../../guard/browser/probe.cjs");
 const server = "MOA_FIXTURE_ONLY_002_END";
 const unknown = "MOA_FIXTURE_ONLY_003_END";
 let progress = "start";
@@ -44,101 +44,45 @@ function inputs(source, variant, failure) {
 }
 
 async function exercise(browser, source, variant, failure) {
-  const context = await browser.newContext({ offline: true, serviceWorkers: "block" });
-  try {
-    const responses = inputs(source, variant, failure);
-    const remaining = new Set(responses.keys());
-    let unexpected = false;
-    await context.route("**/*", async route => {
-      const request = route.request();
-      const url = new URL(request.url());
-      if (request.method() !== "GET" || request.url() !== origin + url.pathname ||
-          !remaining.delete(url.pathname)) {
-        unexpected = true;
-        return route.abort();
-      }
-      return route.fulfill(responses.get(url.pathname));
-    });
-    const page = await context.newPage();
-    progress = variant + "-load";
-    page.setDefaultTimeout(4500);
-    page.on("pageerror", () => { unexpected = true; });
-    const documentResponse = await page.goto(origin + "/");
-    requireCheck(documentResponse.ok());
-    const markup = await documentResponse.text();
-    const initial = await page.locator("#moa-initial").textContent();
-    requireCheck(JSON.parse(initial).version === 1);
-    // Count embedded JSON once. The surrounding SSR markup is a separate surface.
-    const tag = '<script id="moa-initial" type="application/json">' + initial + '</script>';
-    requireCheck(markup.split(tag).length === 2);
-    const ssr = markup.replace(tag, "");
-
-    progress = variant + "-setup";
-    await page.evaluate(async ({ variant, server }) => {
-      window.moaEvents = { analytics: [], errors: [] };
-      for (const name of Object.keys(window.moaEvents)) {
-        document.addEventListener("moa:" + name, e => {
-          window.moaEvents[name].push(JSON.stringify(e.detail));
-        });
-      }
-      if (variant === "local") localStorage.setItem("demo", server);
-      if (variant === "session") sessionStorage.setItem("demo", server);
-      if (variant === "cache") {
-        const box = await caches.open("moa-demo");
-        await box.put("/guide.json", new Response(server));
-      }
-      if (variant === "mixed" || variant === "unavailable") {
-        Object.defineProperty(window, "caches", { value: undefined });
-      }
-    }, { variant, server });
-
-    progress = variant + "-guide";
-    const payload = page.waitForResponse(origin + "/guide.json");
-    await page.locator("#demo-guide summary").click();
-    const api = await payload;
-    requireCheck(api.status() === (failure ? 503 : 200));
-    const kind = failure ? "errors" : "analytics";
-    await page.waitForFunction(name => window.moaEvents[name].length === 1, kind);
-    const ready = await page.locator("#demo-guide").getAttribute("data-ready");
-    requireCheck(failure ? ready === null : ready === "true");
-    progress = variant + "-read";
-    const readings = await page.evaluate(async ({ kind, variant, server }) => {
-      const seen = window.moaEvents;
-      if (variant === kind || (variant === "mixed" && kind === "analytics")) {
-        document.dispatchEvent(new CustomEvent("moa:" + kind, { detail: { note: server } }));
-      }
-      const result = { events: seen };
-      try {
-        result.storage = JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage)]);
-      } catch { /* omit unavailable evidence */ }
-      try {
-        const content = [];
-        for (const name of await caches.keys()) {
-          content.push(name);
-          const box = await caches.open(name);
-          for (const key of await box.keys()) {
-            const item = await box.match(key);
-            content.push(key.url, await item.text());
-          }
+  progress = variant + "-guide";
+  const kind = failure ? "errors" : "analytics";
+  const readings = await observe(browser, {
+    responses: inputs(source, variant, failure),
+    initialId: "moa-initial",
+    events: { analytics: "moa:analytics", errors: "moa:errors" },
+    api: "/guide.json",
+    async act(page) {
+      await page.evaluate(async ({ variant, server }) => {
+        if (variant === "local") localStorage.setItem("demo", server);
+        if (variant === "session") sessionStorage.setItem("demo", server);
+        if (variant === "cache") {
+          const box = await caches.open("moa-demo");
+          await box.put("/guide.json", new Response(server));
         }
-        result.cache = JSON.stringify(content);
-      } catch { /* omit unavailable evidence */ }
-      return result;
-    }, { kind, variant, server });
-    requireCheck(!unexpected && remaining.size === 0 && page.url() === origin + "/");
-    requireCheck(JSON.parse(readings.events[kind][0]).event ===
-      (failure ? "guide_unavailable" : "guide_open"));
-    const result = { ssr: refs(ssr), initial: refs(initial), api: refs(await api.text()) };
-    for (const name of ["storage", "cache"]) {
-      if (name in readings) result[name] = refs(readings[name]);
-    }
-    for (const name of ["analytics", "errors"]) {
-      if (readings.events[name].length) result[name] = refs(readings.events[name].join("\n"));
-    }
-    return result;
-  } finally {
-    await context.close();
-  }
+        if (variant === "mixed" || variant === "unavailable") {
+          Object.defineProperty(window, "caches", { value: undefined });
+        }
+      }, { variant, server });
+      await page.locator("#demo-guide summary").click();
+    },
+    async after(page) {
+      const ready = await page.locator("#demo-guide").getAttribute("data-ready");
+      requireCheck(failure ? ready === null : ready === "true");
+      if (variant === kind || (variant === "mixed" && kind === "analytics")) {
+        await page.evaluate(({ kind, server }) => {
+          document.dispatchEvent(new CustomEvent("moa:" + kind, { detail: { note: server } }));
+        }, { kind, server });
+      }
+    },
+  }, failure);
+  requireCheck(JSON.parse(readings.initial).version === 1);
+  requireCheck(JSON.parse(readings[kind].split("\n")[0]).event ===
+    (failure ? "guide_unavailable" : "guide_open"));
+  const { local, session, ...other } = readings;
+  const result = Object.fromEntries(Object.entries(other).map(([key, text]) => [key, refs(text)]));
+  const storage = refs([local, session].join("\n"));
+  if (storage.length || (local !== undefined && session !== undefined)) result.storage = storage;
+  return result;
 }
 
 async function main() {

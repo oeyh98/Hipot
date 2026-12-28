@@ -14,6 +14,7 @@ from time import monotonic
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import guard_build  # noqa: E402
+import guard_browser  # noqa: E402
 from guard_inputs import load, parse_json, require  # noqa: E402
 from guard_source import Inventory, WEB, sources  # noqa: E402
 
@@ -218,6 +219,10 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--build", action="store_true", help="격리된 테스트 빌드의 표식 전달 검사")
     mode.add_argument("--demo-build", action="store_true", help="내장 가상 빌드의 전달 경로 예시")
+    mode.add_argument("--browser", action="store_true", help="브라우저 검사 기록과 테스트 빌드 대조")
+    mode.add_argument(
+        "--demo-browser", action="store_true", help="내장 가상 앱의 오프라인 Chromium 검사"
+    )
     parser.add_argument("--preview", action="store_true", help="대상과 검사 계획만 확인")
     output = parser.add_mutually_exclusive_group()
     output.add_argument("--json", action="store_true", help="파일명과 원문을 제외한 결과")
@@ -226,7 +231,15 @@ def main():
     try:
         if os.name != "posix" or Path.cwd() in (Path("/"), Path.home().resolve()):
             parser.exit(2, "검사 중단 — macOS 또는 Linux의 프로젝트 폴더에서 실행하세요.\n")
-        if args.build or args.demo_build:
+        if args.browser or args.demo_browser:
+            if args.locations or (args.demo_browser and args.preview):
+                parser.error("")
+            report = (
+                guard_browser.demo() if args.demo_browser else guard_browser.check(preview=args.preview)
+            )
+            report["guard_version"] = load(ROOT / "plugin.json")["version"]
+            lines = guard_browser.summary(report)
+        elif args.build or args.demo_build:
             if args.locations or (args.demo_build and args.preview):
                 parser.error("")
             report = guard_build.demo() if args.demo_build else guard_build.check(preview=args.preview)
