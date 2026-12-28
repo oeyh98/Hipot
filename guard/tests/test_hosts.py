@@ -146,7 +146,7 @@ class HostTests(unittest.TestCase):
                 timeout=10,
             )
             (previous,) = baseline.glob("review-*/ledger.json")
-            for name, count in (("lab", 1), ("review", 64)):
+            for name, count in (("lab", 1), ("review", 66)):
                 doc = (ROOT / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
                 commands = re.findall(r"^python3 .+$", doc, re.MULTILINE)
                 self.assertEqual(len(commands), count)
@@ -202,6 +202,12 @@ class HostTests(unittest.TestCase):
                             self.assertIn("공유 철회 시 미리보기의 공유 권한도 회수하세요.", output)
                             self.assertIn("OAuth 해제 후 접근 차단 실패", output)
                             self.assertNotIn("배포 보류", output)
+                        elif "--demo-restoration" in args:
+                            self.assertIn("[가상 예시]", output)
+                            self.assertIn("파일 1번 · 미승인 열람자 포함", output)
+                            self.assertIn("파일 1번 · 승인 열람자 누락", output)
+                            self.assertIn("링크 2번 · 미리보기 복원 후 열람 허용", output)
+                            self.assertIn("링크 1번 · 다운로드본 복원 후 정상 열람 차단", output)
                         elif "--demo-suspension" in args:
                             self.assertIn("[가상 예시]", output)
                             self.assertIn("중지 대상 링크 2개 · 전체 차단 1개 · 열람 가능 1개", output)
@@ -355,7 +361,7 @@ class HostTests(unittest.TestCase):
                             self.assertIn("외부 감사 0건", output)
                             self.assertIn("전체 범위 미확정", output)
             for file in ("report.html", "ledger.json"):
-                self.assertEqual(len(list((work / "data").glob("review-*/" + file))), 30)
+                self.assertEqual(len(list((work / "data").glob("review-*/" + file))), 31)
             for file in ("evaluation.html", "evaluation.json"):
                 self.assertEqual(len(list((work / "data").glob("evaluation-*/" + file))), 1)
             for file in ("benchmark.html", "benchmark.json"):

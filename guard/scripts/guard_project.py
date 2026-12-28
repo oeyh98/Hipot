@@ -11,6 +11,7 @@ from guard_evidence import (
     EXPORT_AREAS,
     PURPOSE_AREAS,
     RECOVERY_AREAS,
+    RESTORATION_AREAS,
     REVOCATION_AREAS,
     SESSION_AREAS,
     SUSPENSION_AREAS,
@@ -317,6 +318,13 @@ def plan_project(inventory, policies, checks, reports, deployment, coverage, key
         "controls" in (policies["volume"] or {}) or any("controls" in row for row in volume.records)
     ):
         volume_areas = {**VOLUME_AREAS, **VOLUME_CONTROLS}
+    suspension = reports.get("suspension")
+    suspension_areas = SUSPENSION_AREAS
+    if suspension and (
+        "restoration" in (policies["suspension"] or {})
+        or any("restore_policy" in row["areas"] for row in suspension.records)
+    ):
+        suspension_areas = {**SUSPENSION_AREAS, **RESTORATION_AREAS}
     drills = {number: (key, label) for key, (number, label) in ALERT_AREAS.items()}
     areas = {}
     for number, (name, parts) in AREAS.items():
@@ -341,7 +349,7 @@ def plan_project(inventory, policies, checks, reports, deployment, coverage, key
             ("05", "exports", EXPORT_AREAS),
             ("05", "volume", volume_areas),
             ("06", "downloads", DOWNLOAD_AREAS),
-            ("06", "suspension", SUSPENSION_AREAS),
+            ("06", "suspension", suspension_areas),
         ):
             if number == code and reports.get(section):
                 for key, label in labels.items():

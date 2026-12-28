@@ -77,6 +77,7 @@ def main():
         "volume",
         "downloads",
         "suspension",
+        "restoration",
         "noise",
         "exposure",
         "purposes",
@@ -116,7 +117,7 @@ def main():
     if records.keys() != CASES.keys():
         raise SystemExit("미완료 브라우저 검사")
     print(
-        "감사 로그 복구·초대 회수·세션 회수·관리자 인증·내보내기·대량 조회 경보·다운로드 경보·일괄 공유 중지·오탐·개인정보 복구·필드 사용 목적 보고서 · 375px와 1000px에서 결과 표시 확인"
+        "감사 로그 복구·초대 회수·세션 회수·관리자 인증·내보내기·대량 조회 경보·다운로드 경보·일괄 공유 중지·파일 접근 정책 복원·오탐·개인정보 복구·필드 사용 목적 보고서 · 375px와 1000px에서 결과 표시 확인"
     )
     for variant, (decision, code, checked) in CASES.items():
         # Preserve each measurement alongside the exact build it covered.

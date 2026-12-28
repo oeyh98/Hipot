@@ -43,6 +43,12 @@ SUSPENSION_AREAS = {
     "suspend_unaffected": "무관한 파일 공유 유지",
     "suspend_owner": "소유자 열람 유지",
 }
+RESTORATION_AREAS = {
+    "restore_policy": "복원한 파일별 열람 권한",
+    "restore_revoked": "복원 후 철회된 링크 차단",
+    "restore_unaffected": "복원 후 무관한 파일 공유",
+    "restore_owner": "복원 후 소유자 열람",
+}
 VOLUME_CONTROLS = {
     "at_limit": "기준과 같은 조회량",
     "mixed_tenants": "서로 다른 고객사의 조회",
@@ -52,6 +58,7 @@ CHANNELS = {"screen": "화면", "api": "API 응답", "analytics": "분석 이벤
 PURPOSE_AREAS = {f"purpose_{key}": f"{label} 필드 사용 목적" for key, label in CHANNELS.items()}
 AREA_LABELS = {
     **SUSPENSION_AREAS,
+    **RESTORATION_AREAS,
     **DOWNLOAD_AREAS,
     **PURPOSE_AREAS,
     **VOLUME_AREAS,
@@ -346,9 +353,11 @@ class FeatureReview:
         return lines
 
 
-def feature_review(policy, project, rows, deployment, filename, evaluate, *, title, rule, question):
+def feature_review(
+    policy, project, rows, deployment, filename, evaluate, *, title, rule, question, disputes=None
+):
     status, target, records, evidence, gaps = select_evidence(
-        policy, project, rows, deployment, filename, 1, evaluate
+        policy, project, rows, deployment, filename, 1, evaluate, disputes=disputes
     )
     actions = list(records[evidence - 1]["actions"]) if evidence else []
     if status in GUIDANCE:

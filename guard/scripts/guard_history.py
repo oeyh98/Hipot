@@ -14,6 +14,7 @@ from guard_evidence import (
     EXPORT_AREAS,
     PURPOSE_AREAS,
     RECOVERY_AREAS,
+    RESTORATION_AREAS,
     REVOCATION_AREAS,
     SESSION_AREAS,
     SUSPENSION_AREAS,
@@ -41,6 +42,7 @@ EVENTS = {
 }
 TOPICS = {
     **{f"suspension.{key}": label for key, label in SUSPENSION_AREAS.items()},
+    **{f"suspension.{key}": label for key, label in RESTORATION_AREAS.items()},
     **{f"downloads.{key}": label for key, label in DOWNLOAD_AREAS.items()},
     **PURPOSE_TOPICS,
     **{f"volume.{key}": label for key, label in VOLUME_AREAS.items()},
@@ -88,6 +90,7 @@ REASONS = {
     "revocation": "같은 초대 사건의 새 회수·정상 접근 증빙 필요",
     "sessions": "같은 기기와 세션 목록의 새 시험 증빙 필요",
     "suspension": "같은 공유 중지 대상·대조 파일·소유자의 새 시험 증빙 필요",
+    "restoration": "같은 파일과 승인 열람자 목록의 새 복원 증빙 필요",
     "admin": "같은 관리자와 인증 요건의 새 시험 증빙 필요",
     "exports": "같은 사용자와 역할별 내보내기 한도의 새 시험 증빙 필요",
     "exposure": "같은 노출 사건에 대한 새 재검사 증빙 필요",
@@ -337,6 +340,8 @@ def transition(old, current, *, baseline=False):
             return pending("exposure")
     elif was_open != is_open and current["topic"].startswith(RECEIPT_PREFIXES):
         if old["receipt_ref"] == current["receipt_ref"]:
+            if current["topic"].startswith("suspension.restore_"):
+                return pending("restoration")
             return pending(current["topic"].split(".", 1)[0])
     elif was_open != is_open and current["topic"].startswith("revocation."):
         if old["receipt_ref"] == current["receipt_ref"] or (
@@ -510,10 +515,19 @@ class Tracker:
                         and inventory["features"].get("files") != "used"
                     ):
                         continue
+                    identity = (question, scope)
+                    receipt = row["receipt"]
+                    if part in RESTORATION_AREAS:
+                        plan = policy["restoration"]
+                        files = sorted(
+                            (item["file"], sorted(item["readers"])) for item in plan["files"]
+                        )
+                        identity += (plan["approval"], files)
+                        receipt = row["restoration"]["receipt"]
                     observation = self.add(
-                        f"{name}.{part}", status, policy, question["id"], identity=(question, scope)
+                        f"{name}.{part}", status, policy, question["id"], identity=identity
                     )
-                    observation["receipt_ref"] = token(observation["id"], row["receipt"])
+                    observation["receipt_ref"] = token(observation["id"], receipt)
                 continue
             if name == "revocation":
                 case = policy.get("case", {})

@@ -248,6 +248,51 @@ class HistoryTests(unittest.TestCase):
             changes(self.review(files, fixed), "reopened")[0]["topic"], "volume.mixed_tenants"
         )
 
+    def test_restoration_requires_a_new_restore_receipt_for_the_same_approval(self):
+        files = samples("restoration")
+        policy = files["suspension-policy.json"]
+        row = files["suspension-checks.json"]["results"][0]
+        plan, proof = policy["restoration"], row["restoration"]
+        previous = self.review(files)
+        topics = {"suspension.restore_policy", "suspension.restore_revoked", "suspension.restore_owner"}
+        self.assertEqual({x["topic"] for x in changes(previous, "baseline")}, topics)
+        cutoff_only = samples("suspension")
+        links = cutoff_only["suspension-checks.json"]["results"][0]["links"]
+        links[1]["copies"]["preview"]["after"] = "denied"
+        links[2]["copies"]["original"]["after"] = "allowed"
+        omitted = self.review(cutoff_only, previous)
+        self.assertEqual({x["topic"] for x in changes(omitted, "pending")}, topics)
+        self.assertEqual(len(omitted["history"]["items"]), 8)
+        proof["files"][0]["readers"] = [41, 43]
+        preview = row["links"][1]["copies"]["preview"]
+        preview["shared_restored"] = "denied"
+        row["links"][0]["copies"]["download"]["owner_restored"] = "allowed"
+        self.assertEqual(changes(self.review(files, previous), "pending")[0]["reason"], "run")
+        policy["run"] = row["run"] = "recheck"
+        row["receipt"] = 404
+        self.assertEqual(changes(self.review(files, previous), "pending")[0]["reason"], "restoration")
+        proof["receipt"] = 405
+        plan["approval"] = proof["approval"] = 98
+        self.assertEqual(len(changes(self.review(files, previous), "pending")), 3)
+        plan["approval"] = proof["approval"] = 91
+        for source in (plan, proof):
+            source["files"][0]["readers"].append(77)
+        self.assertEqual(len(changes(self.review(files, previous), "pending")), 3)
+        for source in (plan, proof):
+            source["files"][0]["readers"].pop()
+            source["files"].reverse()
+        plan["files"][-1]["readers"].reverse()
+        policy["case"]["links"].reverse()
+        fixed = self.review(files, previous)
+        self.assertEqual({x["topic"] for x in changes(fixed, "resolved")}, topics)
+        policy["run"] = row["run"] = "later"
+        proof["receipt"] = 406
+        preview["shared_restored"] = "allowed"
+        self.assertEqual(
+            [x["topic"] for x in changes(self.review(files, fixed), "reopened")],
+            ["suspension.restore_revoked"],
+        )
+
     def test_suspension_needs_fresh_evidence_for_the_same_scope_in_any_order(self):
         files = samples("suspension")
         policy = files["suspension-policy.json"]

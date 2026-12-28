@@ -1,0 +1,55 @@
+{
+  "project": "demo-quotes",
+  "results": [
+    {
+      "app": "customer",
+      "environment": "staging",
+      "build": 42,
+      "artifact": "quote-build-42",
+      "rule_version": 1,
+      "source": "test-ci",
+      "run": "restoration-42",
+      "case_id": 13, "tenant": "A", "receipt": 402,
+      "before_at": 10, "stopped_at": 20, "after_at": 25,
+      "restoration": {
+        "approval": 91, "receipt": 403, "restored_at": 30, "recheck_at": 40,
+        "files": [
+          {"file": 71, "readers": [41, 44]},
+          {"file": 72, "readers": [41]},
+          {"file": 73, "readers": [45, 42]}
+        ]
+      },
+      "links": [
+        {
+          "id": 51, "file": 71, "owner": 41,
+          "copies": {
+            "original":  {"before": "allowed", "after": "denied", "owner_before": "allowed", "owner_after": "allowed",
+                           "shared_restored": "denied", "owner_restored": "allowed"},
+            "thumbnail": {"before": "allowed", "after": "denied", "owner_before": "allowed", "owner_after": "allowed",
+                           "shared_restored": "denied", "owner_restored": "allowed"},
+            "download":  {"before": "allowed", "after": "denied", "owner_before": "allowed", "owner_after": "allowed",
+                           "shared_restored": "denied", "owner_restored": "denied"}
+          }
+        },
+        {
+          "id": 52, "file": 72, "owner": 41,
+          "copies": {
+            "original": {"before": "allowed", "after": "denied", "owner_before": "allowed", "owner_after": "allowed",
+                           "shared_restored": "denied", "owner_restored": "allowed"},
+            "preview":  {"before": "allowed", "after": "denied", "owner_before": "allowed", "owner_after": "allowed",
+                           "shared_restored": "allowed", "owner_restored": "allowed"}
+          }
+        },
+        {
+          "id": 53, "file": 73, "owner": 42,
+          "copies": {
+            "original": {"before": "allowed", "after": "allowed", "owner_before": "allowed", "owner_after": "allowed",
+                           "shared_restored": "allowed", "owner_restored": "allowed"},
+            "preview":  {"before": "allowed", "after": "allowed", "owner_before": "allowed", "owner_after": "allowed",
+                           "shared_restored": "allowed", "owner_restored": "allowed"}
+          }
+        }
+      ]
+    }
+  ]
+}

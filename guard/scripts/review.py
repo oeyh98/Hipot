@@ -655,9 +655,16 @@ def html_report(report, lines, demo):
             continue
         record = section.records[section.evidence - 1]
         if section is report.suspension:
+            caption = "링크 번호는 승인 목록 순서입니다. 전체 차단은 원본과 등록된 파생본이 모두 막힌 링크만 셉니다."
+            title = "파일 일괄 공유 중지"
+            if "restore_policy" in record["areas"]:
+                title += "와 접근 정책 복원"
+                caption += (
+                    " 복원 권한은 승인 목록의 파일별로, 복원 후 열람은 링크별 파일 유형마다 확인합니다."
+                )
             evidence += evidence_html(
-                "파일 일괄 공유 중지",
-                "링크 번호는 승인 목록 순서입니다. 전체 차단은 원본과 등록된 파생본이 모두 막힌 링크만 셉니다.",
+                title,
+                caption,
                 ((None, "06", *row) for row in suspension_rows(record)),
             )
         elif section is report.downloads:
@@ -988,6 +995,7 @@ def main():
         "volume": "개인정보 대량 조회 경보와 담당자 수신",
         "downloads": "같은 파일 반복·여러 파일 연속 다운로드 경보와 담당자 수신",
         "suspension": "파일 일괄 공유 중지와 정상 열람 유지",
+        "restoration": "파일 접근 정책 복원과 철회된 링크 재검사",
         "noise": "대량 조회 경보의 정상 조회·고객사별·사용자별 오탐 검증",
         "ai": "AI 견적서 요약과 외부 발송 승인",
         "project": "프로젝트 기능별 검사 범위와 누락 자료",

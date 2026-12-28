@@ -138,6 +138,21 @@ class ParallelTests(unittest.TestCase):
         self.write("volume-checks.json", data)
         self.assertFalse(self.cli(1)["incomplete"])
 
+    def test_restoration_and_cutoff_share_one_job_with_separate_counts(self):
+        self.load("restoration")
+        job = self.cli(1)["checks"]["suspension"]
+        self.assertEqual(job["counts"]["all_links"]["passed"], 2)
+        self.assertEqual(job["counts"]["restore_revoked"]["failed"], 1)
+        self.assertEqual(job["areas"]["restore_owner"], "restore")
+        self.assertIn("파일 1번 · 미승인 열람자 포함", self.cli(1, text=True))
+        data = samples("restoration")["suspension-checks.json"]
+        data["results"][0]["restoration"]["files"].pop()
+        self.write("suspension-checks.json", data)
+        report = self.cli(2)
+        self.assertEqual(report["incomplete"], ["suspension"])
+        self.assertEqual(report["decision"], "action")
+        self.assertEqual(report["checks"]["suspension"]["counts"]["restore_policy"]["unknown"], 1)
+
     def test_suspension_keeps_incomplete_results_alongside_a_known_failure(self):
         self.load("suspension")
         self.assertEqual(self.cli(0, "--preview")["checks"]["suspension"]["status"], "planned")
