@@ -46,7 +46,7 @@ class CITests(unittest.TestCase):
         self.cases = self.suite.findall("testcase")
         self.files = samples("ci")
 
-    def run_gate(self, code, *, xml=True, flags=("--ci-accounts",)):
+    def run_gate(self, code, *, xml=True, flags=("--ci-accounts",), stdin=None):
         run = TemporaryDirectory(dir=self.work)
         self.addCleanup(run.cleanup)
         root = Path(run.name)
@@ -75,11 +75,16 @@ class CITests(unittest.TestCase):
                 str(saved),
             ],
             cwd=root,
+            input=stdin,
             text=True,
             capture_output=True,
             timeout=10,
         )
         output = result.stdout + result.stderr
+        if stdin is not None and not xml and "account-junit.xml" not in self.files:
+            self.assertFalse((inputs / "account-junit.xml").exists())
+            if code != 2:
+                self.assertIn("계정 시험 입력 · 표준 입력", output)
         self.assertEqual(result.returncode, code, output)
         self.assertNotIn("Traceback", output)
         for token in (PRIVATE, "91033781"):
@@ -102,6 +107,44 @@ class CITests(unittest.TestCase):
         else:
             self.assertIsNone(ledger["account_gate"])
         return ledger, output
+
+    def test_stream_matches_file_gate_and_skipped_results(self):
+        for code in (0, 3):
+            if code == 3:
+                self.mark(0, "skipped")
+            a, _ = self.run_gate(code)
+            b, _ = self.run_gate(
+                code,
+                xml=False,
+                flags=("--ci-accounts", "--junit-stdin"),
+                stdin=ET.tostring(self.suite, encoding="unicode"),
+            )
+            for key in ("account_gate", "accounts", "history"):
+                self.assertEqual(a[key], b[key])
+
+    def test_stream_preserves_failed_account_check(self):
+        self.expanded()
+        self.files["account-policy.json"]["permissions"]["write"] = ["admin"]
+        self.run_gate(
+            1,
+            xml=False,
+            flags=("--ci-accounts", "--junit-stdin"),
+            stdin=ET.tostring(self.suite, encoding="unicode"),
+        )
+
+    def test_stream_rejects_malformed_oversize_and_ambiguous_inputs(self):
+        flags = ("--ci-accounts", "--junit-stdin")
+        valid = ET.tostring(self.suite, encoding="unicode")
+        for raw in ("", PRIVATE, "<testsuite/>", "x" * (4 * 1024 * 1024 + 1)):
+            self.run_gate(2, xml=False, flags=flags, stdin=raw)
+        self.run_gate(2, flags=flags, stdin=valid)
+        self.run_gate(2, xml=False, flags=("--junit-stdin",), stdin=valid)
+        self.run_gate(2, xml=False, flags=(*flags, "--apps"), stdin=valid)
+        self.files["account-checks.json"] = samples("project")["account-checks.json"]
+        self.run_gate(2, xml=False, flags=flags, stdin=valid)
+        self.files.pop("account-checks.json")
+        self.files["apps/example/account-policy.json"] = self.files["account-policy.json"]
+        self.run_gate(2, xml=False, flags=flags, stdin=valid)
 
     def mark(self, index, marker):
         ET.SubElement(self.cases[index], marker, message=PRIVATE).text = PRIVATE
@@ -452,7 +495,8 @@ class CITests(unittest.TestCase):
         web["key-policy.json"]["keys"] = [{"ref": "demo-2", "purpose": "server"}]
         web["coverage.json"]["results"] = [web["coverage.json"]["results"][1]]
         binding = dict(
-            project=deployment["project"], **{k: admin[k] for k in ("app", "environment", "artifact")}
+            project=deployment["project"],
+            **{k: admin[k] for k in ("app", "environment", "artifact")},
         )
         self.files["account-policy.json"].update(binding)
         for name, value in binding.items():

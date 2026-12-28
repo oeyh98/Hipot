@@ -15,6 +15,7 @@ from guard_apps import APP_FILES, NAMES, assess_feature
 from guard_ci import JUNIT, parse_junit
 from guard_evidence import AREA_LABELS, OUTCOMES
 from guard_followup import compare_rollout, previous_secrets, read_incidents
+from guard_history import PREVIOUS, SCOPE
 from guard_inputs import require
 from guard_keys import assess_web
 from guard_project import FILENAME, declared_usage, read_inventory
@@ -64,7 +65,7 @@ WEB = {"coverage.json", "key-policy.json", "incidents.json"}
 TRAFFIC = {egress.PROBE, egress.PACKETS}
 PROBES = {"build-probe.json", "browser-probe.json"} | TRAFFIC
 EXTRA = {"apps", "gitleaks", "external.json", "internal.json", "findings.json", "recheck.json"}
-FILES = APP_FILES | PROBES | WEB | EXTRA | {"deployment.json", "rollout.json"}
+FILES = APP_FILES | PROBES | WEB | EXTRA | {"deployment.json", "rollout.json", PREVIOUS, SCOPE}
 IDENTITY = ("project", "app", "environment", "build", "artifact")
 STATUS = {
     **OUTCOMES,
@@ -145,7 +146,9 @@ def result(status, decision=None, **details):
 def source_check(scan):
     data, _ = scan()
     return result(
-        "partial" if data["gaps"] else "complete", "review" if data["candidates"] else None, data=data
+        "partial" if data["gaps"] else "complete",
+        "review" if data["candidates"] else None,
+        data=data,
     )
 
 
@@ -389,6 +392,7 @@ def run(scan, *, preview=False, root=Path(".")):
         incomplete=missing,
         gaps=sorted(gaps),
         not_selected=[key for key in LABELS if key not in checks],
+        history_available=bool(files.keys() & {PREVIOUS, SCOPE}),
         exit_code=2 if incomplete else 1 if priority else 0,
     )
 
@@ -489,6 +493,8 @@ def summary(report, source_summary):
         yield "미선택 · " + ", ".join(LABELS[name] for name in report["not_selected"])
     for gap in report["gaps"]:
         yield "확인 필요 · " + GAPS[gap]
+    if report.get("history_available"):
+        yield "이력 관련 입력 있음 · 병렬 검사에서는 비교하지 않습니다. 이전 원장과 이번 기록은 review에서 대조하세요."
     if report["mode"] == "parallel-preview":
         yield "검사를 실행하지 않았습니다."
     yield "선택한 자료만 집계합니다. 실제 권한·운영 배포·전체 보안 상태는 별도 확인이 필요합니다."

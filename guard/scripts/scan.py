@@ -2,6 +2,7 @@
 
 import argparse
 from contextlib import nullcontext
+from functools import partial
 import json
 import os
 from pathlib import Path
@@ -17,6 +18,8 @@ import guard_build  # noqa: E402
 import guard_browser  # noqa: E402
 import guard_egress  # noqa: E402
 import guard_parallel  # noqa: E402
+import guard_start  # noqa: E402
+from guard_artifacts import Artifacts  # noqa: E402
 from guard_inputs import load, parse_json, require  # noqa: E402
 from guard_source import Inventory, WEB, sources  # noqa: E402
 
@@ -48,7 +51,9 @@ KINDS = {
     "generic": "Gitleaks API 키 후보",
     "pattern": "Gitleaks 비밀값 후보",
 }
-SCOPE_NOTE = "현재 소스·설정만 대상입니다. 배포 파일, 브라우저 전달, 실제 권한·사용 여부는 미확인입니다."
+SCOPE_NOTE = (
+    "현재 소스·설정만 대상입니다. 배포 파일, 브라우저 전달, 실제 권한·사용 여부는 미확인입니다."
+)
 
 
 def executable():
@@ -94,14 +99,15 @@ def gitleaks(tool, work, content, timeout):
         require(isinstance(row, dict) and row.get("Secret") == "REDACTED", "tool")
         line, rule = row.get("StartLine"), row.get("RuleID")
         require(
-            type(line) is int and 1 <= line <= last and isinstance(rule, str) and rule.strip(), "tool"
+            type(line) is int and 1 <= line <= last and isinstance(rule, str) and rule.strip(),
+            "tool",
         )
         findings.append((line, "generic" if rule == "generic-api-key" else "pattern"))
     return sorted(findings)
 
 
-def scan(*, preview=False):
-    inventory = Inventory()
+def scan(*, preview=False, first_run=True):
+    inventory = Inventory(artifacts=Artifacts() if first_run and not preview else None)
     hits = []
 
     def record(number, line, kind):
@@ -162,13 +168,18 @@ def scan(*, preview=False):
         not_checked=["deployment", "browser", "grants", "usage"],
         exit_code=code,
     )
+    if inventory.artifacts is not None:
+        report["first_run"] = guard_start.guidance(report, inventory)
     return report, inventory.paths
 
 
 def summary(report, paths=None):
     preview = report["mode"] == "preview"
     label = "미리보기" if preview else "로컬 소스 검사"
-    yield f"[Guard · {label}]"
+    if "first_run" in report:
+        yield from guard_start.introduction(report)
+    else:
+        yield f"[Guard · {label}]"
     yield f"프로젝트 단서 · {', '.join(report['stacks']) or '미확인'}"
     excluded = report["excluded"]
     yield (
@@ -189,9 +200,9 @@ def summary(report, paths=None):
         yield "검사를 실행하지 않았습니다."
     else:
         hits = report["findings"] or []
-        if report["findings"] is None:
+        if "first_run" not in report and report["findings"] is None:
             yield "미검사"
-        else:
+        elif "first_run" not in report:
             state = "검사 또는 결과 일부 미완료" if report["gaps"] else "선택 범위 실행 완료"
             yield f"{state} · 확인할 후보 {report['candidates']}건"
         for item in hits if paths is not None else hits[:20]:
@@ -205,7 +216,8 @@ def summary(report, paths=None):
         if len(hits) > 20 and paths is None:
             yield f"추가 후보 {len(hits) - 20}건"
         if hits:
-            yield "소유자와 용도를 확인하세요."
+            if "first_run" not in report:
+                yield "소유자와 용도를 확인하세요."
             if paths is None:
                 yield "상대 경로는 로컬 터미널에서 --locations로 재검사하세요."
     yield SCOPE_NOTE
@@ -247,7 +259,7 @@ def main():
             report = (
                 guard_parallel.demo()
                 if args.demo_parallel
-                else guard_parallel.run(scan, preview=args.preview)
+                else guard_parallel.run(partial(scan, first_run=False), preview=args.preview)
             )
             report["guard_version"] = load(ROOT / "plugin.json")["version"]
             lines = guard_parallel.summary(report, summary)

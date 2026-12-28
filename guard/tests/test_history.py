@@ -89,10 +89,29 @@ class HistoryTests(unittest.TestCase):
         self.assertNotIn(PRIVATE, raw + html)
         ledger = json.loads(raw)
         self.assertEqual(ledger["version"], 13)
+        if ledger["history"] and not ledger["demo"]:
+            self.assertIn("다음 비교 · 이번 ledger.json", proc.stdout)
+        else:
+            self.assertNotIn("다음 비교 · 이번 ledger.json", proc.stdout)
         if previous is not None:
             self.assertTrue(ledger["history"]["compared"])
             self.assertIn("이전 검사와 비교", html)
             self.assertIn("이전 검사와 비교", proc.stdout)
+            counts = ledger["history"]["counts"]
+            priority = next(
+                (k for k in ("reopened", "new", "ongoing", "pending", "resolved") if counts[k]),
+                None,
+            )
+            hint = {
+                "reopened": "재발 항목부터",
+                "new": "신규 발견 항목부터",
+                "ongoing": "지속 항목부터",
+                "pending": "비교에 필요한 자료",
+                "resolved": "해결로 표시된 검사",
+                None: "비교할 변화가 없습니다",
+            }[priority]
+            for content in (html, proc.stdout):
+                self.assertIn("재검사 안내 · " + hint, content)
             for key, label in zip(
                 ("new", "reopened", "pending", "ongoing", "resolved"),
                 ("신규 발견", "재발", "확인 필요", "지속", "해결"),
@@ -301,7 +320,11 @@ class HistoryTests(unittest.TestCase):
         row = files["suspension-checks.json"]["results"][0]
         plan, proof = policy["restoration"], row["restoration"]
         previous = self.review(files)
-        topics = {"suspension.restore_policy", "suspension.restore_revoked", "suspension.restore_owner"}
+        topics = {
+            "suspension.restore_policy",
+            "suspension.restore_revoked",
+            "suspension.restore_owner",
+        }
         self.assertEqual({x["topic"] for x in changes(previous, "baseline")}, topics)
         cutoff_only = samples("suspension")
         links = cutoff_only["suspension-checks.json"]["results"][0]["links"]
@@ -399,7 +422,11 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(changes(self.review(files, previous), "pending")[0]["reason"], "drill")
         drill["delivery"]["receipt"] += 1
         requests = drill["event"]["requests"]
-        for item, field in ((case, "max_seconds"), (requests[-1], "file"), (requests[2], "seconds")):
+        for item, field in (
+            (case, "max_seconds"),
+            (requests[-1], "file"),
+            (requests[2], "seconds"),
+        ):
             item[field] += 1
             changed = self.review(files, previous)
             self.assertEqual(changed["downloads"]["status"], "verified")
@@ -710,7 +737,8 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(ledger["account_gate"]["code"], 0)
         self.assertEqual(ledger["alerts"]["status"], "fix")
         self.assertEqual(
-            self.review(samples("alerts"), flags=("--ci-accounts",), code=3)["account_gate"]["code"], 3
+            self.review(samples("alerts"), flags=("--ci-accounts",), code=3)["account_gate"]["code"],
+            3,
         )
 
     def test_permission_change_is_not_proof_of_repair(self):

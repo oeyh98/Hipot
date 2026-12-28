@@ -130,7 +130,8 @@ def read_previous(directory, path):
     require(data.get("demo") is False, "가상 예시 원장은 실제 검사와 비교할 수 없습니다.")
     history = data.get("history")
     require(
-        isinstance(history, dict), f"이전 검사에 {SCOPE} 등 프로젝트 기준을 지정하고 다시 저장하세요."
+        isinstance(history, dict),
+        f"이전 검사에 {SCOPE} 등 프로젝트 기준을 지정하고 다시 저장하세요.",
     )
     require(
         history.keys() == {"project", "items", "compared", "counts"}
@@ -186,7 +187,8 @@ def read_previous(directory, path):
             )
         key, topic = row["id"], row["topic"]
         require(
-            valid_token(key) and key not in seen and isinstance(topic, str) and topic in TOPICS, INVALID
+            valid_token(key) and key not in seen and isinstance(topic, str) and topic in TOPICS,
+            INVALID,
         )
         seen.add(key)
         states = {
@@ -216,7 +218,8 @@ def read_previous(directory, path):
             positive_number(row["build"], "이전 빌드")
             positive_number(row["number"], "이전 문항·대상 번호")
             require(
-                row["app"] in (*APPS, "other") and row["environment"] in tuple(ENVIRONMENTS), INVALID
+                row["app"] in (*APPS, "other") and row["environment"] in tuple(ENVIRONMENTS),
+                INVALID,
             )
             require(valid_token(row["artifact"]) and valid_token(row["run"]), INVALID)
             require(
@@ -292,6 +295,21 @@ class History:
 
     def summary(self):
         return " · ".join(f"{label} {self.counts[key]}건" for key, label in EVENTS.items())
+
+    def next_step(self):
+        """Prioritize a change without treating silence or missing evidence as a fix."""
+        event = next((key for key in EVENTS if self.counts[key]), None)
+        if not event:
+            return "비교할 변화가 없습니다. 이번 검사 범위와 미확인 항목을 확인하세요."
+        if event == "pending":
+            return (
+                "비교에 필요한 자료를 보완하세요. 아래 사유가 해소될 때까지 마지막 판정을 유지합니다."
+            )
+        if event == "resolved":
+            return (
+                "해결로 표시된 검사의 적용 범위를 확인하고 이번 원장을 다음 비교 기준으로 보관하세요."
+            )
+        return f"{EVENTS[event]} 항목부터 수정하고 같은 대상의 새 실행 기록으로 확인하세요."
 
     def changes(self):
         for row in self.items:
@@ -550,7 +568,11 @@ class Tracker:
                     if "grants" in scope:
                         scope["grants"] = sorted(scope["grants"])
                     observation = self.add(
-                        f"revocation.{part}", status, policy, question["id"], identity=(question, scope)
+                        f"revocation.{part}",
+                        status,
+                        policy,
+                        question["id"],
+                        identity=(question, scope),
                     )
                     observation["receipt_ref"] = token(observation["id"], row[part]["receipt"])
                     control = row.get("control", {}).get("receipt")

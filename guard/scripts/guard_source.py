@@ -7,7 +7,9 @@ import os
 from pathlib import Path
 import re
 import stat
+from typing import Optional
 
+from guard_artifacts import Artifacts
 from guard_inputs import parse_json
 
 # A root manifest is required before descending into the working directory.
@@ -76,6 +78,7 @@ MAX_DEPTH = 24
 
 @dataclass
 class Inventory:
+    artifacts: Optional[Artifacts] = None
     stacks: set = field(default_factory=set)
     paths: list = field(default_factory=list)
     gaps: Counter = field(default_factory=Counter)
@@ -98,7 +101,12 @@ def identify(inventory, name, content):
             manifest = parse_json(content, "package.json")
             if not isinstance(manifest, dict):
                 raise ValueError
-            for key in ("dependencies", "devDependencies", "peerDependencies", "optionalDependencies"):
+            for key in (
+                "dependencies",
+                "devDependencies",
+                "peerDependencies",
+                "optionalDependencies",
+            ):
                 group = manifest.get(key, {})
                 if not isinstance(group, dict):
                     raise ValueError
@@ -156,6 +164,8 @@ def sources(inventory, *, preview=False):
             if not any(regular(os.stat(n, dir_fd=directory, follow_symlinks=False)) for n in roots):
                 inventory.gaps["no_project"] += 1
                 return
+        if inventory.artifacts is not None:
+            inventory.artifacts.inspect(directory, names)
         for name in names:
             if name.startswith(".") or name.lower() in EXCLUDED:
                 inventory.excluded["ignored"] += 1

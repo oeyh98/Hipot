@@ -6,10 +6,19 @@ import re
 from xml.etree import ElementTree as ET
 
 from guard_access import CHANGE_FIELDS, FIELDS, MEASUREMENTS
-from guard_inputs import identifier, read_bytes, require
+from guard_inputs import MAX_SIZE, identifier, read_bytes, require
 
 JUNIT = "account-junit.xml"
-SUITE_FIELDS = {"project", "app", "environment", "build", "artifact", "source", "run", "rule_version"}
+SUITE_FIELDS = {
+    "project",
+    "app",
+    "environment",
+    "build",
+    "artifact",
+    "source",
+    "run",
+    "rule_version",
+}
 MEASURED = {f"{name}_{part}" for name in CHANGE_FIELDS for part in MEASUREMENTS}
 CASE_FIELDS = {
     "account",
@@ -65,8 +74,20 @@ def check_totals(node, outcomes, required):
             require(node.get(key) == str(number), f"{JUNIT} {key} 집계와 개별 결과를 대조하세요.")
 
 
-def read_junit(directory):
-    raw = read_bytes(directory / JUNIT)
+def read_junit(directory, stream=None):
+    if stream is None:
+        return parse_junit(read_bytes(directory / JUNIT))
+    require(
+        not any(
+            path.exists() or path.is_symlink()
+            for path in (directory / JUNIT, directory / "account-checks.json")
+        ),
+        "계정 시험 결과 파일과 --junit-stdin을 함께 사용할 수 없습니다.",
+    )
+    require(not stream.isatty(), "CI에서 계정 전용 JUnit을 표준 입력으로 연결하세요.")
+    raw = stream.read(MAX_SIZE + 1)
+    require(raw, "표준 입력에 계정 전용 JUnit이 없습니다.")
+    require(len(raw) <= MAX_SIZE, "계정 전용 JUnit 크기가 4 MiB를 넘습니다.")
     return parse_junit(raw)
 
 
@@ -94,6 +115,10 @@ def parse_junit(raw):
         if element.tag in {"system-out", "system-err", *COUNTERS.values()}:
             require(not len(element), f"{JUNIT} 실행 결과의 중첩 태그를 확인하세요.")
     row = properties(suite, SUITE_FIELDS, JUNIT)
+    require(
+        row,
+        "계정 전용 JUnit에 guard.* 속성이 필요합니다. 일반 시험 결과만으로는 계정 권한을 확인할 수 없습니다.",
+    )
     project = identifier(row, "project", JUNIT)
     del row["project"]
     cases = suite.findall("testcase")

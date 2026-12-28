@@ -128,7 +128,10 @@ class ParallelTests(unittest.TestCase):
         self.assertEqual(
             volume["areas"],
             dict(
-                volume_alert="verified", at_limit="verified", mixed_tenants="fix", mixed_users="missing"
+                volume_alert="verified",
+                at_limit="verified",
+                mixed_tenants="fix",
+                mixed_users="missing",
             ),
         )
         self.assertEqual(volume["controls"]["at_limit"]["observe_until"], 50)
@@ -413,6 +416,14 @@ class ParallelTests(unittest.TestCase):
         result = self.cli(2)
         self.assertEqual(result["incomplete"], ["account", "operations", "ai"])
         self.assertEqual(result["decision"], "hold")
+
+    def test_prior_history_is_signposted_without_parsing_it_or_changing_decisions(self):
+        self.load("accounts")
+        before = self.cli(1)
+        self.assertFalse(before["history_available"])
+        (self.inputs / "previous-ledger.json").write_text(PRIVATE)
+        self.assertEqual(self.cli(1), dict(before, history_available=True))
+        self.assertIn("병렬 검사에서는 비교하지 않습니다", self.cli(1, text=True))
 
     def test_mismatched_dual_account_formats(self):
         self.load("accounts")

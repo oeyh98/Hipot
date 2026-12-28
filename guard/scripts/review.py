@@ -43,7 +43,11 @@ from guard_sessions import result_rows as session_rows  # noqa: E402
 from guard_volume import result_rows as volume_rows  # noqa: E402
 from guard_web import read_web  # noqa: E402
 
-SOURCES = {"external.json": "외부 감사", "internal.json": "내부 리뷰", "findings.json": "Cloudflare"}
+SOURCES = {
+    "external.json": "외부 감사",
+    "internal.json": "내부 리뷰",
+    "findings.json": "Cloudflare",
+}
 LEVELS = {
     "critical": "긴급",
     "high": "높음",
@@ -338,7 +342,7 @@ class Review:
         return lines, note
 
 
-def review(directory, *, apps_mode=False, previous=None):
+def review(directory, *, apps_mode=False, previous=None, junit_stream=None):
     project_alias, confirmations = read_scope(directory)
     tracker = Tracker(project_alias)
     deployment = load(directory / "deployment.json")
@@ -358,6 +362,7 @@ def review(directory, *, apps_mode=False, previous=None):
         keys.impacts = guard_impact.analyze(scope, web, keys, cases=incidents[1], followup=followup)
     project = apps = None
     if apps_mode or (directory / "apps").is_symlink() or (directory / "apps").exists():
+        require(junit_stream is None, "여러 앱은 앱별 계정 검사 파일을 사용하세요.")
         apps = assess_apps(directory, deployment, coverage, rollout, scope, keys, followup, tracker)
         reports = {}
     else:
@@ -370,6 +375,7 @@ def review(directory, *, apps_mode=False, previous=None):
             rollout,
             keys.decision if keys else None,
             tracker,
+            junit_stream=junit_stream,
         )
     has_feature_input = project is not None or any(reports.values())
     groups = defaultdict(list)
@@ -388,8 +394,8 @@ def review(directory, *, apps_mode=False, previous=None):
             groups[obs.key].append(obs)
     require(
         sources or has_scope_input or has_feature_input,
-        "검토할 파일이 없습니다. security-reports/에 project-scope.json, 웹 배포 자료, 계정·견적서·공유·운영·AI·경보 검사 자료"
-        " 또는 기존 지적 보고서를 넣으세요.",
+        "검토할 파일이 없습니다. 처음이면 프로젝트 루트에서 scan을 실행하세요. "
+        "기존 검사 기록이나 project-scope.json은 security-reports/에 준비하세요.",
     )
     revision, results = read_checks(load(directory / "recheck.json"), groups)
     issues = []
@@ -512,6 +518,7 @@ def console(report, lines, demo):
     print(headline)
     if report.history and report.history.compared:
         print("이전 검사와 비교 · " + report.history.summary())
+        print("재검사 안내 · " + report.history.next_step())
         for event, line in report.history.changes():
             print(f"  [{EVENTS[event]}] {line}")
         print(NOTE)
@@ -592,6 +599,7 @@ def history_html(history):
     )
     return (
         f'<article class="history"><h2>이전 검사와 비교</h2><p>{escape(history.summary())}</p>'
+        f"<p>재검사 안내 · {escape(history.next_step())}</p>"
         f"<ul>{rows}</ul><small>{escape(NOTE)}</small></article>"
     )
 
@@ -723,7 +731,9 @@ def html_report(report, lines, demo):
                 "모의 경보 전달과 감사 로그 복구" if "recovery" in record else "모의 사건별 경보 전달"
             )
             evidence += evidence_html(
-                title, "시간은 모의 사건 발생 또는 수집 중단 시작부터 계산합니다.", drill_rows(record)
+                title,
+                "시간은 모의 사건 발생 또는 수집 중단 시작부터 계산합니다.",
+                drill_rows(record),
             )
         details = [line for line in details if line not in record["details"]]
         records = [line for line in records if line not in record["details"]]
@@ -1021,10 +1031,17 @@ def main():
         demos.add_argument(flag, dest="example", action="store_const", const=name, help=f"{label} 예시")
     parser.add_argument("--lab", action="store_true", help="가상 가입·로그인과 고객사별 자료 분리 실습")
     parser.add_argument("--ci-accounts", action="store_true", help="계정 회귀 검사 전용 종료 코드 사용")
+    parser.add_argument(
+        "--junit-stdin",
+        action="store_true",
+        help="단일 앱의 --ci-accounts에 전용 JUnit을 표준 입력으로 전달",
+    )
     output = parser.add_mutually_exclusive_group()
     output.add_argument("--html", type=Path, help="새 HTML 파일로 저장")
     output.add_argument("--save-to", type=Path, help="지정 폴더에 이번 검토의 JSON 원장과 HTML 저장")
     args = parser.parse_args()
+    if args.junit_stdin and (not args.ci_accounts or args.apps):
+        parser.error("--junit-stdin은 단일 앱의 --ci-accounts와 함께 사용하세요.")
     if args.benchmark and (args.directory or args.previous or args.ci_accounts or args.lab):
         parser.error("탐지 품질 평가는 실제 자료·이전 원장·계정 CI·실습과 섞을 수 없습니다.")
     if args.evaluate and (args.directory or args.previous or args.ci_accounts or args.lab):
@@ -1060,7 +1077,17 @@ def main():
             previous = asdict(second.history)
         else:
             previous = read_previous(directory, args.previous)
-        report = review(directory, apps_mode=args.apps or args.example == "apps", previous=previous)
+        junit_stream = getattr(sys.stdin, "buffer", None) if args.junit_stdin else None
+        require(
+            not args.junit_stdin or junit_stream is not None,
+            "계정 전용 JUnit 표준 입력을 연결하세요.",
+        )
+        report = review(
+            directory,
+            apps_mode=args.apps or args.example == "apps",
+            previous=previous,
+            junit_stream=junit_stream,
+        )
         if args.ci_accounts:
             report.gate = account_gate(report)
         lines = summary(report.issues, report.sources, report.rejected)
@@ -1071,6 +1098,10 @@ def main():
             document = html_report(report, lines, demo)
             save_file(args.html, document)
         console(report, lines, demo)
+        if args.junit_stdin:
+            print("계정 시험 입력 · 표준 입력에서 account-junit.xml 형식으로 읽었습니다.")
+        if args.save_to and not demo and report.history:
+            print("다음 비교 · 이번 ledger.json을 보관하고 다음 review에서 --previous로 지정하세요.")
     except FileExistsError:
         print("같은 이름의 파일이 있습니다. 다른 출력 파일명을 지정하세요.", file=sys.stderr)
         return 2

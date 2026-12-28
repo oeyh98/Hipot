@@ -72,10 +72,12 @@ def assess_feature(name, policy, checks, deployment, rollout, junit):
     return check(policy, checks, deployment)
 
 
-def review_features(directory, inventory, deployment, coverage, rollout, key_decision, tracker):
+def review_features(
+    directory, inventory, deployment, coverage, rollout, key_decision, tracker, *, junit_stream=None
+):
     policies = {name: load(directory / f"{name}-policy.json") for name in NAMES}
     checks = {name: load(directory / f"{name}-checks.json") for name in policies}
-    xml, junit = read_junit(directory)
+    xml, junit = read_junit(directory, junit_stream)
     if xml is not None:
         require(checks["account"] is None, f"{JUNIT}과 account-checks.json 중 하나만 제출하세요.")
         checks["account"] = xml
